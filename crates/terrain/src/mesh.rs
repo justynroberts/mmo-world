@@ -12,6 +12,9 @@ pub struct Mesh {
     pub normals: Vec<Vec3>,
     /// What the ground is made of at each vertex.
     pub materials: Vec<u8>,
+    /// How much of materials 0 to 3 the surface round each vertex is, adding to 1, so that one gives way to
+    /// the next over a couple of units and not from one vertex to its neighbour.
+    pub shares: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
 }
 
@@ -29,6 +32,48 @@ const S: usize = CHUNK as usize + 2;
 // Cells -1..CHUNK: each spans a sample and the next.
 const C: usize = CHUNK as usize + 1;
 const NONE: u32 = u32::MAX;
+
+/// Which of the four shares a material counts in: what is not one of them is drawn as rock (2).
+fn slot(material: u8) -> usize {
+    if material > 3 { 2 } else { material as usize }
+}
+
+/// Where `shares` looks round a vertex, in voxels along the surface, and how much each look counts.
+const LOOKS: [(f32, f32, f32); 12] = [
+    (1.4, 0.0, 1.0), (0.0, 1.4, 1.0), (-1.4, 0.0, 1.0), (0.0, -1.4, 1.0),
+    (2.9, 0.0, 0.6), (2.05, 2.05, 0.6), (0.0, 2.9, 0.6), (-2.05, 2.05, 0.6),
+    (-2.9, 0.0, 0.6), (-2.05, -2.05, 0.6), (0.0, -2.9, 0.6), (2.05, -2.05, 0.6),
+];
+
+/// What the surface is made of round a point on it (`at`, in voxels). Reads the world by absolute place, so
+/// two chunks that share a vertex agree on it.
+fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> [f32; 4] {
+    let mut out = [0.0f32; 4];
+    out[slot(material)] = 1.0;
+    let mut sum = 1.0;
+    // Two ways along the surface.
+    let up = if n[2].abs() > 0.7 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let a = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]];
+    let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-6);
+    let a = [a[0] / len, a[1] / len, a[2] / len];
+    let b = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
+    for (u, v, weight) in LOOKS {
+        // Just under the surface, or a little deeper where it bends away.
+        for depth in [0.5f32, 1.4] {
+            let p: [i32; 3] = std::array::from_fn(|i| (at[i] + a[i] * u + b[i] * v - n[i] * depth).round() as i32);
+            let (dist, mat) = world.sample(p[0], p[1], p[2]);
+            if dist < 0 {
+                // Deep ground is not what is seen: only what lies near its own surface counts.
+                if dq(dist) > -2.0 {
+                    out[slot(mat)] += weight;
+                    sum += weight;
+                }
+                break;
+            }
+        }
+    }
+    out.map(|x| x / sum)
+}
 
 /// The surface inside one chunk. Neighbouring chunks' meshes meet it exactly: both read the same
 /// samples along the shared face, and each edge of the grid belongs to one chunk only.
@@ -160,6 +205,8 @@ pub fn mesh_chunk(world: &World, key: Key) -> Mesh {
             out.positions.push(mesh.positions[i]);
             out.normals.push(mesh.normals[i]);
             out.materials.push(mesh.materials[i]);
+            let at = mesh.positions[i].map(|x| x / world.voxel);
+            out.shares.push(shares(world, at, mesh.normals[i], mesh.materials[i]));
         }
         out.indices.push(used[i]);
     }
@@ -186,6 +233,7 @@ pub fn mesh_all(world: &World) -> Mesh {
         all.positions.extend(m.positions);
         all.normals.extend(m.normals);
         all.materials.extend(m.materials);
+        all.shares.extend(m.shares);
         all.indices.extend(m.indices.iter().map(|i| i + base));
     }
     all

@@ -8,13 +8,21 @@ use godot::classes::{IRefCounted, RefCounted};
 use godot::prelude::*;
 use terrain::{Edit, Key, World};
 
+use terrain::body::{Body, Climb, Felt, Place, Pool, Wish};
 use terrain::demo::{GRASS, ROCK, SAND, SOIL};
+use voxel_net::client::{looks, Client, Stage};
+use voxel_net::msg::{pack_pitch, pack_yaw, Input};
 
 #[derive(GodotClass)]
 #[class(base = RefCounted)]
 struct TerrainWorld {
     base: Base<RefCounted>,
     w: World,
+    /// The demo's pond, and how high its land goes.
+    pool: Option<Pool>,
+    top: f32,
+    body: Body,
+    net: Option<Client>,
 }
 
 #[inline]
@@ -37,7 +45,29 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5) }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None }
+    }
+}
+
+impl TerrainWorld {
+    /// A body as Godot is given it, shown at `shown`.
+    fn told(b: &Body, shown: [f32; 3], felt: Felt) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        d.set("pos", to_godot(shown));
+        d.set("vel", to_godot(b.vel));
+        d.set("on_ground", b.on_ground);
+        d.set("crouching", b.crouching);
+        d.set("swimming", b.swimming);
+        d.set("climbing", b.climb.is_some());
+        if let Some(c) = b.climb {
+            d.set("climb_from", to_godot(c.from));
+            d.set("climb_to", to_godot(c.to));
+            d.set("climb_t", c.t as f64);
+        }
+        d.set("landed", felt.landed as f64);
+        d.set("splashed", felt.splashed as f64);
+        d.set("climbed", felt.climbed);
+        d
     }
 }
 
@@ -67,6 +97,138 @@ impl TerrainWorld {
     #[func]
     fn fill_demo(&mut self, across: i64, up: i64, seed: i64) {
         terrain::demo::fill(&mut self.w, across.clamp(1, 64) as i32, up.clamp(1, 16) as i32, seed as u32);
+        let l = terrain::demo::layout(self.w.voxel, across.clamp(1, 64) as i32, up.clamp(1, 16) as i32, seed as u32);
+        self.top = l.top;
+        self.pool = Some(Pool::find(&self.w, l.hollow, l.top));
+    }
+
+    /// The pond in the demo's hollow: `at`, its middle at the surface, and `shore`, how far out the shore is along
+    /// each of its spokes, the first towards +x and the rest round towards +z.
+    #[func]
+    fn pond(&self) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some(p) = &self.pool {
+            d.set("at", to_godot(p.at));
+            d.set("shore", &PackedFloat32Array::from(p.shore.as_slice()));
+        }
+        d
+    }
+
+    /// Moves a body on by `delta` seconds: the same code the server moves it by. `state` is what this gave last
+    /// time (`pos` and `vel` are enough to begin with); `keys` as for `net_step`; `rocks` are what stands in the
+    /// way besides the ground, as (middle, top, middle, how wide). Gives back the state, and what was felt: how fast
+    /// it `landed` or `splashed` into water, and whether it has just `climbed` a ledge.
+    #[func]
+    fn step_body(&mut self, state: VarDictionary, keys: i64, yaw: f64, pitch: f64, rocks: PackedVector4Array, delta: f64) -> VarDictionary {
+        let vec = |k: &str| state.get(k).and_then(|v| v.try_to::<Vector3>().ok()).map_or([0.0; 3], to_engine);
+        let on = |k: &str| state.get(k).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
+        self.body = Body { pos: vec("pos"), vel: vec("vel"), on_ground: on("on_ground"), crouching: on("crouching"), swimming: on("swimming"), climb: None };
+        if on("climbing") {
+            let t = state.get("climb_t").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(1.0) as f32;
+            self.body.climb = Some(Climb { from: vec("climb_from"), to: vec("climb_to"), t });
+        }
+        let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
+        let wish = Wish { yaw: yaw as f32, pitch: pitch as f32, ..Input { keys: keys as u16, ..Default::default() }.wish() };
+        let felt = self.body.step(&Place { world: &self.w, pool: self.pool.as_ref(), rocks: &rocks, top: self.top }, &wish, delta as f32);
+        Self::told(&self.body, self.body.pos, felt)
+    }
+
+    /// Joins the world a `voxel-server` keeps at `server` ("host:port"). The ground must be as `fill_demo(16, 4, 7)`
+    /// made it, with nothing done to it since. `server_key` is the key the server prints, to be sure it is that one
+    /// ("" takes whoever answers). Returns what is wrong, or "".
+    #[func]
+    fn join(&mut self, server: GString, server_key: GString) -> GString {
+        let pinned = match server_key.to_string().trim() {
+            "" => None,
+            k => match proto::secure::from_hex32(k) {
+                Some(k) => Some(k),
+                None => return "that is not a server's key".into(),
+            },
+        };
+        match Client::new(server.to_string().as_str(), pinned, &self.w) {
+            Ok(c) => {
+                self.net = Some(c);
+                "".into()
+            }
+            Err(e) => GString::from(&format!("cannot reach {server}: {e}")),
+        }
+    }
+
+    /// Leaves it, and says so to the server.
+    #[func]
+    fn leave(&mut self) {
+        if let Some(mut c) = self.net.take() {
+            c.leave();
+        }
+    }
+
+    /// One step in a joined world: call it 60 times a second. `keys` are the sum of: 1 ahead, 2 back, 4 left,
+    /// 8 right, 16 jump, 32 crouch, 64 run, 128 dig, 256 fill, 512 smooth, 1024 flatten, 2048 lamp.
+    /// Gives `stage` ("joining", "loading", "playing" or "lost"), `why` it was lost, how much has `loaded`, `changed`
+    /// (chunks to mesh again), `ops` (what was done to the ground, each {what, at, radius, material}), and once
+    /// playing, `body` as from `step_body`, `others` (each {id, pos, yaw, pitch, crouching, swimming, lamp}), `id`
+    /// and `round_trip` in steps.
+    #[func]
+    fn net_step(&mut self, keys: i64, yaw: f64, pitch: f64, brush: f64, material: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(c) = &mut self.net else {
+            d.set("stage", "lost");
+            d.set("why", "not joined");
+            return d;
+        };
+        let input = Input {
+            keys: keys as u16,
+            yaw: pack_yaw(yaw as f32),
+            pitch: pack_pitch(pitch as f32),
+            brush: (brush * 4.0).round().clamp(0.0, 255.0) as u8,
+            material: material.clamp(0, 255) as u8,
+        };
+        let news = c.step(&mut self.w, self.pool.as_ref(), self.top, input);
+        d.set("changed", &Self::changed(news.changed));
+        let mut ops = VarArray::new();
+        for o in &news.ops {
+            let mut e = VarDictionary::new();
+            e.set("what", o.what as i64);
+            e.set("at", to_godot(o.at));
+            e.set("radius", o.radius as f64);
+            e.set("material", o.material as i64);
+            ops.push(&e.to_variant());
+        }
+        d.set("ops", &ops);
+        match &c.stage {
+            Stage::Joining => d.set("stage", "joining"),
+            Stage::Loading(share) => {
+                d.set("stage", "loading");
+                d.set("loaded", *share as f64);
+            }
+            Stage::Lost(why) => {
+                d.set("stage", "lost");
+                d.set("why", why.as_str());
+            }
+            Stage::Playing => {
+                d.set("stage", if c.placed() { "playing" } else { "joining" });
+                d.set("body", &Self::told(&c.body, c.shown(), news.felt));
+                d.set("id", c.id as i64);
+                d.set("round_trip", c.tally.round_trip as i64);
+                d.set("corrected", c.tally.corrected as i64);
+                d.set("worst", c.tally.worst as f64);
+                let mut others = VarArray::new();
+                for o in c.others() {
+                    let mut e = VarDictionary::new();
+                    let (yaw, pitch) = looks(&o);
+                    e.set("id", o.id as i64);
+                    e.set("pos", to_godot(o.pos));
+                    e.set("yaw", yaw as f64);
+                    e.set("pitch", pitch as f64);
+                    e.set("crouching", o.crouching);
+                    e.set("swimming", o.swimming);
+                    e.set("lamp", o.lamp);
+                    others.push(&e.to_variant());
+                }
+                d.set("others", &others);
+            }
+        }
+        d
     }
 
     /// Every chunk that holds ground or surface, as (x, up, y) in whole chunks.
@@ -96,13 +258,8 @@ impl TerrainWorld {
         for i in 0..m.positions.len() {
             vertices.push(to_godot(m.positions[i]));
             normals.push(to_godot(m.normals[i]));
-            let k = m.materials[i];
-            colors.push(Color::from_rgba(
-                (k == GRASS) as u8 as f32,
-                (k == SOIL) as u8 as f32,
-                (k == ROCK || k > SAND) as u8 as f32,
-                (k == SAND) as u8 as f32,
-            ));
+            let k = m.shares[i];
+            colors.push(Color::from_rgba(k[GRASS as usize], k[SOIL as usize], k[ROCK as usize], k[SAND as usize]));
         }
         for i in &m.indices {
             indices.push(*i as i32);

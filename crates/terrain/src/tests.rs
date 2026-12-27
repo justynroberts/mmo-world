@@ -601,3 +601,102 @@ fn demo_timing() {
     let m = mesh_all(&w);
     println!("mesh all: {:.0} ms, {} triangles", t.elapsed().as_secs_f64() * 1000.0, m.triangles());
 }
+
+/// Every sample the same, whichever way each world holds it.
+fn same_ground(a: &World, b: &World) -> bool {
+    a.changes_from(b, a.keys().into_iter().chain(b.keys())).is_empty()
+}
+
+#[test]
+fn changes_sent_to_an_untouched_world_make_it_the_same() {
+    let make = || {
+        let mut w = World::new(0.5);
+        demo::fill(&mut w, 4, 4, 7);
+        w
+    };
+    let base = make();
+    let mut w = base.clone();
+    let mut touched = std::collections::BTreeSet::new();
+    for i in 0..12 {
+        let x = 12.0 + i as f32 * 3.0;
+        let z = 63.0 - w.raycast([x, 30.0, 63.0], [0.0, 0.0, -1.0], 63.0).unwrap();
+        touched.extend(w.apply(&if i % 3 == 2 { Edit::fill([x, 30.0, z + 1.0], 2.0, demo::SAND) } else { Edit::dig([x, 30.0, z], 2.5) }));
+        for _ in 0..20 {
+            touched.extend(w.settle([x, 30.0, z], 7.0, 3, &demo::repose));
+        }
+    }
+    let bytes = w.changes_from(&base, touched.iter().copied());
+    let mut far = make();
+    let dirty = far.take_changes(&bytes).expect("good changes");
+    assert!(!dirty.is_empty() && same_ground(&w, &far));
+    assert_eq!(w.digest(), far.digest());
+    println!("{} chunks touched, {} bytes", touched.len(), bytes.len());
+    // Damaged bytes are refused or change something; they never bring the program down.
+    for cut in (0..bytes.len()).step_by(bytes.len() / 40 + 1) {
+        let _ = make_small().take_changes(&bytes[..cut]);
+        let mut bad = bytes.clone();
+        bad[cut] ^= 0xff;
+        let _ = make_small().take_changes(&bad);
+    }
+}
+
+fn make_small() -> World {
+    World::new(0.5)
+}
+
+#[test]
+fn the_demo_ground_is_the_same_on_every_machine() {
+    let mut w = World::new(0.5);
+    demo::fill(&mut w, 4, 4, 7);
+    // Written down once. If this fails after changing `demo.rs`, print the new one; if it fails on one kind of
+    // machine and not another, something in making the ground is not plain arithmetic.
+    assert_eq!(format!("{:016x}", w.digest()), "8e30809b0519a395");
+}
+
+#[test]
+fn a_body_walks_into_the_cave_and_stands_under_its_roof() {
+    use crate::body::{Body, Place, Pool, Wish, WALK};
+    let mut w = World::new(0.5);
+    demo::fill(&mut w, 16, 4, 7);
+    let l = demo::layout(0.5, 16, 4, 7);
+    let pool = Pool::find(&w, l.hollow, l.top);
+    let g = Place { world: &w, pool: Some(&pool), rocks: &[], top: l.top };
+    let mut b = Body::at([l.cave[0][0] - 9.0, l.cave[0][1], l.cave[0][2] + 4.0]);
+    let still = Wish::default();
+    for _ in 0..180 {
+        b.step(&g, &still, 1.0 / 60.0);
+    }
+    assert!(b.on_ground);
+    let from = b.pos;
+    for _ in 0..60 {
+        b.step(&g, &still, 1.0 / 60.0);
+    }
+    assert_eq!(from, b.pos, "standing still is standing still");
+    // Along the cave's line to its chamber.
+    let mut leg = 0;
+    let mut ticks = 0;
+    while leg < 2 && ticks < 6000 {
+        let to = l.cave[leg];
+        let (dx, dy) = (to[0] - b.pos[0], to[1] - b.pos[1]);
+        if dx * dx + dy * dy < 2.0 {
+            leg += 1;
+            continue;
+        }
+        let wish = Wish { ahead: 1.0, yaw: (-dx).atan2(-dy), ..Default::default() };
+        let was = b.pos;
+        b.step(&g, &wish, 1.0 / 60.0);
+        let went = ((b.pos[0] - was[0]).powi(2) + (b.pos[1] - was[1]).powi(2)).sqrt();
+        assert!(went < WALK * 3.0 / 60.0 || !b.on_ground, "{went} in a step");
+        ticks += 1;
+    }
+    assert_eq!(leg, 2, "it did not get to the chamber: {:?} after {ticks}", b);
+    let roof = w.raycast(b.eye(), [0.0, 0.0, 1.0], 20.0).expect("a roof");
+    assert!(roof > 0.2 && roof < 14.0, "{roof}");
+    // Dropped in the pond it floats.
+    let mut b = Body::at([pool.at[0], pool.at[1], pool.at[2] + 2.0]);
+    let mut splash = 0.0f32;
+    for _ in 0..400 {
+        splash = splash.max(b.step(&g, &still, 1.0 / 60.0).splashed);
+    }
+    assert!(b.swimming && splash > 2.0 && b.eye()[2] > pool.at[2]);
+}

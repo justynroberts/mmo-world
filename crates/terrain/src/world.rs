@@ -113,6 +113,17 @@ impl World {
         self.chunks.get(&key)
     }
 
+    /// A copy of only these chunks, for work on another thread.
+    pub fn only(&self, keys: &[Key]) -> World {
+        let chunks = keys.iter().filter_map(|k| Some((*k, self.chunks.get(k)?.clone()))).collect();
+        World { voxel: self.voxel, chunks, bedrock: self.bedrock }
+    }
+
+    /// A chunk as it stands, whether or not anything has been written there.
+    pub(crate) fn held(&self, key: Key) -> Chunk {
+        self.chunks.get(&key).cloned().unwrap_or_else(|| self.untouched(key))
+    }
+
     pub(crate) fn chunk_mut(&mut self, key: Key) -> &mut Chunk {
         let fresh = self.untouched(key);
         self.chunks.entry(key).or_insert(fresh)

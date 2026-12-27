@@ -1,13 +1,14 @@
 # Ground textures
 
-Four photographed sets from [ambientCG](https://ambientcg.com), all CC0 (public domain), 2K.
+Five photographed sets from [ambientCG](https://ambientcg.com), all CC0 (public domain), 2K.
 
 | Material | Set |
 | --- | --- |
-| grass | Grass 001 |
-| soil | Ground 048 |
-| rock | Rock 030 |
-| sand | Ground 093 C |
+| grass | Ground 037 |
+| soil | Ground 103 |
+| rock | Rock 061 |
+| sand | Ground 080 |
+| stones | Ground 067 (laid by the shader between the others, not a material of its own) |
 
 Each has three pictures: `_colour`, `_normal` (OpenGL style, green up) and `_orh`, which packs
 ambient occlusion in red, roughness in green and height in blue. `scripts/terrain_pbr.gdshader`

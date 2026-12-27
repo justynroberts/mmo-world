@@ -1,31 +1,82 @@
 shader_type spatial;
-render_mode cull_disabled;
-// Blades of grass, drawn in tufts over grassy ground. UV.y runs from the root (0) to the tip (1);
-// the wind leans the tips, in gusts that cross the ground the way `wind` points.
+render_mode cull_disabled, world_vertex_coords;
+// Blades of grass, drawn in tufts over grassy ground.
+// UV: x is the side of the blade (-1 or 1), y runs from the root (0) to the tip (1). UV2: the way across the blade.
+// COLOR: r a number of the tuft's own, g how dry it is, b how lush, a a number of the blade's own; a blade over
+// 0.99 is a seed stalk, which only some tufts put up.
 
-uniform vec3 root_colour : source_color = vec3(0.05, 0.10, 0.025);
-uniform vec3 tip_colour : source_color = vec3(0.24, 0.36, 0.09);
+uniform vec3 root_colour : source_color = vec3(0.20, 0.24, 0.08);
+uniform vec3 mid_colour : source_color = vec3(0.27, 0.36, 0.11);
+uniform vec3 tip_colour : source_color = vec3(0.36, 0.46, 0.15);
+uniform vec3 lush_colour : source_color = vec3(0.19, 0.31, 0.09);
+uniform vec3 straw_colour : source_color = vec3(0.50, 0.47, 0.32);
 uniform vec2 wind = vec2(0.8, 0.6);
-uniform float sway = 0.14;
+uniform float sway = 0.16;
+uniform float fade_from = 42.0; // blades shrink into the ground from here
+uniform float fade_to = 60.0;   // to here, so the grass has no edge
 
 varying float up;
+varying float side;
+varying float far;
+varying vec4 kind;
 
 void vertex() {
 	up = UV.y;
-	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float along = dot(at.xz, wind);
-	float gust = sin(TIME * 1.6 - along * 0.33) * 0.6 + sin(TIME * 3.3 - along * 1.1 + at.z * 0.7) * 0.4;
-	vec3 lean = vec3(wind.x, 0.0, wind.y) * (gust * 0.5 + 0.35) * sway * up * up;
-	VERTEX += (inverse(MODEL_MATRIX) * vec4(lean, 0.0)).xyz;
-	// Lit as the ground under it is, so a meadow reads as one surface and not as a thousand cards.
-	NORMAL = normalize((inverse(MODEL_MATRIX) * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	side = UV.x;
+	kind = COLOR;
+	bool stalk = COLOR.a > 0.99;
+	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 across = normalize((MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 0.0)).xyz);
+	far = distance(root, CAMERA_POSITION_WORLD);
+	float shrink = 1.0 - smoothstep(fade_from, fade_to, far + COLOR.r * 6.0);
+	if (stalk && (COLOR.r < 0.72 || far > 30.0)) {
+		shrink = 0.0;
+	}
+	VERTEX = mix(root - vec3(0.0, 0.1, 0.0), VERTEX, shrink);
+	// A blade is thinner than a pixel a few strides off: it is drawn wider the further it is, or it would sparkle.
+	VERTEX += across * side * (1.0 - up * 0.8) * 0.0014 * clamp(far - 4.0, 0.0, 34.0);
+	// Gusts cross the ground, a slow swell with a flutter on it, and each blade answers a little in its own time.
+	float t = TIME;
+	float along = dot(root.xz, wind);
+	float gust = 0.5 + 0.3 * sin(t * 0.9 - along * 0.13 + root.z * 0.05) + 0.2 * sin(t * 1.7 - along * 0.31 + root.x * 0.17);
+	float flutter = sin(t * (3.0 + COLOR.a * 2.5) + COLOR.a * 40.0 + root.x * 1.7) * (0.25 + gust);
+	float bend = (gust * gust * 1.9 + 0.12) * sway * up * up;
+	VERTEX.xz += wind * bend + across.xz * flutter * 0.035 * up * up;
+	VERTEX.y -= bend * bend * 0.9;
+	// Close to, each blade is lit as the bent leaf it is; further off, as the meadow it is part of.
+	NORMAL = normalize(mix(normalize(NORMAL), vec3(0.0, 1.0, 0.0), mix(0.55, 1.0, smoothstep(3.0, 22.0, far))));
 }
 
 void fragment() {
-	ALBEDO = mix(root_colour, tip_colour, up) * (0.8 + 0.4 * COLOR.r);
-	ROUGHNESS = 0.82;
-	SPECULAR = 0.2;
-	BACKLIGHT = vec3(0.10, 0.16, 0.04) * up;
+	bool stalk = kind.a > 0.99;
+	vec3 leaf = mix(mid_colour, lush_colour, kind.b * 0.8);
+	leaf *= 0.78 + 0.44 * kind.a;
+	vec3 c = mix(root_colour, leaf, smoothstep(0.0, 0.45, up));
+	c = mix(c, tip_colour * (0.8 + 0.3 * kind.a), smoothstep(0.55, 1.0, up) * 0.6);
+	// Dry blades among the green, more of them where the ground is dry, and tips that have gone over.
+	float dry = smoothstep(0.0, 0.12, kind.g * 0.42 - fract(kind.a * 7.31) * 0.95);
+	c = mix(c, straw_colour * (0.65 + 0.4 * up), max(dry * 0.8, smoothstep(0.8, 1.0, up) * kind.g * 0.4));
+	if (stalk) {
+		c = straw_colour * mix(0.55, 0.95, up);
+	}
+	// The fold down the middle of the leaf, seen close to.
+	// Veins along it, and flecks where it has weathered.
+	float close = 1.0 - smoothstep(1.0, 5.0, far);
+	c *= 1.0 - close * 0.16 * (0.5 + 0.5 * sin(side * 13.0 + kind.a * 20.0));
+	c *= 1.0 - close * 0.22 * step(0.80, fract(sin(floor(up * 38.0) * 12.9 + floor(side * 3.0) * 78.2 + kind.a * 311.0) * 43758.5));
+	c *= 1.0 - (1.0 - abs(side)) * 0.18 * (1.0 - smoothstep(2.0, 7.0, far));
+	// Down among the roots little light gets in.
+	float open = mix(0.72, 1.0, smoothstep(0.0, 0.5, up));
+	ALBEDO = c * open;
+	AO = open;
+	AO_LIGHT_AFFECT = 0.5;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.1;
+	// Dew on the tips of some blades, near enough to see.
+	float dew = step(0.86, fract(kind.a * 13.7 + kind.r * 5.1)) * smoothstep(0.62, 0.72, up) * (1.0 - smoothstep(0.80, 0.92, up)) * (1.0 - smoothstep(7.0, 14.0, far));
+	ROUGHNESS = mix(ROUGHNESS, 0.22, dew);
+	SPECULAR = mix(SPECULAR, 0.6, dew);
+	BACKLIGHT = c * vec3(0.95, 1.0, 0.42) * up;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

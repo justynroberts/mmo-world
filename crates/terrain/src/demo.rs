@@ -76,11 +76,49 @@ pub struct Layout {
     pub hollow: [f32; 2],
 }
 
+/// Ridged noise, 0 to 1: sharp crests where the plain kind crosses its middle, each finer layer strongest on
+/// the crests of the one before, so spurs run off ridges and the valleys between stay smooth.
+fn ridges(x: f32, y: f32, seed: u32) -> f32 {
+    let (mut sum, mut amp, mut freq, mut on) = (0.0, 0.55, 1.0, 1.0);
+    for octave in 0..5 {
+        let crest = 1.0 - (noise(x * freq, y * freq, seed + 40 + octave) * 2.0 - 1.0).abs();
+        let crest = crest * crest * on;
+        sum += crest * amp;
+        on = (crest * 1.8).clamp(0.0, 1.0);
+        amp *= 0.5;
+        freq *= 2.1;
+    }
+    sum.min(1.0)
+}
+
+/// e to the `x`, for `x` at or below about 1, by arithmetic alone. The system's own differs in its last digits from
+/// one kind of machine to another, and then so would the ground.
+fn exp(x: f32) -> f32 {
+    let mut v = (1.0 + x / 1024.0).max(0.0);
+    for _ in 0..10 {
+        v *= v;
+    }
+    v
+}
+
+fn smooth(from: f32, to: f32, x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn ground(x: f32, y: f32, size: f32, top: f32, seed: u32) -> f32 {
     let base = top * 0.4 + hills(x / 60.0, y / 60.0, seed) * top * 0.22;
     let (hx, hy) = (x - size * 0.72, y - size * 0.3);
-    let hollow = (-(hx * hx + hy * hy) / (size * size * 0.012)).exp() * top * 0.12;
-    base - hollow
+    let hollow = exp(-(hx * hx + hy * hy) / (size * size * 0.012)) * top * 0.12;
+    // High ground round the outside, but for the corner the evening sun comes in at.
+    let (u, v) = (x / size, y / size);
+    let out = smooth(0.62, 1.0, (u - 0.5).abs().max((v - 0.5).abs()) * 2.0);
+    let open = smooth(0.35, 0.8, ((1.0 - u).powi(2) + v * v).sqrt());
+    let high = out * open * (top * 0.05 + ridges(x / 62.0, y / 62.0, seed) * top * 0.5);
+    let h = base - hollow + high;
+    // Never up through the top of the filled space.
+    let lid = top * 0.86;
+    if h > lid { lid + (h - lid) * 0.2 } else { h }
 }
 
 /// Where the cave, the crag and the hollow of `fill`'s landscape are.
@@ -130,13 +168,14 @@ pub fn fill(w: &mut World, across: i32, up: i32, seed: u32) {
         let slope = (((hx - h) / voxel).powi(2) + ((hy - h) / voxel).powi(2)).sqrt();
         let mut d = (p[2] - h) / (1.0 + slope * slope).sqrt();
         let depth = h - p[2];
+        let high_up = h > top * 0.62;
         let mut m = if depth > 4.0 {
             ROCK
         } else if depth > 1.0 {
             SOIL
         } else if h < top * 0.33 {
             SAND
-        } else if slope > 0.9 {
+        } else if slope > 0.9 || (high_up && slope > 0.62) {
             ROCK
         } else {
             GRASS
@@ -144,8 +183,24 @@ pub fn fill(w: &mut World, across: i32, up: i32, seed: u32) {
         // The crag, joined on: it leans east and is wider at its head than its foot.
         let rise = p[2] - l.crag[2];
         let lean = [l.crag[0] + rise * 0.45, l.crag[1]];
-        let girth = 5.0 + (rise * 0.35).clamp(0.0, 5.0);
+        // It spreads at the foot, wherever the slope puts that, so it stands in the hill and not on it.
+        let foot = 3.4 * exp(-(p[2] - h).max(-1.0) / 1.3).min(1.6);
+        let girth = 5.0 + (rise * 0.35).clamp(0.0, 5.0) + foot;
         let stone = (((p[0] - lean[0]).powi(2) + (p[1] - lean[1]).powi(2)).sqrt() - girth).max(rise - 16.0);
+        // Weathered: beds of harder and softer stone standing out and cut back all round it, and hollows and
+        // buttresses that are not the same on any two sides.
+        let (ox, oy) = (p[0] - lean[0], p[1] - lean[1]);
+        let out = (ox * ox + oy * oy).sqrt().max(1e-4);
+        let bed = ridges(rise * 0.42 + noise(p[0] * 0.2, p[1] * 0.2, 91) * 0.7, 3.7, 77) - 0.5;
+        let lump = noise(ox / out * 2.2 + 9.0, oy / out * 2.2 + rise * 0.16, 78) - 0.5;
+        let chip = noise(p[0] * 0.55 + rise * 0.7, p[1] * 0.55 - rise * 0.5, 79) - 0.5;
+        // Less of it low down, where it is not to be cut in under.
+        let worn = smooth(0.0, 4.0, p[2] - h);
+        let stone = if stone < 6.0 { stone + (bed * 1.5 + lump * 1.8) * (0.25 + 0.75 * worn) + chip * 0.5 } else { stone };
+        // What has come off it lies round it: bare earth and stones, not turf.
+        if stone > 0.0 && stone < 2.2 + lump * 3.0 && depth.abs() < 1.5 && m == GRASS {
+            m = SOIL;
+        }
         if stone < d {
             d = stone;
             m = ROCK;

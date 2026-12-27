@@ -1,0 +1,14 @@
+[package]
+name = "voxel-net"
+edition.workspace = true
+version.workspace = true
+description = "Several people in one voxel world: the server, the client that runs ahead of it, and what they say to each other."
+
+[[bin]]
+name = "voxel-server"
+path = "src/main.rs"
+
+[dependencies]
+terrain = { path = "../terrain" }
+proto = { path = "../proto" }
+libc = "0.2"

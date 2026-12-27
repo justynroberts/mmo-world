@@ -6,7 +6,7 @@ Genre-neutral authoritative world server (Rust), a bot load tester that speaks t
 
 ## This repository: the voxel world
 
-This is `mmo-world`, a complete fork of `mmo-engine` (Hibernia) for a new game on smooth voxel ground with caves and overhangs. `docs/voxel/PRD.md` is the plan and `docs/voxel/STATUS.md` what is built, how to run it, what is untried and what comes next; keep STATUS.md current as work lands. So far the work is offline: `crates/terrain`, `TerrainWorld` in `crates/godot-ext`, and `godot/terrain_demo.tscn`. Everything below describes the engine as inherited, Hibernia's content and deployment included; none of it is deployed from here, and Hibernia itself lives on in `mmo-engine`.
+This is `mmo-world`, a complete fork of `mmo-engine` (Hibernia) for a new game on smooth voxel ground with caves and overhangs. `docs/voxel/PRD.md` is the plan and `docs/voxel/STATUS.md` what is built, how to run it, what is untried and what comes next; keep STATUS.md current as work lands. So far: `crates/terrain`, `TerrainWorld` in `crates/godot-ext`, `godot/terrain_demo.tscn`, and `crates/voxel-net`, a server of its own (`voxel-server`, not the engine's) for several players in that demo. Everything below describes the engine as inherited. Hibernia's content has been removed from this repository (the `fantasy` theme and its packs, `deploy/seed`, `deploy/hibernia-65536`, `scripts/hibernia_*.py`, its music and title art), so passages below about those describe `mmo-engine`, where Hibernia lives on; do not bring any of it back here. The client's theme is `plain`.
 
 ## Platform gotcha
 
