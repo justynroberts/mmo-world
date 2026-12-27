@@ -8,6 +8,8 @@ use godot::prelude::*;
 use mmo_client as m;
 use std::ffi::{CStr, CString};
 
+mod terrain_world;
+
 struct MmoExt;
 
 #[gdextension]

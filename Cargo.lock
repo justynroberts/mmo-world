@@ -583,6 +583,7 @@ dependencies = [
  "godot",
  "mmo-client",
  "proto",
+ "terrain",
 ]
 
 [[package]]
@@ -898,6 +899,10 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "terrain"
+version = "0.1.0"
 
 [[package]]
 name = "thiserror"

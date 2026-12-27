@@ -1,0 +1,7 @@
+[package]
+name = "terrain"
+edition.workspace = true
+version.workspace = true
+description = "Smooth voxel terrain: storage, edits, sampling and meshing. Shared by the server and the clients."
+
+[dependencies]

@@ -11,3 +11,4 @@ crate-type = ["cdylib"]
 godot = "0.5.5"
 mmo-client = { path = "../client-ffi" }
 proto = { path = "../proto" }
+terrain = { path = "../terrain" }
