@@ -4,6 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Genre-neutral authoritative world server (Rust), a bot load tester that speaks the real encrypted UDP protocol, a browser admin console and a browser game client. `README.md` is the long-form design doc (security model, measured numbers, zones, items); `PROTOCOL.md` is the wire spec. `ROADMAP.md` is the feature plan and `JOURNAL.md` the running list of improvements found by playing and measuring: add to it whenever something worth fixing turns up, and "continue the roadmap" means take its top open item (moving it to Done with the date).
 
+## This repository: the voxel world
+
+This is `mmo-world`, a complete fork of `mmo-engine` (Hibernia) for a new game on smooth voxel ground with caves and overhangs. `docs/voxel/PRD.md` is the plan and `docs/voxel/STATUS.md` what is built, how to run it, what is untried and what comes next; keep STATUS.md current as work lands. So far the work is offline: `crates/terrain`, `TerrainWorld` in `crates/godot-ext`, and `godot/terrain_demo.tscn`. Everything below describes the engine as inherited, Hibernia's content and deployment included; none of it is deployed from here, and Hibernia itself lives on in `mmo-engine`.
+
 ## Platform gotcha
 
 The `server` crate is **Linux-only** (`recvmmsg`, `sendmmsg`, `sched_setaffinity` in `crates/server/src/io.rs`). On macOS `cargo build`/`cargo test` for the workspace fail to compile `server`; `proto`, `bots` and `mmo-client` build fine. To run or test the server on a Mac use Docker (`docker compose up --build`) or a Linux box. `scripts/bench.sh` also needs Linux (`taskset`, `nproc`).
