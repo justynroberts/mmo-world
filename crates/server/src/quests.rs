@@ -578,17 +578,17 @@ mod tests {
         assert!(s.quest_states(me).iter().any(|q| q.quest == 400));
     }
 
-    /// Plays Hibernia's quests from Áth Cliath as one new character would: talk to every kind of giver in the city,
+    /// Plays a game file's quests from its start place as one new character would: talk to every kind of giver in the city,
     /// take what is offered, do each step (beating what is asked or what drops what is asked, at the nearest place
     /// it lives; going to places; speaking to folk), hand in, and again until nothing more is offered. Prints each
     /// quest with the level it was taken at and how far it sends the player, and fails on a quest that cannot be
     /// finished or a character left short of the levels. Slow (the whole game file):
-    /// `cargo test -p server --release --bin server hibernia_quests_play_through -- --ignored --nocapture`
-    /// (`GAME=path` for another game file).
+    /// `cargo test -p server --release --bin server quests_play_through -- --ignored --nocapture`
+    /// with `GAME=path` naming the game file.
     #[test]
     #[ignore]
-    fn hibernia_quests_play_through() {
-        let path = std::env::var("GAME").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../deploy/hibernia-65536/game.json").to_string());
+    fn quests_play_through() {
+        let path = std::env::var("GAME").expect("GAME=path of a game file");
         let g: GameFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut s = Sim::new(g.build().unwrap(), World::from_boxes(65536.0, 1, vec![]), 4096, 20, 1);
         let start = s.start_place.expect("a start place");

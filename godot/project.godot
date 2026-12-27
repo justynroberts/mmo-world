@@ -1,8 +1,8 @@
-; Godot 4.6 project for the mmo-engine fantasy client slice.
+; Godot 4.6 project for the mmo-world client.
 config_version=5
 
 [application]
-config/name="mmo-engine client"
+config/name="mmo-world client"
 config/icon="res://icon.png"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")

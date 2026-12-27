@@ -1,12 +1,12 @@
 extends Node3D
-## A beast drawn from Quaternius's animated animals (themes/fantasy/assets/animals, CC0): a deer, a stag, a wolf,
+## A beast drawn from Quaternius's animated animals (CC0; none ship here: put them in res://models/animals and beasts): a deer, a stag, a wolf,
 ## a fox, a dog, a cow or a horse, scaled to its kind and playing its clips by how fast it goes: idle (now and then
 ## grazing or looking about), walk, gallop, a start when struck, a bite or butt when it attacks, and its death. It
 ## answers what main.gd asks of a character (set_speed, set_dead, hurt, attack, emote), like beast.gd's boxes, which
 ## stay the fallback when the model is missing.
 
-const DIR := "res://themes/fantasy/assets/animals/"
-const MONSTERS := "res://themes/fantasy/assets/beasts/"
+const DIR := "res://models/animals/"
+const MONSTERS := "res://models/beasts/"
 ## kind -> [file, length nose to tail in world units, coat tint (white = as made), walk speed of the clip, gallop's,
 ## and optionally how high it floats off the ground]. A file with a "/" is under the theme's assets, else animals/.
 const KINDS := {
@@ -45,7 +45,7 @@ const ALIASES := {
 
 static func _file(kind: String) -> String:
 	var f := String(KINDS[kind][0])
-	return ("res://themes/fantasy/assets/" + f) if f.contains("/") else (DIR + f)
+	return ("res://models/" + f) if f.contains("/") else (DIR + f)
 
 var _anim: AnimationPlayer
 var _speed := 0.0

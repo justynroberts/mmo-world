@@ -2,7 +2,7 @@ extends Node3D
 ## The client: sign in as a guest, walk the world, target things, loot, chat. It knows nothing about how
 ## anything looks: the world is data (the server's world file, WORLD.md, read by scripts/world_data.gd) and a
 ## theme (res://themes/<name>/theme.gd, the contract is scripts/theme.gd) draws it. --theme NAME picks one;
-## the default is fantasy when it is there, else plain.
+## the default is plain.
 ##
 ## Run:  godot --path godot -- --host 127.0.0.1 --udp 7777 --web 127.0.0.1:8081 (without --host it asks: scripts/join.gd)
 ## Test: add --smoke --admin 127.0.0.1:8080 to run a scripted session headless and exit 0 on success.
@@ -32,7 +32,7 @@ const FallenScript := preload("res://scripts/fallen.gd")
 ## Logged out (the menu): the scene reloads to the join screen, even when started with --host.
 static var _logged_out := false
 ## The title theme: it plays over the join and loading screens and fades as the world appears.
-const TITLE_THEME := "res://sounds/theme/wake_softly.ogg" # Hibernia, Wake Softly; hibernia.ogg, eirigh_linn.ogg and ar_aghaidh.ogg are kept for later
+const TITLE_THEME := "res://sounds/theme/title.ogg" # played on the join screen when there is one
 ## The keys for the spell bar, in order.
 const SPELL_KEYS := [KEY_R, KEY_T, KEY_Y, KEY_U, KEY_O, KEY_P, KEY_Z, KEY_C, KEY_APOSTROPHE, KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON]
 ## Letter keys beside the function keys, which a Mac keyboard sends as media keys unless fn is held.
@@ -456,7 +456,7 @@ static func _cache_put(path: String, prefix: String, bytes: PackedByteArray) -> 
 ## What changes when the client's drawing might: its packaged version, or (run from source) when the theme last changed.
 static func _build_tag() -> String:
 	var v := FileAccess.get_file_as_string("res://version.txt").strip_edges() if FileAccess.file_exists("res://version.txt") else ""
-	return v if v != "" else "dev%d" % FileAccess.get_modified_time("res://themes/fantasy/theme.gd")
+	return v if v != "" else "dev%d" % FileAccess.get_modified_time("res://scripts/theme.gd")
 
 ## A GET's body as text ("" when it fails). Gives up after `wait` seconds, so a stalled request cannot hold the
 ## loading screen for ever; a failure is written to the log (user://logs/godot.log) with why.
@@ -547,7 +547,7 @@ func _start() -> void:
 	else:
 		world = WorldData.from_boxes(float(info.get("world_size", 1024)), boxes)
 		world_from_boxes = true
-	var theme_name := String(args.get("theme", "fantasy" if ResourceLoader.exists("res://themes/fantasy/theme.gd") else "plain"))
+	var theme_name := String(args.get("theme", "plain"))
 	if not ResourceLoader.exists("res://themes/%s/theme.gd" % theme_name):
 		return _fail("no theme called '%s' (looked for res://themes/%s/theme.gd)" % [theme_name, theme_name])
 	theme = load("res://themes/%s/theme.gd" % theme_name).new()
@@ -4759,9 +4759,7 @@ func _smoke() -> void:
 	for n in SoundScript.AMBIENCE:
 		if not ResourceLoader.exists("res://sounds/ambience/%s.ogg" % n):
 			missing.append(n)
-	for n in SoundScript.MUSIC + SoundScript.STINGS:
-		if not ResourceLoader.exists("res://sounds/music/%s.ogg" % n):
-			missing.append(n)
+	# (Music is not checked: a mood with no pieces of its own is silent.)
 	for fx in SpellFx.COLORS:
 		for kind in ["cast_", "impact_"]:
 			if not ResourceLoader.exists("res://sounds/sfx/%s%s.ogg" % [kind, fx]):

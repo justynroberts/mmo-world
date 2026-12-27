@@ -2,7 +2,7 @@
 # Headless smoke test of the Godot client against a real server. Needs Godot 4.6 on PATH (or GODOT=/path/to/godot)
 # and a release build of server, bots and worldgen. Exits 0 when the scripted session passes.
 #   WORLD=8000       world size (1024)
-#   THEME=plain      client theme (fantasy)
+#   THEME=plain      client theme (plain)
 #   NO_WORLD=1       run the server without a world file (just its own walls)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,4 +24,4 @@ KEY=$(curl -s "http://127.0.0.1:$WEB/play/info" | python3 -c 'import sys,json;pr
 "$ROOT/target/release/bots" --server "127.0.0.1:$UDP" --server-key "$KEY" --bots 20 --duration 60 --quiet >/dev/null 2>&1 &
 sleep 2
 "$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
-timeout 300 "$GODOT" --headless --path "$ROOT/godot" -- --smoke --theme "${THEME:-fantasy}" --host 127.0.0.1 --udp "$UDP" --web "127.0.0.1:$WEB" --admin "127.0.0.1:$ADMIN"
+timeout 300 "$GODOT" --headless --path "$ROOT/godot" -- --smoke --theme "${THEME:-plain}" --host 127.0.0.1 --udp "$UDP" --web "127.0.0.1:$WEB" --admin "127.0.0.1:$ADMIN"

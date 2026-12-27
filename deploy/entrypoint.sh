@@ -3,8 +3,8 @@
 # overwriting what is already there, except the game file when the seed's VERSION moves on; MMO_ARGS adds flags for
 # this deployment (behind a proxy: --web 0.0.0.0:7790 --web-trust-proxy).
 #
-# MMO_SEED picks the seed: unset (or "seed") is deploy/seed, any other name is deploy/<name> (shipped as
-# /opt/seeds/<name>). A seed has game.json and either world.json or recipe.json, from which worldgen makes the world
+# MMO_SEED picks the seed: a name is deploy/<name> (shipped as
+# /opt/seeds/<name>). None ship yet: with MMO_SEED unset the server writes its own default game. A seed has game.json and either world.json or recipe.json, from which worldgen makes the world
 # on first start (minutes, for a big one) and again whenever the recipe changes. Changing MMO_SEED on a volume that already has a world is a new world:
 # the old world, its built blocks and its game file are moved aside into /data/before-<seed>-<time>/, and the first
 # run starts with --fresh-world (no saved bots, plots, guilds, auction or mail from the old map). Characters, their
@@ -13,7 +13,7 @@ set -e
 cd /data
 name=${MMO_SEED:-seed}
 if [ "$name" = "seed" ]; then seed=/opt/seed; else seed=/opt/seeds/$name; fi
-[ -d "$seed" ] || { echo "no seed called $name"; exit 1; }
+[ -d "$seed" ] || [ -z "$MMO_SEED" ] || { echo "no seed called $name"; exit 1; }
 fresh=""
 # The seed whose world is here (a volume from before seeds had names holds the default one).
 here=$(cat /data/.world-seed 2>/dev/null || true)

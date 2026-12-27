@@ -29,10 +29,10 @@ const STEPS := [
 	{"did": "rest", "title": "Catch your breath", "points": "",
 		"text": "Out of a fight your health comes back by itself, twice as fast sitting: press Enter, type /sit and press Enter again. Stand by walking."},
 	{"did": "", "title": "The rest", "points": "",
-		"text": "M is the map, F3 your quests, F2 your spells, F1 every key. If you fall you rise in the nearest safe town, and the screen says what did it. The Seed Trader will teach you to farm. Ádh mór ort!"},
+		"text": "M is the map, F3 your quests, F2 your spells, F1 every key. If you fall you rise in the nearest safe town, and the screen says what did it. The Seed Trader will teach you to farm. Good luck!"},
 ]
 const INTRO := [
-	"You have come to Áth Cliath with a sword, a wool tunic, a little silver and a handful of seed. Nobody here knows your name yet.",
+	"You have arrived with a sword, a wool tunic, a little silver and a handful of seed. Nobody here knows your name yet.",
 	"There is work for those who ask: the watch, the traders and the craftsfolk pay for errands, the Seed Trader will show you how to till a plot of your own, and past the walls there are beasts to hunt, raiders to drive off and old places best not entered alone.",
 	"The next few minutes walk you through the first of it. You can skip that, and ask for it again by typing /walkthrough.",
 ]
@@ -128,7 +128,7 @@ func _build_intro() -> void:
 	v.add_theme_constant_override("separation", 12)
 	page.add_child(v)
 	var t := Label.new()
-	t.text = "Hibernia"
+	t.text = "Welcome"
 	t.add_theme_font_override("font", HUD.TITLE)
 	t.add_theme_font_size_override("font_size", 34)
 	t.add_theme_color_override("font_color", HUD.ACCENT)

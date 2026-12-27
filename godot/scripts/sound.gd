@@ -30,9 +30,8 @@ const TRACK_FADE := 4.0    # seconds of overlap when one piece of a mood runs in
 ## Silence (seconds, min..max) between pieces for the quieter moods; the others run straight on with a crossfade.
 const MUSIC_GAP := {"city": Vector2(8.0, 20.0), "capital": Vector2(8.0, 20.0), "explore": Vector2(4.0, 18.0), "night": Vector2(6.0, 20.0), "holy": Vector2(3.0, 10.0),
 	"eerie": Vector2(5.0, 16.0), "sea": Vector2(10.0, 30.0), "storm": Vector2(8.0, 24.0), "dawn": Vector2(20.0, 45.0)}
-## Pieces made for this game, picked twice as often as the others of their mood.
-const MUSIC_FAVOURED := {"explore_2": 2.0, "explore_3": 2.0, "eerie_5": 2.0, "eerie_6": 2.0, "battle_5": 2.0, "battle_6": 2.0, "holy_6": 2.0, "sea_3": 3.0,
-	"storm_2": 4.0} # (the first storm piece is twenty seconds)
+## Pieces picked more often than the others of their mood: file name without .ogg -> weight (1 when not here).
+const MUSIC_FAVOURED := {}
 ## Fights start suddenly: battle music comes up this fast (it still fades out over MUSIC_FADE when the fight ends).
 const BATTLE_IN := 1.5
 const MUSIC_MAX_TAKES := 24

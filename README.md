@@ -19,7 +19,7 @@ a cyberpunk city or a user-built world.
 | `crates/bots` | N real encrypted UDP clients: handshake, random walk, zaps, delta decode, ack, prediction, chat (`--chat N`), latency measurement, reconnect |
 | `crates/worldgen` | A standalone world generator: writes a world file (heights, water, typed objects; [WORLD.md](WORLD.md)) for `server --world`. Depends on nothing in the engine |
 | `crates/client-ffi`, `crates/godot-ext`, `sdk/` | The client protocol as a C library, and a Godot extension on top of it |
-| `godot/` | The Godot client (`scripts/`) and its themes (`themes/plain`, `themes/fantasy`) |
+| `godot/` | The Godot client (`scripts/`) and its theme (`themes/plain`) |
 | `ui/` | The console: React, TypeScript, Tailwind, Radix, Framer Motion. Served by the server |
 | `ui/mcp/` | The console's functions as an MCP server, so an AI can build and run worlds |
 | `scripts/` | `bench.sh` (pinned load test), `ui_e2e.py` (real-browser UI tests), `godot_e2e.sh` and `build_godot.sh` |

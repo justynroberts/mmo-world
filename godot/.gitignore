@@ -1,16 +1,6 @@
 .godot/
 bin/
 *.import
-# extracted from the .glb files on import
-themes/fantasy/assets/characters/*_*_texture.png
-# Bestiary monsters: Quaternius Asset License, which forbids redistributing them as assets; kept local
-themes/fantasy/assets/monsters/Imp.glb
-themes/fantasy/assets/monsters/Puglin.glb
-themes/fantasy/assets/monsters/Imp_*.png
-themes/fantasy/assets/monsters/Puglin_*.png
-!themes/fantasy/assets/monsters/*.import
-themes/fantasy/assets/monsters/*_T_*.png.import
-themes/fantasy/assets/monsters/anims_knight_*.png*
 default_server.txt
 # ground textures keep their import settings (mipmaps, VRAM compression)
 !textures/terrain/*.import

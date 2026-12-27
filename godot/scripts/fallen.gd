@@ -7,8 +7,6 @@ signal rise
 const HUD := preload("res://scripts/hud.gd")
 const LINES := [
 	"The ground is cold, and the crows are patient.",
-	"Even Cú Chulainn tied himself to a standing stone.",
-	"The sídhe will not have you yet.",
 	"Brave, certainly. Wise, the bards are still arguing.",
 ]
 

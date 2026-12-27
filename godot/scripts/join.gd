@@ -10,7 +10,7 @@ signal chosen(server: String, name: String, identity: String, then_say: String)
 const HUD := preload("res://scripts/hud.gd")
 const SAVED := "user://join.cfg"
 ## The public server, when nothing else is saved or built in (a packaged app may carry its own in default_server.txt).
-const DEFAULT_SERVER := "hibernian.apps.fintonlabs.com"
+const DEFAULT_SERVER := "localhost"
 ## The title art, behind the join screen and (dimmed) the loading screen.
 const ART := "res://ui/title.jpg"
 
@@ -446,7 +446,7 @@ set "dir=%~3"
 set "exe=%~4"
 :wait
 tasklist /FI "PID eq %pid%" 2>nul | find "%pid%" >nul && (timeout /t 1 /nobreak >nul & goto wait)
-set "work=%TEMP%\\hibernian-update"
+set "work=%TEMP%\\mmo-world-update"
 rmdir /s /q "%work%" 2>nul
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Force -LiteralPath '%zip%' -DestinationPath '%work%'" || goto start
 for /d %%d in ("%work%\\*") do set "new=%%d"

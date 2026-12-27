@@ -538,17 +538,4 @@ mod tests {
         assert_eq!(t.base(0, 0), 0);
         assert_eq!(Terrain::default().base(5, 5), 0, "flat without heights");
     }
-
-    #[test]
-    fn the_seed_worlds_lakes_are_deep_water_not_walls() {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/seed/world.json");
-        let Ok(wf) = load(&p) else { return }; // (only where the seed world is checked out)
-        let w = wf.world(1);
-        assert!(w.water_count() > 1000, "lakes swum: {} cells", w.water_count());
-        let lake = wf.terrain.lakes.first().copied().expect("the seed world has lakes");
-        let (cx, cy) = ((lake.x0 + lake.x1) / 2.0, (lake.y0 + lake.y1) / 2.0);
-        assert!(w.in_water(cx, cy), "the middle of a lake is deep");
-        assert!(!w.blocked_by_walls(cx, cy, 0.5), "and no wall");
-    }
-
 }

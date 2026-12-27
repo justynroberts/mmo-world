@@ -900,7 +900,7 @@ func welcome(who: String, where: String) -> void:
 	_outline(a, 6)
 	box.add_child(a)
 	var b := Label.new()
-	b.text = "Ádh mór ort, a eachtránaí!"
+	b.text = "Good luck, adventurer!"
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.add_theme_font_override("font", TITLE)
 	b.add_theme_font_size_override("font_size", 40)

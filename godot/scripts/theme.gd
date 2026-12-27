@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## The client hands a theme the world (scripts/world_data.gd: heights, water, typed objects) and asks it to draw;
 ## everything visual lives behind the functions below. A theme is a folder res://themes/<name>/ with a theme.gd
-## that extends this script, picked with --theme NAME (default: fantasy when present, else plain).
+## that extends this script, picked with --theme NAME (default: plain).
 ##
 ## This base class is itself the plain theme: grey ground, solid footprints as grey blocks, capsules for people,
 ## a ball for loot. A theme overrides whatever it draws differently; anything it leaves alone still works.

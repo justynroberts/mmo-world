@@ -1306,7 +1306,7 @@ pub fn apply_game(text: &str, note: &str, c: &mut Ctl) -> (u16, String) {
     let recount: Vec<String> = game.archs.iter().filter(|a| was(&a.name) != Some((a.count, homes_of(&a.homes, &game.places)))).map(|a| a.name.clone()).collect();
     let reset = hash != c.hs.defs_hash;
     // The same bot types in the same order (most edits): the bots stay as they are in the entity table and only
-    // the types whose count or homes changed are placed again. Saving all 19,000 of Hibernia's bots as records and
+    // the types whose count or homes changed are placed again. Saving all 19,000 of a big world's bots as records and
     // spawning them back held the game half a second on every save, whatever it changed.
     let same_kinds = !reset && game.archs.len() == c.sim.archs.len() && game.archs.iter().zip(&c.sim.archs).all(|(a, b)| a.name == b.name);
     let mut bots = if same_kinds { crate::store::WorldSave::default() } else { c.sim.bot_records() };

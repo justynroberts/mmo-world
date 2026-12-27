@@ -2731,7 +2731,7 @@ impl Sim {
     pub(crate) fn in_safe(&self, s: usize) -> bool {
         let (x, y) = (self.ents.x[s], self.ents.y[s]);
         let safe_here = |p: &proto::game::Place| p.safe && (p.x - x).powi(2) + (p.y - y).powi(2) <= p.r * p.r;
-        // The place index's square, not every place (over 1,200 on Hibernia, for each blow and each spell).
+        // The place index's square, not every place (over 1,200 on a big world, for each blow and each spell).
         let (gw, cells) = &self.place_cells;
         if cells.is_empty() || self.is_town.len() != self.places.len() {
             return self.places.iter().any(safe_here);

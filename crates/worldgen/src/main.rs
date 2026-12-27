@@ -1223,7 +1223,7 @@ fn base64(bytes: &[u8]) -> String {
 
 /// Half the side of a scenery object's solid footprint at scale `s`, for the kinds that are solid: about a trunk
 /// for a tree, most of the stone for a rock.
-/// Half the narrow width of each bush model the fantasy theme draws, by `v % 22` (godot/themes/fantasy/theme.gd
+/// Half the narrow width of each bush model the fantasy theme draws, by `v % 22` (mmo-engine godot/themes/fantasy/theme.gd
 /// `BUSHES`, in its order), at scale 1: a bush is solid a little inside its leaves.
 const BUSH_HALF: [f32; 22] = [0.12, 0.36, 0.6, 0.78, 0.66, 0.94, 0.87, 0.26, 0.43, 0.66, 0.51, 1.0, 0.8, 0.52, 0.84, 1.25, 0.29, 0.5, 0.79, 0.64, 1.14, 1.07];
 
@@ -2237,8 +2237,8 @@ mod tests {
         let island = json!([[[300, 300], [1700, 300], [1700, 1700], [300, 1700]]]);
         let r = json!({ "size": 2048, "seed": 4, "villages": 0, "forts": 0, "coast": island,
             "river_courses": [[[1000, 600], [1000, 1000], [1000, 1800]]],
-            "settlements": [{ "t": "city", "at": [700, 700], "side": 240, "name": "Áth Cliath" }, { "t": "town", "at": [1400, 1400], "name": "Corcaigh" },
-                { "t": "village", "at": [600, 1400] }, { "t": "fort", "at": [1400, 600], "name": "Teamhair" }] });
+            "settlements": [{ "t": "city", "at": [700, 700], "side": 240, "name": "Northgate" }, { "t": "town", "at": [1400, 1400], "name": "Southport" },
+                { "t": "village", "at": [600, 1400] }, { "t": "fort", "at": [1400, 600], "name": "Hillfort" }] });
         let p = Params::from_recipe(&r).unwrap();
         let w = generate(&p);
         assert_eq!(generate(&Params::from_recipe(&w["recipe"]).unwrap()).to_string(), w.to_string(), "the recipe round trips");
@@ -2251,7 +2251,7 @@ mod tests {
             let d = (a[0].as_f64().unwrap() - b[0].as_f64().unwrap()).hypot(a[1].as_f64().unwrap() - b[1].as_f64().unwrap());
             assert!(d < 120.0, "{s}");
         }
-        assert_eq!(settled[0]["name"], "Áth Cliath");
+        assert_eq!(settled[0]["name"], "Northgate");
         assert_eq!(count(&w, "city"), 1);
         // The sea is solid scenery, all of it well out from the shore; nothing else stands at sea.
         let objs = w["objects"].as_array().unwrap();
