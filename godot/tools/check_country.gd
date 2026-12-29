@@ -108,8 +108,8 @@ func _run() -> void:
 			await _until(func(): return demo.terrain.kit()["known"][0]["known"], 5.0)
 			_check(demo.terrain.kit()["known"][0]["known"], "and has learned woodworking by it")
 			demo._make(0)
-			await _until(func(): return demo.terrain.kit()["made"][0] > 0, 5.0)
-			_check(demo.terrain.kit()["made"][0] == 4, "and makes planks of it (%d)" % demo.terrain.kit()["made"][0])
+			await _until(func(): return demo.terrain.bag()[11] > 0.0, 5.0)
+			_check(demo.terrain.bag()[11] == 6.0, "and saws timber of it (%d)" % int(demo.terrain.bag()[11]))
 			await _until(func():
 				_face(home)
 				demo.held_keys = 1 | 64

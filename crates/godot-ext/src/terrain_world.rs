@@ -607,6 +607,7 @@ impl TerrainWorld {
         d.set("normals", &normals);
         d.set("colors", &colors);
         d.set("covers", &covers);
+        d.set("built", &PackedVector2Array::from_iter(m.built.iter().map(|b| Vector2::new(b[0], b[1]))));
         d.set("ores", &ores);
         d.set("indices", &indices);
         d.set("triangles", m.triangles() as i64);
@@ -615,10 +616,11 @@ impl TerrainWorld {
 
     /// Makes a change, and the bag the richer or poorer by what it took out of the ground or put in.
     fn carried(&mut self, e: Edit) -> Array<Vector3i> {
-        self.w.realise(e.center, e.radius);
-        let before = self.w.tally(e.center, e.radius);
+        let reach = e.radius * if e.kind == terrain::Kind::Block { 1.75 } else { 1.0 };
+        self.w.realise(e.center, reach);
+        let before = self.w.tally(e.center, reach);
         let keys = self.w.apply(&e);
-        terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, e.radius));
+        terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, reach));
         Self::changed(keys)
     }
 
@@ -687,8 +689,11 @@ impl TerrainWorld {
             let mut e = VarDictionary::new();
             let needs: Vec<String> = r.needs.iter().map(|(m, n)| format!("{} {}", *n as i32, terrain::demo::NAMES[*m as usize])).collect();
             let can = kit.can(&bag, k);
-            e.set("makes", THING_NAMES[r.makes]);
-            e.set("count", r.count as i64);
+            e.set("makes", r.name);
+            e.set("count", match r.makes {
+                terrain::craft::Makes::Stuff(_, n) => n as i64,
+                terrain::craft::Makes::Tool(_) => 1,
+            });
             e.set("what", r.what);
             e.set("needs", needs.join(", ").as_str());
             e.set("knows", KNOWN_NAMES[r.knows as usize]);
@@ -772,6 +777,24 @@ impl TerrainWorld {
     #[func]
     fn fill(&mut self, at: Vector3, radius: f64, material: i64) -> Array<Vector3i> {
         self.carried(Edit::fill(to_engine(at), radius as f32, material.clamp(0, 255) as u8))
+    }
+
+    /// Where a block of what is built (brick 10, timber 11) would be laid by somebody looking along `dir` at the
+    /// ground at `hit`: `at` its middle, on the grid, and `half` from there to each face.
+    #[func]
+    fn block_where(&self, hit: Vector3, dir: Vector3, brush: f64) -> VarDictionary {
+        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel);
+        let mut d = VarDictionary::new();
+        d.set("at", to_godot(at));
+        d.set("half", half as f64);
+        d
+    }
+
+    /// Lays it there, out of the bag. Returns the chunks to mesh again.
+    #[func]
+    fn build(&mut self, hit: Vector3, dir: Vector3, brush: f64, material: i64) -> Array<Vector3i> {
+        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel);
+        self.carried(Edit::block(at, half, material.clamp(0, 255) as u8))
     }
 
     /// Changes what the ground in a ball is made of. Returns the chunks to mesh again.

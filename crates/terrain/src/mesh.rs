@@ -17,6 +17,8 @@ pub struct Mesh {
     pub shares: Vec<[f32; 4]>,
     /// How much of each ore (materials 4 to 8) it is, within the rock's share: 0 where there is none.
     pub ores: Vec<[f32; 5]>,
+    /// How much of it is built: cut stone, then timber (materials 10 and 11), within the rock's share.
+    pub built: Vec<[f32; 2]>,
     /// How roofed over each vertex is, 0 under open sky to 1 in a cave or under an overhang: what grows and
     /// lies there, and how much of the sky's light reaches it, differ.
     pub cover: Vec<f32>,
@@ -52,12 +54,18 @@ const LOOKS: [(f32, f32, f32); 12] = [
 
 /// What the surface is made of round a point on it (`at`, in voxels). Reads the world by absolute place, so
 /// two chunks that share a vertex agree on it.
-fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> ([f32; 4], [f32; 5]) {
+fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> ([f32; 4], [f32; 5], [f32; 2]) {
     let mut out = [0.0f32; 4];
     let mut ores = [0.0f32; 5];
+    let mut built = [0.0f32; 2];
     out[slot(material)] = 1.0;
     if (4..9).contains(&material) {
         ores[material as usize - 4] = 1.0;
+    }
+    if crate::demo::built(material) {
+        // What is built does not run into the ground beside it: a wall ends where it ends.
+        built[(material - crate::demo::BRICK) as usize] = 1.0;
+        return (out, ores, built);
     }
     let mut sum = 1.0;
     // Two ways along the surface.
@@ -84,7 +92,7 @@ fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> ([f32; 4], [f32; 5]
             }
         }
     }
-    (out.map(|x| x / sum), ores.map(|x| x / sum))
+    (out.map(|x| x / sum), ores.map(|x| x / sum), built)
 }
 
 /// How high over a vertex `cover` looks for a roof, in voxels, and how far to each side.
@@ -236,9 +244,10 @@ pub fn mesh_chunk(world: &World, key: Key) -> Mesh {
             out.normals.push(mesh.normals[i]);
             out.materials.push(mesh.materials[i]);
             let at = mesh.positions[i].map(|x| x / world.voxel);
-            let (ground, ores) = shares(world, at, mesh.normals[i], mesh.materials[i]);
+            let (ground, ores, built) = shares(world, at, mesh.normals[i], mesh.materials[i]);
             out.shares.push(ground);
             out.ores.push(ores);
+            out.built.push(built);
             out.cover.push(cover(world, at, mesh.normals[i]));
         }
         out.indices.push(used[i]);
@@ -268,6 +277,7 @@ pub fn mesh_all(world: &World) -> Mesh {
         all.materials.extend(m.materials);
         all.shares.extend(m.shares);
         all.ores.extend(m.ores);
+        all.built.extend(m.built);
         all.cover.extend(m.cover);
         all.indices.extend(m.indices.iter().map(|i| i + base));
     }

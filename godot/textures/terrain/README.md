@@ -13,3 +13,11 @@ Five photographed sets from [ambientCG](https://ambientcg.com), all CC0 (public 
 Each has three pictures: `_colour`, `_normal` (OpenGL style, green up) and `_orh`, which packs
 ambient occlusion in red, roughness in green and height in blue. `scripts/terrain_pbr.gdshader`
 reads them. Without this folder the demo falls back to plain colours.
+
+Two more, for what is built, from [Poly Haven](https://polyhaven.com), CC0, 2K, packed the same way (its
+`arm` picture's occlusion and roughness, with its displacement as the height):
+
+| Material | Set |
+| --- | --- |
+| brick | Stone Brick Wall 001 |
+| timber | Weathered Brown Planks |

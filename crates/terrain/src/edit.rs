@@ -31,6 +31,23 @@ pub enum Kind {
     /// Draws the ground towards level at the height of the ball's middle, most at the middle and
     /// less towards its edge; `strength` 0 to 1. For floors, paths and foundations.
     Flatten,
+    /// Lays a block of `material`: a cube with its sides along the grid, `radius` from its middle to each face.
+    Block,
+}
+
+/// How wide the rounding is where a block meets what was there: little, so its faces are flat and its edges
+/// as sharp as this grid draws.
+const BLOCK_BLEND: f32 = 0.2;
+
+/// Where a block goes for somebody looking along `dir` at the ground at `hit` with a brush of `brush`: its middle
+/// and how far from there to each face. Blocks of a size lie on one lattice, so those laid side by side or one on
+/// another meet face to face and make a wall; the block is the empty place of the lattice that was looked into.
+/// A brush under 2 lays blocks a unit across, and each unit more of brush is another unit of block.
+pub fn block_at(hit: Vec3, dir: Vec3, brush: f32, voxel: f32) -> (Vec3, f32) {
+    let half = ((brush * 0.5 / voxel).floor().clamp(1.0, 4.0)) * voxel;
+    let size = half * 2.0;
+    let middle: Vec3 = std::array::from_fn(|k| (((hit[k] - dir[k] * size * 0.25) / size).floor() + 0.5) * size);
+    (middle, half)
 }
 
 /// One change: a ball at `center` (world units) of `radius`.
@@ -56,6 +73,9 @@ impl Edit {
     pub fn smooth(center: Vec3, radius: f32, strength: f32) -> Edit {
         Edit { kind: Kind::Smooth, center, radius, material: 0, strength }
     }
+    pub fn block(center: Vec3, half: f32, material: u8) -> Edit {
+        Edit { kind: Kind::Block, center, radius: half, material, strength: 1.0 }
+    }
     pub fn flatten(center: Vec3, radius: f32, material: u8, strength: f32) -> Edit {
         Edit { kind: Kind::Flatten, center, radius, material, strength }
     }
@@ -66,7 +86,8 @@ impl World {
     /// includes neighbours whose mesh reads the samples that changed along a shared face.
     pub fn apply(&mut self, e: &Edit) -> Vec<Key> {
         let v = self.voxel;
-        let reach = e.radius / v + BAND + 1.0;
+        // A block's corners are further from its middle than its faces.
+        let reach = e.radius / v * if e.kind == Kind::Block { 1.75 } else { 1.0 } + BAND + 1.0;
         let c = [e.center[0] / v, e.center[1] / v, e.center[2] / v];
         let lo = [(c[0] - reach).floor() as i32, (c[1] - reach).floor() as i32, (c[2] - reach).floor() as i32];
         let hi = [(c[0] + reach).ceil() as i32, (c[1] + reach).ceil() as i32, (c[2] + reach).ceil() as i32];
@@ -104,6 +125,13 @@ impl World {
                     let (new_q, new_m) = match e.kind {
                         Kind::Dig => (q(smooth_max(old, -s, BLEND)), old_m),
                         Kind::Fill => (q(-smooth_max(-old, -s, BLEND)), if s < old { e.material } else { old_m }),
+                        Kind::Block => {
+                            // A quarter of a voxel proud of its place in the lattice: the faces of blocks side by
+                            // side fall on the same samples, and ground that is exactly at its surface there
+                            // would be a crack between them.
+                            let s = dx.abs().max(dy.abs()).max(dz.abs()) - r - 0.25;
+                            (q(-smooth_max(-old, -s, BLOCK_BLEND)), if s < old { e.material } else { old_m })
+                        }
                         Kind::Flatten => {
                             if s <= 0.0 {
                                 // Height over the level, in voxels: the distance field of a floor.

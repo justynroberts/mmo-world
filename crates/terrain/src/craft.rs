@@ -8,16 +8,14 @@
 //! The server and a player alone use these same rules.
 
 use crate::bag::Bag;
-use crate::demo::{BRONZE, COAL, ROCK, WOOD};
+use crate::demo::{BRICK, BRONZE, COAL, ROCK, TIMBER, WOOD};
 
-/// The things that are made, not dug. A kit holds a count of each.
-pub const THINGS: usize = 5;
-pub const PLANK: usize = 0;
-pub const BRICK: usize = 1;
-pub const STONE_AXE: usize = 2;
-pub const BRONZE_PICK: usize = 3;
-pub const BRONZE_AXE: usize = 4;
-pub const THING_NAMES: [&str; THINGS] = ["planks", "bricks", "stone axe", "bronze pick", "bronze axe"];
+/// The tools that are made. A kit holds a count of each.
+pub const THINGS: usize = 3;
+pub const STONE_AXE: usize = 0;
+pub const BRONZE_PICK: usize = 1;
+pub const BRONZE_AXE: usize = 2;
+pub const THING_NAMES: [&str; THINGS] = ["stone axe", "bronze pick", "bronze axe"];
 
 /// What can be known.
 pub const KNOWN: usize = 4;
@@ -30,32 +28,41 @@ pub const KNOWN_NAMES: [&str; KNOWN] = ["Woodworking", "Stone cutting", "Tool ma
 pub const KNOWN_HOW: [&str; KNOWN] = [
     "fell a tree and carry its wood",
     "carry 20 of rock",
-    "make planks and cut bricks",
+    "saw timber and cut bricks",
     "know tool making, and carry 3 of bronze with coal to smelt it",
 ];
 
+/// What a recipe makes: so much of a material to build with, into the bag, or a tool.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Makes {
+    Stuff(u8, f32),
+    Tool(usize),
+}
+
 pub struct Recipe {
-    pub makes: usize,
-    pub count: u16,
+    pub name: &'static str,
+    pub makes: Makes,
     /// What it takes out of the bag: a material and how much.
     pub needs: &'static [(u8, f32)],
     pub knows: u8,
     pub what: &'static str,
 }
 
-pub const RECIPES: [Recipe; THINGS] = [
-    Recipe { makes: PLANK, count: 4, needs: &[(WOOD, 2.0)], knows: WOODWORK, what: "sawn wood, to build with" },
-    Recipe { makes: BRICK, count: 4, needs: &[(ROCK, 2.0)], knows: STONECUT, what: "stone cut to blocks a hand can lay" },
-    Recipe { makes: STONE_AXE, count: 1, needs: &[(WOOD, 2.0), (ROCK, 2.0)], knows: TOOLS, what: "fells a tree in two thirds of the blows" },
-    Recipe { makes: BRONZE_PICK, count: 1, needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast" },
-    Recipe { makes: BRONZE_AXE, count: 1, needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows" },
+pub const SAW_TIMBER: usize = 0;
+pub const CUT_BRICKS: usize = 1;
+pub const RECIPES: [Recipe; 5] = [
+    Recipe { name: "timber", makes: Makes::Stuff(TIMBER, 6.0), needs: &[(WOOD, 2.0)], knows: WOODWORK, what: "sawn wood, laid in blocks: floors, walls, roofs" },
+    Recipe { name: "bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(ROCK, 4.0)], knows: STONECUT, what: "stone cut to blocks, laid as walls that stand" },
+    Recipe { name: "stone axe", makes: Makes::Tool(STONE_AXE), needs: &[(WOOD, 2.0), (ROCK, 2.0)], knows: TOOLS, what: "fells a tree in two thirds of the blows" },
+    Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast" },
+    Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows" },
 ];
 
 /// What somebody has made and knows.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Kit {
     pub made: [u16; THINGS],
-    /// A bit for each thing known, and for each thing ever made.
+    /// A bit for each thing known, and for each recipe ever made.
     pub known: u8,
     pub ever: u8,
 }
@@ -85,7 +92,7 @@ impl Kit {
         if has(ROCK) >= 20.0 {
             now |= 1 << STONECUT;
         }
-        if ever(PLANK) && ever(BRICK) {
+        if ever(SAW_TIMBER) && ever(CUT_BRICKS) {
             now |= 1 << TOOLS;
         }
         if now >> TOOLS & 1 == 1 && has(BRONZE) >= 3.0 && has(COAL) >= 1.0 {
@@ -103,7 +110,7 @@ impl Kit {
             return Err(Why::NotKnown);
         }
         // One of a tool is enough: it does not wear out yet.
-        if r.makes >= STONE_AXE && self.made[r.makes] > 0 {
+        if matches!(r.makes, Makes::Tool(t) if self.made[t] > 0) {
             return Err(Why::HasOne);
         }
         match r.needs.iter().find(|(m, n)| bag[*m as usize] < *n) {
@@ -119,8 +126,11 @@ impl Kit {
         for (m, n) in r.needs {
             bag[*m as usize] -= n;
         }
-        self.made[r.makes] = self.made[r.makes].saturating_add(r.count);
-        self.ever |= 1 << r.makes;
+        match r.makes {
+            Makes::Stuff(m, n) => bag[m as usize] = (bag[m as usize] + n).min(60000.0),
+            Makes::Tool(t) => self.made[t] = self.made[t].saturating_add(1),
+        }
+        self.ever |= 1 << recipe;
         Ok(())
     }
 
@@ -165,7 +175,7 @@ impl Kit {
             return None;
         }
         let made = std::array::from_fn(|k| u16::from_le_bytes([b[k * 2], b[k * 2 + 1]]));
-        Some(Kit { made, known: b[THINGS * 2] & ((1 << KNOWN) - 1), ever: b[THINGS * 2 + 1] & ((1 << THINGS) - 1) })
+        Some(Kit { made, known: b[THINGS * 2] & ((1 << KNOWN) - 1), ever: b[THINGS * 2 + 1] & ((1 << RECIPES.len()) - 1) })
     }
 }
 
@@ -187,7 +197,7 @@ mod tests {
         assert_eq!(kit.discover(&bag), 1 << WOODWORK);
         assert_eq!(kit.discover(&bag), 0, "learned twice");
         assert_eq!(kit.make(&mut bag, 0), Ok(()));
-        assert_eq!((kit.made[PLANK], bag[WOOD as usize]), (4, 7.0));
+        assert_eq!((bag[TIMBER as usize], bag[WOOD as usize]), (6.0, 7.0));
         assert_eq!(kit.make(&mut bag, 1), Err(Why::NotKnown));
         bag[ROCK as usize] = 21.0;
         assert_eq!(kit.discover(&bag), 1 << STONECUT);

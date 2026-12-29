@@ -17,11 +17,25 @@ pub const GOLD: u8 = 7;
 pub const DIAMOND: u8 = 8;
 /// What is felled, not dug: carried like the rest, and not yet a thing the ground can be made of.
 pub const WOOD: u8 = 9;
+/// What is made and built with: stone cut to blocks, and sawn wood. Laid as blocks (`Kind::Block`), they stand
+/// as they are laid.
+pub const BRICK: u8 = 10;
+pub const TIMBER: u8 = 11;
 /// How many materials there are.
-pub const MATERIALS: usize = 10;
-pub const NAMES: [&str; MATERIALS] = ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood"];
+pub const MATERIALS: usize = 12;
+pub const NAMES: [&str; MATERIALS] = ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber"];
 /// What a unit of each is worth, in coin: the plain ground nothing.
-pub const WORTH: [u32; MATERIALS] = [0, 0, 0, 0, 1, 3, 8, 20, 60, 1];
+pub const WORTH: [u32; MATERIALS] = [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1];
+
+/// Whether the ground can be made of it by building.
+pub fn buildable(material: u8) -> bool {
+    material <= DIAMOND || built(material)
+}
+
+/// Whether it is laid in blocks.
+pub fn built(material: u8) -> bool {
+    material == BRICK || material == TIMBER
+}
 
 /// Where each seam lies: the material, how far under the surface its middle is, how far that wanders up and
 /// down, half how thick it is, and how much of the country has it (0 everywhere, 1 nowhere).

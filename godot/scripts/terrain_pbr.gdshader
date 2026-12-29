@@ -25,6 +25,15 @@ uniform sampler2D sand_orh : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stones_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stones_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stones_orh : repeat_enable, filter_linear_mipmap_anisotropic;
+// What is built: cut stone laid in courses, and sawn boards.
+uniform sampler2D brick_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D brick_normal : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D brick_orh : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D timber_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D timber_normal : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D timber_orh : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 brick_tint = vec3(1.02, 1.03, 1.06);
+uniform vec3 timber_tint = vec3(1.1, 1.02, 0.94);
 
 // How many units of ground one copy of each picture covers: grass, soil, rock, sand; and stones.
 uniform vec4 spans = vec4(3.2, 3.0, 4.6, 5.0);
@@ -50,6 +59,7 @@ varying vec3 world_normal;
 varying float roofed;
 varying vec4 ore;   // how much of the rock here is coal, bronze, silver, gold
 varying float gem;  // and diamond
+varying vec2 built; // how much cut stone, and how much timber
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -84,6 +94,7 @@ void vertex() {
 	roofed = UV.x;
 	gem = UV.y;
 	ore = CUSTOM0;
+	built = UV2;
 }
 
 // One material seen from the up to three sides that face this point. The slopes of the position
@@ -260,6 +271,35 @@ void fragment() {
 	vec3 colour = c0 * share.x + c1 * share.y + c2 * share.z + c3 * share.w + c4 * share4;
 	vec3 o = o0 * share.x + o1 * share.y + o2 * share.z + o3 * share.w + o4 * share4;
 	vec3 bent = normalize(b0 * share.x + b1 * share.y + b2 * share.z + b3 * share.w + b4 * share4);
+
+	// What is built lies over whatever the ground would have been: masonry in courses, boards along the wall.
+	float laid = 0.0;
+	if (max(built.x, built.y) > 0.02) {
+		float stone = smoothstep(0.4, 0.6, built.x);
+		float wood = smoothstep(0.4, 0.6, built.y) * (1.0 - stone);
+		vec3 cb = vec3(0.0); vec3 bb = n; vec3 ob = vec3(1.0, 0.8, 0.5);
+		if (stone > 0.01) {
+			vec3 c; vec3 b; vec3 oo;
+			layer(brick_colour, brick_normal, brick_orh, 3.2, world_pos, px, py, side, n, c, b, oo);
+			// The photograph is of a warm sandstone in evening light: cooler and plainer here, joints kept dark.
+			c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.6);
+			cb = c * brick_tint * mix(0.55, 1.15, smoothstep(0.1, 0.6, oo.b));
+			bb = b;
+			ob = oo;
+		}
+		if (wood > 0.01) {
+			vec3 c; vec3 b; vec3 oo;
+			layer(timber_colour, timber_normal, timber_orh, 2.6, world_pos, px, py, side, n, c, b, oo);
+			float both_laid = max(stone + wood, 0.001);
+			cb = (cb * stone + c * timber_tint * wood) / both_laid;
+			bb = normalize(bb * stone + b * wood);
+			ob = (ob * stone + oo * wood) / both_laid;
+		}
+		laid = clamp(stone + wood, 0.0, 1.0);
+		colour = mix(colour, cb, laid);
+		o = mix(o, ob, laid);
+		bent = normalize(mix(bent, bb, laid));
+	}
 
 	// Damp by the water: darker and smoother, fading as the ground rises from it.
 	float damp = (1.0 - smoothstep(0.05, 0.75, world_pos.y - pond.y + (fine - 0.5) * 0.3)) * step(distance(world_pos.xz, pond.xz), pond.w);

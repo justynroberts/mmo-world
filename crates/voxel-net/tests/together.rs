@@ -154,9 +154,10 @@ fn what_is_dug_is_carried() {
 /// learned how by watching.
 #[test]
 fn what_is_made_is_known_and_taught() {
-    use terrain::craft::{BRICK, PLANK, STONECUT, STONE_AXE, TOOLS, WOODWORK};
-    use terrain::demo::{ROCK, WOOD};
+    use terrain::craft::{STONECUT, STONE_AXE, TOOLS, WOODWORK};
+    use terrain::demo::{BRICK, ROCK, TIMBER, WOOD};
     let mut s = server();
+    s.free = false;
     let mut all = vec![Person::new(&s, 5, 1, 1, 0.05), Person::new(&s, 6, 1, 1, 0.05)];
     wait_to_play(&mut s, &mut all);
     let (a, b) = (all[0].client.id, all[1].client.id);
@@ -179,14 +180,35 @@ fn what_is_made_is_known_and_taught() {
     make(&mut s, &mut all, 1);
     make(&mut s, &mut all, 2);
     let kit = s.kit_of(a).unwrap();
-    assert_eq!((kit.made[PLANK], kit.made[BRICK], kit.made[STONE_AXE]), (4, 4, 1), "{kit:?}");
+    let bag = s.bag_of(a).unwrap();
+    assert_eq!((bag[TIMBER as usize], bag[BRICK as usize], kit.made[STONE_AXE]), (6.0, 4.0, 1), "{kit:?} {bag:?}");
     assert_eq!(all[0].client.kit, kit);
-    assert_eq!(s.bag_of(a).unwrap()[WOOD as usize], 2.0);
+    assert_eq!(bag[WOOD as usize], 2.0);
     assert_eq!(all[0].client.bag[WOOD as usize], 2);
     // The one beside them made nothing and carries nothing, and knows all three for having watched.
     let theirs = s.kit_of(b).unwrap();
-    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 5], "{theirs:?}");
+    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 3], "{theirs:?}");
     assert_eq!(all[1].client.kit, theirs);
+
+    // Bricks are laid as a block on the grid, out of the bag, and it is brick that then stands there: for both.
+    let was = s.ops_made();
+    all[0].input = Input { keys: key::FILL, pitch: pack_pitch(-0.5), brush: 6, material: BRICK, ..all[0].input };
+    go(&mut s, &mut all, 8);
+    all[0].input.keys = 0;
+    go(&mut s, &mut all, 60);
+    assert!(s.ops_made() > was, "nothing was laid");
+    let left = s.bag_of(a).unwrap()[BRICK as usize];
+    assert!(left < 4.0 && left >= 0.0, "{left} bricks left of 4");
+    let whole = terrain::mesh_all(&s.world);
+    let bricks = whole.built.iter().filter(|b| b[0] > 0.5).count();
+    assert!(bricks > 12, "{bricks} vertices of brick");
+    // Its faces lie along the grid: of so small a block most vertices are on an edge or a corner, and still a
+    // good share look squarely along an axis, which none of a heaped ball's do but a few at its poles.
+    let square = whole.built.iter().zip(&whole.normals).filter(|(b, n)| b[0] > 0.5 && n.iter().any(|c| c.abs() > 0.9)).count();
+    assert!(square * 3 >= bricks, "{square} of {bricks} brick vertices face along the grid");
+    assert!(all.iter().all(|p| p.world.digest() == s.world.digest()), "the block is not the same for both");
+    // With none left, none is laid.
+    s.give(a, BRICK, -left);
 }
 
 fn go(s: &mut Server, all: &mut [Person], steps: u32) {

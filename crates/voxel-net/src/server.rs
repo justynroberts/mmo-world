@@ -354,7 +354,7 @@ impl Server {
         }
         let touched = self.note(dirty);
         self.made += 1;
-        let [lo, hi] = self.world.columns_of(op.at, op.radius);
+        let [lo, hi] = self.world.columns_of(op.at, op.reach());
         for p in self.players.values_mut() {
             if self.country.is_none() {
                 p.push(&Frame::Op(op));
@@ -746,7 +746,7 @@ impl Server {
         }
         let (kit, at, id) = (Frame::Kit(p.kit), p.body.pos, p.id);
         p.push(&kit);
-        self.news.push(format!("player {id} makes {}", terrain::craft::THING_NAMES[terrain::craft::RECIPES[recipe].makes]));
+        self.news.push(format!("player {id} makes {}", terrain::craft::RECIPES[recipe].name));
         for o in self.players.values_mut() {
             let far = (0..3).map(|k| (o.body.pos[k] - at[k]).powi(2)).sum::<f32>().sqrt();
             if o.id != id && o.is_in() && far < TEACH_REACH && o.kit.taught(recipe) {
@@ -778,22 +778,29 @@ impl Server {
         let on = |k: f32| [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k];
         let hit = on(t);
         let brush = (i.brush as f32 * 0.25).clamp(BRUSH.0, BRUSH.1);
-        let material = i.material.min(terrain::demo::DIAMOND); // wood is carried, and not yet built with
+        // Wood is carried and sawn, not built with as it is.
+        let material = if terrain::demo::buildable(i.material) { i.material } else { terrain::demo::SOIL };
         let has = self.players[&sid].bag[material as usize];
         let (op, loose) = if i.has(key::DIG) {
             (Op::edit(Kind::Dig, hit, brush, 0, 1.0), true)
         } else if i.has(key::FILL) {
             // Back from the surface a little, so the new ground stands on the old; and not over anybody.
-            let at = on(t - brush * 0.4);
+            // What is built is laid as a block on the grid, the rest heaped as a ball.
+            let block = terrain::demo::built(material).then(|| terrain::edit::block_at(hit, dir, brush, self.land.voxel));
+            let at = block.map_or(on(t - brush * 0.4), |b| b.0);
             let buried = |b: &Body| {
                 let mid = [b.pos[0], b.pos[1], b.pos[2] + b.height() * 0.5];
-                (0..3).map(|k| (mid[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= brush + b.height() * 0.5 + RADIUS * 0.3
+                match block {
+                    // A block shuts in whoever its sides would close on.
+                    Some((_, half)) => (0..2).all(|k| (mid[k] - at[k]).abs() < half + RADIUS + 0.15) && (mid[2] - at[2]).abs() < half + b.height() * 0.5,
+                    None => (0..3).map(|k| (mid[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= brush + b.height() * 0.5 + RADIUS * 0.3,
+                }
             };
             // Nor out of nothing: it is built with what they carry.
             if (has < 0.5 && !self.free) || self.players.values().any(|p| p.is_in() && buried(&p.body)) {
                 return TOOL_EVERY;
             }
-            (Op::edit(Kind::Fill, at, brush, material, 1.0), true)
+            (block.map_or(Op::edit(Kind::Fill, at, brush, material, 1.0), |(at, half)| Op::block(at, half, material)), true)
         } else if i.has(key::FLATTEN) {
             // Level with their own feet, so holding it while walking lays a path.
             (Op::edit(Kind::Flatten, [hit[0], hit[1], body.pos[2]], brush * 1.6, material, 0.6), false)
@@ -803,15 +810,15 @@ impl Server {
         let size = self.country.as_ref().map_or(self.land.across as f32 * CHUNK as f32 * self.land.voxel, |c| c.size);
         let inside = (0..2).all(|k| op.at[k] >= 0.0 && op.at[k] <= size);
         let too_deep = i.has(key::DIG) && op.at[2] - op.radius < FLOOR;
-        if !inside || too_deep || op.at[2] + op.radius > self.top + OVER_TOP {
+        if !inside || too_deep || op.at[2] + op.reach() > self.top + OVER_TOP {
             return TOOL_EVERY;
         }
         // What came out of the ground is theirs, and what went into it was.
-        self.world.realise(op.at, op.radius);
-        let before = self.world.tally(op.at, op.radius);
+        self.world.realise(op.at, op.reach());
+        let before = self.world.tally(op.at, op.reach());
         let changed = self.change(op);
         if changed {
-            let after = self.world.tally(op.at, op.radius);
+            let after = self.world.tally(op.at, op.reach());
             terrain::bag::carry(&mut self.players.get_mut(&sid).unwrap().bag, &before, &after);
         }
         if changed && loose {

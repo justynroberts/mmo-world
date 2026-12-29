@@ -91,10 +91,11 @@ const SETTLE_EVERY := 3   # physics ticks between rounds of slumping at a site
 const SETTLE_ROUNDS := 3
 const SETTLE_MS := 2.0    # how long a tick may spend on slumping
 
-const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood"] # as `terrain::demo::NAMES`
-const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone", "road"] # which recorded footsteps each material uses
-const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60, 1] # a unit of each in coin, as `terrain::demo::WORTH`
-const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0), Color(0.62, 0.44, 0.24)]
+const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber"] # as `terrain::demo::NAMES`
+const MATERIAL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "-"] # the key that takes each in hand to build with
+const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone", "road", "stone", "road"] # which recorded footsteps each material uses
+const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1] # a unit of each in coin, as `terrain::demo::WORTH`
+const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0), Color(0.62, 0.44, 0.24), Color(0.58, 0.54, 0.46), Color(0.50, 0.36, 0.24)]
 const ORE_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT # how much of coal, bronze, silver and gold each vertex is
 
 var terrain                       # TerrainWorld, from the extension
@@ -158,7 +159,7 @@ var far_material: ShaderMaterial
 var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
 var far_wanted := {}
 var far_wait := 0.0
-const MADE_COLOURS := [Color(0.72, 0.56, 0.36), Color(0.62, 0.60, 0.56), Color(0.50, 0.48, 0.44), Color(0.80, 0.52, 0.26), Color(0.80, 0.52, 0.26)]
+const MADE_COLOURS := [Color(0.50, 0.48, 0.44), Color(0.80, 0.52, 0.26), Color(0.80, 0.52, 0.26)]
 const KEEP := "user://country.save" # what was dug, where the player is and what they carry (`-- --fresh`: neither read nor written)
 var keep_wait := 60.0
 var kept := {}
@@ -327,7 +328,7 @@ func _ready() -> void:
 	textured = ResourceLoader.exists(TEXTURES + "grass_colour.jpg")
 	if textured:
 		material.shader = load("res://scripts/terrain_pbr.gdshader")
-		for kind in ["grass", "soil", "rock", "sand", "stones"]:
+		for kind in ["grass", "soil", "rock", "sand", "stones", "brick", "timber"]:
 			for map in ["colour", "normal", "orh"]:
 				material.set_shader_parameter("%s_%s" % [kind, map], load("%s%s_%s.jpg" % [TEXTURES, kind, map]))
 	else:
@@ -1296,8 +1297,8 @@ func _footstep(db: float, pitch: float) -> void:
 		if not wet_steps.is_empty():
 			_play(wet_steps[randi() % wet_steps.size()], db + 3.0, pitch * randf_range(0.94, 1.06))
 		return
-	last_step = MATERIALS[mini(under, 8)]
-	var takes: Array = steps.get(STEP_SOUND[mini(under, 8)], [])
+	last_step = MATERIALS[mini(under, 11)]
+	var takes: Array = steps.get(STEP_SOUND[mini(under, 11)], [])
 	if not takes.is_empty():
 		_play(takes[randi() % takes.size()], db, pitch * randf_range(0.94, 1.06))
 
@@ -1532,6 +1533,7 @@ func _arrays(d: Dictionary) -> Array:
 	arrays[Mesh.ARRAY_COLOR] = d["colors"]
 	arrays[Mesh.ARRAY_TEX_UV] = d["covers"] # x: how roofed over, for the ground's shader; y: how much diamond
 	arrays[Mesh.ARRAY_CUSTOM0] = d["ores"]
+	arrays[Mesh.ARRAY_TEX_UV2] = d["built"] # how much cut stone, and how much timber
 	arrays[Mesh.ARRAY_INDEX] = d["indices"]
 	return arrays
 
@@ -2302,6 +2304,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_make(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				fill_with = event.physical_keycode - KEY_1
+			KEY_0:
+				fill_with = 10 # brick
+			KEY_MINUS:
+				fill_with = 11 # timber
 			KEY_BRACKETLEFT:
 				brush = maxf(brush - 0.25, 0.5)
 			KEY_BRACKETRIGHT:
@@ -2375,7 +2381,20 @@ func _tools(delta: float) -> void:
 	elif fill:
 		# Back from the surface a little, so the new ground stands on the old and not in the player.
 		var at := hit - dir * brush * 0.4
-		if at.distance_to(pos + Vector3.UP * _height() * 0.5) > brush + 1.0 and terrain.bag()[fill_with] >= 0.5:
+		if fill_with >= 10:
+			# What is built is laid as a block on the grid, and not where it would close on the builder.
+			var b: Dictionary = terrain.block_where(hit, dir, brush)
+			var off: Vector3 = pos + Vector3.UP * _height() * 0.5 - b["at"]
+			var shut: bool = absf(off.x) < b["half"] + 0.5 and absf(off.z) < b["half"] + 0.5 and absf(off.y) < b["half"] + _height() * 0.5
+			if terrain.bag()[fill_with] < 0.5:
+				dig_note = "No %s: make some (Tab)" % MATERIALS[fill_with]
+				dig_note_for = 1.5
+			elif not shut:
+				_edited(terrain.build(hit, dir, brush, fill_with))
+				_play(fill_sound, -9.0, 1.3 if fill_with == 10 else 0.75)
+				body.act(TerrainFigure.FILL)
+				act_wait = 0.3
+		elif at.distance_to(pos + Vector3.UP * _height() * 0.5) > brush + 1.0 and terrain.bag()[fill_with] >= 0.5:
 			_edited(terrain.fill(at, brush, fill_with))
 			_disturb(at, brush + 5.0)
 			_play(fill_sound, -10.0, 1.2 if fill_with == 2 else 0.9)
@@ -2944,7 +2963,7 @@ func _wellbeing(delta: float) -> void:
 	for k in carried.size():
 		worth += carried[k] * WORTH[k]
 		if carried[k] >= 0.5 or k == fill_with:
-			hud.bag.append({"name": "%d %s" % [k + 1, MATERIALS[k]], "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
+			hud.bag.append({"name": ("%s %s" % [MATERIAL_KEYS[k], MATERIALS[k]]).strip_edges(), "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
 	for k in made.size():
 		if made[k] > 0:
 			hud.bag.append({"name": made_names[k], "count": made[k], "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
@@ -3015,7 +3034,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material  [ ] brush  Tab make things\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber  [ ] brush  Tab make things\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

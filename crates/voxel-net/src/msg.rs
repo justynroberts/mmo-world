@@ -112,6 +112,8 @@ pub const SLUMP: u8 = 5;
 /// A tree comes down: `at` is its foot, `radius` 1 and the way it falls (an angle from x toward y, 0 to a whole
 /// turn), `material` 1 if it went roots and all and left no stump.
 pub const FELL: u8 = 6;
+/// A block is laid: `at` its middle, `radius` from there to each face.
+pub const BLOCK: u8 = 7;
 const KINDS: [Kind; 5] = [Kind::Dig, Kind::Fill, Kind::Paint, Kind::Smooth, Kind::Flatten];
 pub const OP_BYTES: usize = 19;
 
@@ -123,6 +125,13 @@ impl Op {
     pub fn fell(foot: Vec3, way: f32, roots: bool) -> Op {
         Op { what: FELL, at: foot, radius: 1.0 + way.rem_euclid(TAU), material: roots as u8, much: 0 }
     }
+    pub fn block(at: Vec3, half: f32, material: u8) -> Op {
+        Op { what: BLOCK, at, radius: half, material, much: 255 }
+    }
+    /// How far from `at` it can touch the ground.
+    pub fn reach(&self) -> f32 {
+        if self.what == BLOCK { self.radius * 1.75 } else { self.radius }
+    }
     /// Which way a felled tree falls.
     pub fn way(&self) -> f32 {
         self.radius - 1.0
@@ -133,7 +142,10 @@ impl Op {
         if self.what == FELL {
             return Vec::new();
         }
-        w.realise(self.at, self.radius);
+        w.realise(self.at, self.reach());
+        if self.what == BLOCK {
+            return w.apply(&Edit::block(self.at, self.radius, self.material));
+        }
         match KINDS.get(self.what as usize) {
             Some(&kind) => w.apply(&Edit { kind, center: self.at, radius: self.radius, material: self.material, strength: self.much as f32 / 255.0 }),
             None => w.settle(self.at, self.radius, self.much as u32, &terrain::demo::repose),
@@ -148,7 +160,7 @@ impl Op {
     }
     fn read(r: &mut Reader) -> Option<Op> {
         let op = Op { what: r.u8()?, at: vec_of(r)?, radius: f32_of(r)?, material: r.u8()?, much: r.u8()? };
-        (op.what <= FELL && op.radius > 0.0 && op.radius < 32.0 && op.at.iter().all(|v| v.abs() < 1e6)).then_some(op)
+        (op.what <= BLOCK && op.radius > 0.0 && op.radius < 32.0 && op.at.iter().all(|v| v.abs() < 1e6)).then_some(op)
     }
 }
 
@@ -443,7 +455,7 @@ mod tests {
             Frame::Chunk((3, -4, 5), vec![1, 2, 3, 4, 5]),
             Frame::Chunk((0, 0, 0), Vec::new()),
             Frame::Felled(0xdead_beef, 2),
-            Frame::Kit(terrain::craft::Kit { made: [1, 2, 3, 4, 500], known: 5, ever: 3 }),
+            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500], known: 5, ever: 3 }),
             Frame::Op(Op::fell([1.0, 2.0, 3.0], 4.0, true)),
         ];
         let mut bytes = Vec::new();

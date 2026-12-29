@@ -231,9 +231,10 @@ them (not the old square, nor the server); nothing shows a blow landing on the t
 ## Making things, and knowing how (2026-12-29)
 
 `crates/terrain/src/craft.rs`, the same rules for the server and a player alone. A kit (`Kit`) is what somebody
-has made (planks, bricks, a stone axe, a bronze pick, a bronze axe) and what they know. Knowledge opens recipes
+has made (a stone axe, a bronze pick, a bronze axe) and what they know; timber and bricks, which are also made,
+go into the bag as materials. Knowledge opens recipes
 and never stops anybody digging. It comes by doing (`discover`, from what is carried and made): wood in the bag is
-woodworking, 20 of rock is stone cutting, having made planks and bricks is tool making, and bronze ore with coal to
+woodworking, 20 of rock is stone cutting, having sawn timber and cut bricks is tool making, and bronze ore with coal to
 smelt it is bronze working. It comes by being taught: whoever stands within 5 units of somebody making a thing has
 learned what it takes (`Server::make`, `Kit::taught`). Learning from something found is not built.
 
@@ -246,8 +247,15 @@ learned what it takes (`Server::make`, `Kit::taught`). Learning from something f
 - Tested: `craft::tests`, `what_is_made_is_known_and_taught` (two players through the server), and
   `scripts/check_country.sh` fells a tree, learns woodworking by it and makes planks with the real game.
 
-Not done: planks and bricks cannot be built with yet (they want ground materials of their own, laid as blocks);
-tools do not wear; nothing is learned from things found; a server forgets a player's kit when they leave.
+**Building with what is made.** Brick (10) and timber (11) are ground materials (`demo::BRICK`, `TIMBER`), drawn
+from photographed cut stone and boards (`terrain_pbr.gdshader`, the mesh's `built`). They are not heaped as a ball
+but laid as blocks (`Kind::Block`, `edit::block_at`): cubes on a lattice of their own size (a unit across with a
+brush under 2, a unit more for each unit of brush), so blocks side by side or one on another meet face to face and
+make flat walls and floors along the grid; the block laid is the empty place of the lattice that was looked into.
+They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
+A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
+
+Not done: tools do not wear; nothing is learned from things found; a server forgets a player's kit when they leave.
 
 ## A country too big to hold (2026-12-29)
 
@@ -412,7 +420,7 @@ the full house took 1.7 MB and 11 seconds).
 
 ## Next, in order
 
-1. **Done**: trees that are felled for wood, alone and together. Building with wood is not done.
+1. **Done**: trees that are felled for wood, alone and together, sawn to timber and built with.
 2. People who are not players: run by the server with the body code players have, shown to clients as the
    others are; a trader who buys ore is the first use for the coin.
 3. The country (see "A country too big to hold"): what is left is its save by region, accounts (a player's place
