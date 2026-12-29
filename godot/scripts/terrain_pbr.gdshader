@@ -246,7 +246,7 @@ void fragment() {
 	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.3, 0.88, smoothstep(6.0, 60.0, away)));
 	// Underfoot it is a mat of blades and the dark between them, not a green felt: the photograph's own relief
 	// taken further, its hollows near black.
-	c0 *= mix(vec3(1.0), mix(0.26, 1.0, smoothstep(0.25, 0.8, o0.b)) * vec3(0.8, 0.95, 0.72), 1.0 - smoothstep(4.0, 30.0, away));
+	c0 *= mix(vec3(1.0), mix(0.36, 1.0, smoothstep(0.25, 0.8, o0.b)) * vec3(0.8, 0.95, 0.72), 1.0 - smoothstep(4.0, 30.0, away));
 	// Close to, the turf is seen between the blades that stand on it, and they keep the sun off it.
 	c0 *= mix(vec3(0.5, 0.64, 0.46), vec3(1.0), smoothstep(5.0, 45.0, away));
 	// Under trees the turf gives way to what falls from them: last year's leaves, twigs and bare earth, thickest
