@@ -9,7 +9,7 @@ uniform vec3 root_colour : source_color = vec3(0.20, 0.24, 0.08);
 uniform vec3 mid_colour : source_color = vec3(0.27, 0.36, 0.11);
 uniform vec3 tip_colour : source_color = vec3(0.36, 0.46, 0.15);
 uniform vec3 lush_colour : source_color = vec3(0.19, 0.31, 0.09);
-uniform vec3 straw_colour : source_color = vec3(0.50, 0.47, 0.32);
+uniform vec3 straw_colour : source_color = vec3(0.44, 0.41, 0.25);
 uniform vec2 wind = vec2(0.8, 0.6);
 uniform float sway = 0.16;
 global uniform float weather_wind; // how hard it blows, 0 to 1: a breeze is 0.3
@@ -67,7 +67,7 @@ void fragment() {
 	c = mix(c, tip_colour * (0.8 + 0.3 * kind.a), smoothstep(0.55, 1.0, up) * 0.6);
 	// Dry blades among the green, more of them where the ground is dry, and tips that have gone over.
 	float dry = smoothstep(0.0, 0.12, kind.g * 0.42 - fract(kind.a * 7.31) * 0.95);
-	c = mix(c, straw_colour * (0.65 + 0.4 * up), max(dry * 0.8, smoothstep(0.8, 1.0, up) * kind.g * 0.4));
+	c = mix(c, straw_colour * (0.65 + 0.4 * up), max(dry * 0.62, smoothstep(0.8, 1.0, up) * kind.g * 0.25));
 	if (stalk) {
 		c = straw_colour * mix(0.55, 0.95, up);
 	}
@@ -83,7 +83,7 @@ void fragment() {
 	AO = open * mix(1.0, 0.6, shaded);
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = mix(0.85, 0.5, weather_wet);
-	SPECULAR = mix(0.1, 0.3, weather_wet);
+	SPECULAR = mix(0.04, 0.3, weather_wet); // dry blades under a high sun do not shine white
 	ALBEDO *= 1.0 - weather_wet * 0.12;
 	// Dew on the tips of some blades, near enough to see.
 	float dew = step(0.86, fract(kind.a * 13.7 + kind.r * 5.1)) * smoothstep(0.62, 0.72, up) * (1.0 - smoothstep(0.80, 0.92, up)) * (1.0 - smoothstep(7.0, 14.0, far));
