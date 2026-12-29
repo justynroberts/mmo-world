@@ -1,4 +1,4 @@
-//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--most N] [--free] [--check]`: one voxel world for several people.
+//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--most N] [--free] [--country [SEED]] [--check]`: one voxel world for several people.
 
 use proto::secure::{from_hex32, to_hex, ServerKeys};
 use std::io::Write;
@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use voxel_net::server::Server;
 use voxel_net::{Land, HZ};
 
-const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--most N] [--free] [--check]
+const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--most N] [--free] [--country [SEED]] [--check]
   --listen  where to listen (127.0.0.1:7870: this computer only; 0.0.0.0:7870 lets others on the network in)
   --key     keep the server's key in this file, so it is the same next time (made if it is not there)
   --world   keep what is dug and built in this file (data/voxel.world; \"none\" keeps nothing)
   --most    how many may play at once (32; each is shown the 31 nearest, so more is a matter of the line: about
             45 kB a second down to each with 128 digging)
+  --country the 16 km country, of which each player is sent only what is near them, in place of the 256 m square
+            (clients join with --country too; the seed, 7 unless given, must be theirs)
   --free    building costs nothing: nobody needs to have dug what they build with
   --check   say what the ground adds up to every ten seconds, to hold against what a client has";
 
@@ -54,10 +56,22 @@ fn main() {
     let (mut listen, mut key, mut check) = ("127.0.0.1:7870".to_string(), None, false);
     let (mut most, mut free) = (None, false);
     let mut world = "data/voxel.world".to_string();
-    let mut args = std::env::args().skip(1);
+    let mut land = Land::default();
+    let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
         if a == "--free" {
             free = true;
+            continue;
+        }
+        if a == "--country" {
+            let seed = args.peek().and_then(|v| v.parse::<u32>().ok());
+            if seed.is_some() {
+                args.next();
+            }
+            land = Land::country(seed.unwrap_or(7));
+            if world == "data/voxel.world" {
+                world = "data/voxel.country".to_string();
+            }
             continue;
         }
         if a == "--check" {
@@ -72,7 +86,7 @@ fn main() {
             _ => stop(USAGE.to_string()),
         }
     }
-    let mut server = Server::new(&listen, keys(key.as_deref()), Land::default()).unwrap_or_else(|e| stop(format!("cannot listen on {listen}: {e}")));
+    let mut server = Server::new(&listen, keys(key.as_deref()), land).unwrap_or_else(|e| stop(format!("cannot listen on {listen}: {e}")));
     server.most = most.unwrap_or(server.most);
     server.free = free;
     if world != "none" {

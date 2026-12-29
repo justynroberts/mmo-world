@@ -226,6 +226,7 @@ var start_pos := Vector3.ZERO     # where the game starts, and where the fallen 
 const FALL_HARMS := 9.5           # landing faster than this hurts (a drop of about 4.6 units)
 const BREATH_SECS := 22.0         # how long a breath lasts
 
+var chop_key := false             # a blow at a tree goes to the server this step
 var online := false               # in a world a voxel-server keeps, and not one of our own
 var net := {}                     # what the last step of it said (`TerrainWorld.net_step`)
 var people := {}                  # everybody else in it: number -> Node3D
@@ -310,7 +311,8 @@ func _ready() -> void:
 		trees = TerrainTrees.new()
 		trees.chunk = float(terrain.chunk_size())
 		add_child(trees)
-		_take_up()
+		if not "--join" in OS.get_cmdline_user_args():
+			_take_up() # a country of our own; one a server keeps is as the server has it
 		first_ground = terrain.stream(pos, RING, true)
 	else:
 		terrain.fill_demo(ACROSS, UP_CHUNKS, SEED)
@@ -2443,6 +2445,11 @@ func _keys() -> int:
 		keys |= 64
 	if lamp.visible:
 		keys |= 2048
+	if chop_key:
+		# One step of the key is one blow at a tree: the server takes the next when its own wait is done.
+		chop_key = false
+		act_wait = 0.62
+		keys |= 128
 	if online and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and act_wait <= 0.0:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			keys |= 128
@@ -2524,7 +2531,13 @@ func _together() -> void:
 			_say_stage()
 	if net["stage"] == "lost":
 		return
-	net = terrain.net_step(_keys(), yaw, pitch, brush, fill_with)
+	_chop_along()
+	net = terrain.net_step(_keys(), yaw, pitch, brush, fill_with, _rocks_near() if country else PackedVector4Array())
+	var down: PackedInt64Array = net["down"]
+	for k in range(0, down.size(), 2):
+		trees.down(down[k], down[k + 1])
+	for f: Dictionary in net["fell"]:
+		_fell_there(f)
 	var changed: Array = net["changed"]
 	if changed.size() > 24:
 		# All that was done before we came: meshed as the rest is, nearest first.
@@ -2541,6 +2554,44 @@ func _together() -> void:
 		_show_others(net["others"])
 	elif net["stage"] == "lost":
 		_show_others([])
+
+func _chop_along() -> void:
+	# The server fells the tree, a blow each time the key reaches it: the swing, its sound and how far through
+	# are shown here as each is asked for.
+	if trees == null or act_wait > 0.0 or hands_off or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var from := _eye()
+	var dir := _look()
+	var tree: Dictionary = trees.struck(from, dir, minf(REACH, 3.2))
+	if tree.is_empty():
+		return
+	var t: float = terrain.raycast(from, dir, REACH)
+	if t >= 0.0 and t <= tree["t"]:
+		return
+	# The key goes this step, and the blow lands; then the hands are busy until the next.
+	var need: int = trees.blows(tree)
+	var done: int = mini(int(chopped.get(tree["id"], 0)) + 1, need)
+	chopped[tree["id"]] = done
+	chop_key = true
+	body.act(TerrainFigure.DIG)
+	if not chop_sounds.is_empty():
+		_play(chop_sounds[randi() % chop_sounds.size()], -7.0, randf_range(0.92, 1.08))
+	dig_note = "Felling: %d%%" % int(done * 100.0 / need)
+	dig_note_for = 1.0
+
+func _fell_there(f: Dictionary) -> void:
+	# A tree the server says has come down.
+	var tree: Dictionary = trees.at_foot(f["at"])
+	if tree.is_empty():
+		return # further off than the trees we hold: it is not drawn standing when we come to it (`down`)
+	chopped.erase(tree["id"])
+	var wood: float = trees.fell(tree, f["away"], f["roots"])
+	var far: float = (f["at"] as Vector3).distance_to(pos)
+	if far < 4.5 and wood > 0.0:
+		dig_note = "Timber! %d wood" % int(wood)
+		dig_note_for = 2.5
+	if far < 90.0:
+		_play(fall_sound, -4.0 - far * 0.25, clampf(1.0 / sqrt(tree["size"]), 0.8, 1.25))
 
 func _say_stage() -> void:
 	match net["stage"]:

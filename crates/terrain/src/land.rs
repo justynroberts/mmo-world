@@ -38,6 +38,42 @@ fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     b + (a - b) * t - k * t * (1.0 - t)
 }
 
+/// Half the width of a trunk at the foot, how tall a tree stands and what wood it gives, for a tree of size 1 of
+/// each kind (broad-leaved, fir). `godot/scripts/terrain_trees.gd` has the same numbers.
+pub const GIRTH: [f32; 2] = [0.30, 0.24];
+pub const TALL: [f32; 2] = [10.5, 15.0];
+pub const WOOD_GIVEN: [f32; 2] = [9.0, 11.0];
+/// The squares trees are sown in, one at most to each.
+pub const PLOT: f32 = 4.0;
+
+/// Adds to `out` what of these trees stands in the way of a body at `pos`, as `body::Place::rocks` has it: trunks,
+/// and stumps to their height. `felled` says 0 for a tree that stands, 1 for a stump and 2 for one gone altogether.
+pub fn trunks(trees: &[Tree], pos: [f32; 3], felled: impl Fn(u32) -> u8, out: &mut Vec<[f32; 4]>) {
+    for t in trees {
+        let r = GIRTH[t.kind as usize] * t.size;
+        let how = felled(t.id);
+        if how != 2 && ((pos[0] - t.at[0]).powi(2) + (pos[1] - t.at[1]).powi(2)).sqrt() < r + 2.0 {
+            out.push([t.at[0], t.at[1], t.at[2] + if how == 1 { 0.5 } else { 2.9 }, r * 1.05]);
+        }
+    }
+}
+
+impl Tree {
+    /// How many blows of an axe bring it down: a big one is a morning's work.
+    pub fn blows(&self) -> u32 {
+        ((6.0 * self.size * self.size * if self.kind == 1 { 0.85 } else { 1.0 }).round() as u32).max(3)
+    }
+    /// What it gives in wood.
+    pub fn wood(&self) -> f32 {
+        WOOD_GIVEN[self.kind as usize] * self.size * self.size
+    }
+    /// Which column of chunks it stands in.
+    pub fn column(&self, voxel: f32) -> (i32, i32) {
+        let edge = CHUNK as f32 * voxel;
+        ((self.at[0] / edge).floor() as i32, (self.at[1] / edge).floor() as i32)
+    }
+}
+
 /// A tree: where its foot is, which kind (0 broad-leaved, 1 pine), how big against the ordinary, which way it
 /// is turned (0 to 1 of a turn), and a number that is its own.
 #[derive(Clone, Copy, Debug)]
@@ -256,7 +292,6 @@ impl Land {
     /// The trees that stand in a column of chunks, each the same every time it is asked for.
     pub fn trees(&self, cx: i32, cy: i32) -> Vec<Tree> {
         let edge = CHUNK as f32 * self.voxel;
-        const PLOT: f32 = 4.0;
         let n = (edge / PLOT) as i32;
         let s = self.seed + 810;
         let mut out = Vec::new();
@@ -283,6 +318,69 @@ impl Land {
             }
         }
         out
+    }
+
+    /// The standing tree a look from `from` along `dir` meets first within `reach`, and how far off: `felled`
+    /// says which are no longer there.
+    pub fn tree_struck(&self, from: [f32; 3], dir: [f32; 3], reach: f32, felled: impl Fn(u32) -> bool) -> Option<(Tree, f32)> {
+        let edge = CHUNK as f32 * self.voxel;
+        let (cx, cy) = ((from[0] / edge).floor() as i32, (from[1] / edge).floor() as i32);
+        let mut best: Option<(Tree, f32)> = None;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                for t in self.trees(cx + dx, cy + dy) {
+                    if felled(t.id) {
+                        continue;
+                    }
+                    // A ray against an upright round post.
+                    let r = GIRTH[t.kind as usize] * t.size * 1.15 + 0.1;
+                    let o = [from[0] - t.at[0], from[1] - t.at[1]];
+                    let a = dir[0] * dir[0] + dir[1] * dir[1];
+                    if a < 1e-6 {
+                        continue;
+                    }
+                    let b = o[0] * dir[0] + o[1] * dir[1];
+                    let disc = b * b - a * (o[0] * o[0] + o[1] * o[1] - r * r);
+                    if disc < 0.0 {
+                        continue;
+                    }
+                    let far = (-b - disc.sqrt()) / a;
+                    let z = from[2] + dir[2] * far;
+                    if far < 0.0 || far > reach || z < t.at[2] - 0.3 || z > t.at[2] + TALL[t.kind as usize] * t.size * 0.55 {
+                        continue;
+                    }
+                    if best.map_or(true, |b| far < b.1) {
+                        best = Some((t, far));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// The trees rooted in a ball of ground.
+    pub fn trees_rooted(&self, at: [f32; 3], radius: f32) -> Vec<Tree> {
+        let edge = CHUNK as f32 * self.voxel;
+        let (cx, cy) = ((at[0] / edge).floor() as i32, (at[1] / edge).floor() as i32);
+        let mut out = Vec::new();
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                out.extend(self.trees(cx + dx, cy + dy).into_iter().filter(|t| (0..3).map(|k| (t.at[k] - at[k]).powi(2)).sum::<f32>().sqrt() < radius + 0.4));
+            }
+        }
+        out
+    }
+
+    /// The tree with its foot at (x, y), if one stands there.
+    pub fn tree_at(&self, x: f32, y: f32) -> Option<Tree> {
+        let edge = CHUNK as f32 * self.voxel;
+        self.trees((x / edge).floor() as i32, (y / edge).floor() as i32).into_iter().find(|t| (t.at[0] - x).abs() < 0.05 && (t.at[1] - y).abs() < 0.05)
+    }
+
+    /// The water a body at (x, y) is in or over, as the still pool the body's rules know: wherever the land as
+    /// it was made lies under water, and not in a mine dug below it.
+    pub fn pool_at(&self, x: f32, y: f32) -> Option<crate::body::Pool> {
+        self.water(x, y).map(|(level, _)| crate::body::Pool { at: [x, y, level], shore: vec![1e9; crate::body::SPOKES] })
     }
 
     /// The mouths of the nearest cave to somewhere, if one lies within a few hundred units.

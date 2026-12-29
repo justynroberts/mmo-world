@@ -12,13 +12,18 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use terrain::{Key, World};
 
-const MAGIC: &[u8; 8] = b"VOXELS1\n";
+const MAGIC: &[u8; 8] = b"VOXELS2\n";
+const MAGIC_1: &[u8; 8] = b"VOXELS1\n";
+
+/// A tree that is down: its number, the column it stood in, and 1 for a stump left or 2 for none.
+pub type Down = (u32, i32, i32, u8);
 
 /// The changed ground at a moment, and which chunks of it to write.
 pub struct Moment {
     pub world: World,
     pub keys: Vec<Key>,
     pub ops: u32,
+    pub felled: Vec<Down>,
 }
 
 fn sum(bytes: &[u8]) -> u64 {
@@ -26,19 +31,33 @@ fn sum(bytes: &[u8]) -> u64 {
 }
 
 /// What is in a save made on this ground, or why it cannot be used. `None` if there is none yet.
-pub fn read(file: &Path, untouched: u64) -> Result<Option<Vec<u8>>, String> {
+pub fn read(file: &Path, untouched: u64) -> Result<Option<(Vec<Down>, Vec<u8>)>, String> {
     let all = match std::fs::read(file) {
         Ok(v) => v,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("cannot read {}: {e}", file.display())),
     };
     let number = |at: usize| all.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
-    match (all.get(..8) == Some(MAGIC), number(8), number(16)) {
+    let old = all.get(..8) == Some(MAGIC_1);
+    match (old || all.get(..8) == Some(MAGIC), number(8), number(16)) {
         (true, Some(ground), Some(added)) if added == sum(&all[24..]) => {
             if ground != untouched {
                 return Err(format!("{} was dug in other ground than this server makes (terrain::demo has changed since)", file.display()));
             }
-            Ok(Some(all[24..].to_vec()))
+            let damaged = || format!("{} is damaged, or not a voxel world", file.display());
+            let mut felled = Vec::new();
+            let mut at = 24;
+            if !old {
+                let n = all.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).ok_or_else(damaged)? as usize;
+                at += 4;
+                for _ in 0..n {
+                    let b = all.get(at..at + 13).ok_or_else(damaged)?;
+                    let n = |i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
+                    felled.push((n(0), n(1) as i32, n(2) as i32, b[12]));
+                    at += 13;
+                }
+            }
+            Ok(Some((felled, all[at..].to_vec())))
         }
         _ => Err(format!("{} is damaged, or not a voxel world", file.display())),
     }
@@ -50,14 +69,21 @@ fn beside(file: &Path, more: &str) -> PathBuf {
     name.into()
 }
 
-fn write(file: &Path, untouched: u64, changes: &[u8]) -> io::Result<()> {
+fn write(file: &Path, untouched: u64, felled: &[Down], changes: &[u8]) -> io::Result<()> {
+    let mut body = (felled.len() as u32).to_le_bytes().to_vec();
+    for (id, cx, cy, how) in felled {
+        body.extend_from_slice(&id.to_le_bytes());
+        body.extend_from_slice(&cx.to_le_bytes());
+        body.extend_from_slice(&cy.to_le_bytes());
+        body.push(*how);
+    }
+    body.extend_from_slice(changes);
     let new = beside(file, ".new");
     let mut f = File::create(&new)?;
     f.write_all(MAGIC)?;
     f.write_all(&untouched.to_le_bytes())?;
-    f.write_all(&sum(changes).to_le_bytes())?;
-    f.write_all(changes)?;
-    // On the disk before it takes the old one's name.
+    f.write_all(&sum(&body).to_le_bytes())?;
+    f.write_all(&body)?;
     f.sync_all()?;
     std::fs::rename(&new, file)
 }
@@ -92,7 +118,7 @@ impl Keeper {
         let thread = std::thread::spawn(move || {
             for m in moments {
                 let changes = m.world.changes_from(&base, m.keys);
-                let how = write(&file, untouched, &changes).map(|()| changes.len()).map_err(|e| format!("cannot save to {}: {e}", file.display()));
+                let how = write(&file, untouched, &m.felled, &changes).map(|()| changes.len()).map_err(|e| format!("cannot save to {}: {e}", file.display()));
                 if say.send((m.ops, how)).is_err() {
                     break;
                 }

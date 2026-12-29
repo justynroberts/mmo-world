@@ -570,6 +570,30 @@ func rooted(at: Vector3, r: float) -> Array:
 			out.append({"one": one, "i": i, "id": one["ids"][i], "kind": int(one["more"][i].y), "size": p.w, "at": Vector3(p.x, p.y, p.z)}))
 	return out
 
+func at_foot(at: Vector3) -> Dictionary:
+	# The tree whose foot is here, as `struck` gives one.
+	var best := {}
+	_each_near(at, 1, func(one: Dictionary, i: int) -> void:
+		var p: Vector4 = one["at"][i]
+		if absf(p.x - at.x) < 0.05 and absf(p.z - at.z) < 0.05:
+			best["one"] = one
+			best["i"] = i
+			best["id"] = one["ids"][i]
+			best["kind"] = int(one["more"][i].y)
+			best["size"] = p.w
+			best["at"] = Vector3(p.x, p.y, p.z))
+	return best
+
+func down(id: int, how: int) -> void:
+	# A tree somebody felled before we came: it is not drawn standing.
+	if felled.get(id, 0) == how:
+		return
+	felled[id] = how
+	for c: Vector2i in columns:
+		if (columns[c]["ids"] as PackedInt64Array).has(id):
+			dirty[_tile(c)] = true
+			return
+
 func fell(tree: Dictionary, away: Vector3, roots := false) -> float:
 	# Down it comes, away from whoever cut it. What it gives in wood.
 	var id: int = tree["id"]

@@ -1,17 +1,18 @@
-//! The one that decides: holds the ground, steps every body, and tells everybody.
+//! The one that decides: holds the ground, steps every body, and tells everybody what is near them.
 
-use crate::keep::{self, Keeper, Moment};
-use crate::msg::{key, pitch_of, yaw_of, FromClient, FromServer, Input, Op, Other, State, PEOPLE_MOST, PIECE, SLUMP, WINDOW};
-use crate::{content_hash, Land, DT, HZ};
+use crate::keep::{self, Down, Keeper, Moment};
+use crate::msg::{key, pitch_of, yaw_of, Frame, FromClient, FromServer, Input, Op, Other, State, PEOPLE_MOST, SLUMP};
+use crate::{content_hash, ground_id, Land, DT, HZ};
 use proto::secure::{addr_bytes, data_sid, ServerKeys, Session};
 use proto::wire::{kind, reject};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
 use std::path::Path;
 use std::sync::Arc;
 use terrain::body::{look, Body, Place, Pool, Wish, RADIUS};
-use terrain::{Key, Kind, Vec3, World};
+use terrain::land::Tree;
+use terrain::{Key, Kind, Vec3, World, CHUNK};
 
 /// Steps between what everybody is told: 30 times a second.
 const TELL_EVERY: u32 = 2;
@@ -26,32 +27,48 @@ const WAITING_MOST: usize = 30;
 const TOOL_EVERY: u32 = 7;
 const REACH: f32 = 6.0;
 const BRUSH: (f32, f32) = (0.5, 6.0);
+/// An axe reaches less far than a pick, and a blow of it takes this many steps.
+const AXE_REACH: f32 = 3.2;
+const AXE_EVERY: u32 = 37;
 /// Loose ground slumps at this many places at once, this often, this much, and for no longer than this.
 const SITES_MOST: usize = 24;
 const SLUMP_EVERY: u32 = 3;
 const SLUMP_ROUNDS: u8 = 3;
 const SLUMP_CALLS: u32 = 400;
-/// Changes are sent on ahead of what a player is known to have, this many at most, and a packet of them not
-/// heard of after this many steps is sent again. Waiting for word of each packet before sending the next gave
-/// about 100 changes a second over a slow connection, and a full house digging makes several hundred.
-const AHEAD_MOST: u32 = crate::client::EARLY_MOST as u32;
+/// What was done to the ground is sent on ahead of what a player is known to have, this many bytes at most, and
+/// when nothing more of it is heard to have arrived for this many steps it is sent again from there.
+const AHEAD_MOST: u32 = 96 << 10;
 const AGAIN_AFTER: u32 = HZ / 3;
-/// States to a player in one telling, when there are that many changes waiting for them.
+/// A part they say was lost on the way (later parts have come) is sent again at once, and again after this many
+/// steps if it is still wanting.
+const MEND_AFTER: u32 = HZ / 6;
+/// States to a player in one telling, when there is that much waiting for them; and when there is a great deal,
+/// as on coming into a much dug country.
 const STATES_MOST: usize = 3;
-/// A player this many changes behind is let go: they join again with the ground as it is.
-const BEHIND_MOST: usize = 20_000;
+const STATES_FLOOD: usize = 16;
+/// A player with this much waiting for them is let go: they join again with the ground as it is.
+const BEHIND_MOST: usize = 64 << 20;
 /// Nobody digs below this, or builds higher than this over the top of the land: the ground kept stays bounded.
 const FLOOR: f32 = 2.0;
 const OVER_TOP: f32 = 16.0;
-
 /// Steps between saves, when there is anything to save.
 const SAVE_EVERY: u32 = 10 * HZ;
 
-/// What had been done to the ground by a certain change, for those who came then.
-struct Ground {
-    ops: u32,
-    bytes: Vec<u8>,
-}
+/// In a country somebody is told of what is done within this many columns of chunks of them (16 m each), and goes
+/// on being told of a column until it is further than `FAR`. Ground changed nearer than `NEAR` while they were away
+/// is sent as it stands when they come back.
+pub const NEAR: i32 = 14;
+pub const FAR: i32 = 16;
+/// The ground a body stands on is held this many columns round it, and that many made in a step.
+const HOLD: i32 = 2;
+const MAKE_MOST: usize = 2;
+/// Steps between looks at who is near what, and between sendings of ground that could not be sent as changes.
+const LOOK_EVERY: u32 = HZ / 4;
+const FRESH_EVERY: u32 = HZ / 2;
+/// In a country nobody is told of people further off than this.
+const SEEN_TO: f32 = 600.0;
+
+type Col = (i32, i32);
 
 struct Player {
     id: u16,
@@ -60,15 +77,23 @@ struct Player {
     accept: Vec<u8>,
     session: Session,
     heard: u32,
-    /// The ground's state on the way to them, until they have it all; and when each piece was last sent.
-    ground: Option<Arc<Ground>>,
-    sent: Vec<u32>,
-    pieces: u32,
-    more: u64,
-    ops: u32,
-    /// Changes sent and not yet known to have arrived: where each packet began, how many, and when it went.
-    flown: VecDeque<(u32, u32, u32)>,
+    /// What was done to the ground near them, from `base` on: what they are not yet known to have. They are in
+    /// the world once they have it as far as `ready`. `ahead` is how far it has been sent, `moved` when they were
+    /// last heard to have more of it.
+    out: VecDeque<u8>,
+    base: u32,
+    ready: u32,
     ahead: u32,
+    moved: u32,
+    /// Where what they lack ends, if they have later parts (`base` if not), and what was last sent again and when.
+    gap: u32,
+    mended: (u32, u32),
+    /// The columns they have as they are, and chunks of those they are to be sent whole.
+    known: HashSet<Col>,
+    stale: BTreeSet<Key>,
+    looked: u32,
+    /// Whether the ground under them is held.
+    placed: bool,
     body: Body,
     waiting: VecDeque<(u32, Input)>,
     /// The last input taken in, and the last stepped by.
@@ -80,6 +105,19 @@ struct Player {
     tool_wait: u32,
     /// What they carry of each material: what they have dug, less what they have built with.
     bag: terrain::bag::Bag,
+    /// The tree they are felling, and how many blows it has had.
+    chop: (u32, u32),
+}
+
+impl Player {
+    fn is_in(&self) -> bool {
+        self.base.wrapping_sub(self.ready) < u32::MAX / 2
+    }
+    fn push(&mut self, f: &Frame) {
+        let mut b = Vec::new();
+        f.put(&mut b);
+        self.out.extend(b);
+    }
 }
 
 /// Somewhere loose ground is still slumping.
@@ -95,23 +133,27 @@ pub struct Server {
     keys: ServerKeys,
     hash: u64,
     land: Land,
+    country: Option<Arc<terrain::land::Land>>,
     top: f32,
     start: [f32; 2],
     base: Arc<World>,
     keeper: Option<Keeper>,
     pub world: World,
-    pool: Pool,
+    pool: Option<Pool>,
+    /// Every chunk that is not as it was made; by column; and each as it is sent, until it changes again.
     changed: BTreeSet<Key>,
-    /// Changes `forgotten`..: those before are known to everybody here.
-    ops: VecDeque<Op>,
-    forgotten: u32,
-    ground: Option<Arc<Ground>>,
+    by_col: HashMap<Col, BTreeSet<Key>>,
+    sent_as: HashMap<Key, Arc<Vec<u8>>>,
+    /// Trees that are down: 1 for a stump left, 2 for none.
+    felled: HashMap<u32, (Col, u8)>,
+    felled_in: HashMap<Col, Vec<u32>>,
+    trees: HashMap<Col, Arc<Vec<Tree>>>,
+    made: u32,
     players: BTreeMap<u32, Player>,
     sites: Vec<Site>,
     next_sid: u32,
     pub tick: u32,
-    /// How many may be in at once. Each is told of the nearest `PEOPLE_MOST - 1` others, which is everybody until
-    /// this is put past `PEOPLE_MOST`.
+    /// How many may be in at once. Each is told of the nearest `PEOPLE_MOST - 1` others.
     pub most: usize,
     /// Building costs nothing: nobody needs to have dug what they build with.
     pub free: bool,
@@ -119,27 +161,47 @@ pub struct Server {
     pub news: Vec<String>,
 }
 
+fn col_of(voxel: f32, x: f32, y: f32) -> Col {
+    let edge = CHUNK as f32 * voxel;
+    ((x / edge).floor() as i32, (y / edge).floor() as i32)
+}
+
+fn apart(a: Col, b: Col) -> i32 {
+    (a.0 - b.0).abs().max((a.1 - b.1).abs())
+}
+
 impl Server {
     pub fn new(listen: impl ToSocketAddrs, keys: ServerKeys, land: Land) -> io::Result<Server> {
         let sock = UdpSocket::bind(listen)?;
         sock.set_nonblocking(true)?;
         let base = Arc::new(land.make());
-        let l = land.layout();
+        let country = base.land().cloned().map(Arc::new);
+        let (top, start, pool) = match &country {
+            Some(c) => (terrain::land::TOP, [c.start()[0], c.start()[1]], None),
+            None => {
+                let l = land.layout();
+                (l.top, [l.cave[0][0] - 9.0, l.cave[0][1]], Some(Pool::find(&base, l.hollow, l.top)))
+            }
+        };
         Ok(Server {
             sock,
             keys,
             hash: content_hash(&base),
             land,
-            top: l.top,
-            start: [l.cave[0][0] - 9.0, l.cave[0][1]],
-            pool: Pool::find(&base, l.hollow, l.top),
+            country,
+            top,
+            start,
+            pool,
             world: (*base).clone(),
             base,
             keeper: None,
             changed: BTreeSet::new(),
-            ops: VecDeque::new(),
-            forgotten: 0,
-            ground: None,
+            by_col: HashMap::new(),
+            sent_as: HashMap::new(),
+            felled: HashMap::new(),
+            felled_in: HashMap::new(),
+            trees: HashMap::new(),
+            made: 0,
             players: BTreeMap::new(),
             sites: Vec::new(),
             next_sid: 1,
@@ -156,13 +218,13 @@ impl Server {
     pub fn public_key(&self) -> [u8; 32] {
         self.keys.public
     }
-    /// How many changes have been made to the ground.
+    /// How many changes have been made to the ground, trees felled among them.
     pub fn ops_made(&self) -> u32 {
-        self.forgotten + self.ops.len() as u32
+        self.made
     }
     /// Everybody in the world: their number and body.
     pub fn people(&self) -> Vec<(u16, Body)> {
-        self.players.values().filter(|p| p.ground.is_none()).map(|p| (p.id, p.body)).collect()
+        self.players.values().filter(|p| p.is_in()).map(|p| (p.id, p.body)).collect()
     }
     /// What somebody carries of each material, in cubic units.
     pub fn bag_of(&self, id: u16) -> Option<terrain::bag::Bag> {
@@ -176,28 +238,56 @@ impl Server {
     pub fn slumping(&self) -> bool {
         !self.sites.is_empty()
     }
+    /// The chunks that are not as they were made.
+    pub fn changed(&self) -> Vec<Key> {
+        self.changed.iter().copied().collect()
+    }
+    /// The trees that are down.
+    pub fn felled(&self) -> Vec<u32> {
+        self.felled.keys().copied().collect()
+    }
+    /// Whether somebody is told of what is done in a column, and how much is waiting to be sent to them.
+    pub fn knows(&self, id: u16, col: (i32, i32)) -> bool {
+        self.country.is_none() || self.players.values().any(|p| p.id == id && p.known.contains(&col))
+    }
+    pub fn waiting_for(&self, id: u16) -> usize {
+        self.players.values().find(|p| p.id == id).map_or(0, |p| p.out.len() + p.stale.len())
+    }
+    /// Puts somebody elsewhere: for trying things, and for whoever runs the world.
+    pub fn put(&mut self, id: u16, at: Vec3) {
+        if let Some(p) = self.players.values_mut().find(|p| p.id == id) {
+            p.body = Body::at(at);
+            p.placed = false;
+        }
+    }
 
     /// Keeps the world in a file: takes up what is in it, and saves to it from now on. Before anybody joins.
     /// Returns whether there was a world there. A file that cannot be used is left as it is.
     pub fn keep_in(&mut self, file: &Path) -> Result<bool, String> {
-        let untouched = self.base.digest();
+        let untouched = ground_id(&self.base);
         // Its lock first: nobody else is to write what is about to be read.
         let keeper = Keeper::new(file, self.base.clone(), untouched)?;
         let saved = keep::read(file, untouched)?;
-        if let Some(changes) = &saved {
+        if let Some((felled, changes)) = &saved {
             let dirty = self.world.take_changes(changes).ok_or(format!("{} makes no sense", file.display()))?;
-            self.changed.extend(dirty);
+            self.note(dirty);
+            for &(id, cx, cy, how) in felled {
+                self.felled.insert(id, ((cx, cy), how));
+                self.felled_in.entry((cx, cy)).or_default().push(id);
+            }
+            self.world.tidy();
         }
         self.keeper = Some(keeper);
         Ok(saved.is_some())
     }
 
     fn save(&mut self) {
-        let ops = self.ops_made();
+        let ops = self.made;
         let Some(k) = &mut self.keeper else { return };
         if k.ready() && k.kept != ops {
             let keys: Vec<Key> = self.changed.iter().copied().collect();
-            k.save(Moment { world: self.world.only(&keys), keys, ops });
+            let felled: Vec<Down> = self.felled.iter().map(|(id, (c, how))| (*id, c.0, c.1, *how)).collect();
+            k.save(Moment { world: self.world.only(&keys), keys, ops, felled });
         }
     }
 
@@ -216,21 +306,98 @@ impl Server {
         }
     }
 
-    /// Changes the ground, for everybody.
+    /// Takes note of chunks that may have changed; which of them have.
+    fn note(&mut self, dirty: Vec<Key>) -> Vec<Key> {
+        // In a country the world knows what was written; a square is held against the ground as it was made
+        // when it is sent, so a chunk only looked at costs a look.
+        let touched: Vec<Key> = if self.country.is_some() { dirty.into_iter().filter(|k| self.world.is_edited(*k)).collect() } else { dirty };
+        for k in &touched {
+            self.changed.insert(*k);
+            self.by_col.entry((k.0, k.1)).or_default().insert(*k);
+            self.sent_as.remove(k);
+        }
+        touched
+    }
+
+    /// A chunk as it is sent: what of it is not as it was made.
+    fn chunk_as_sent(&mut self, key: Key) -> Arc<Vec<u8>> {
+        if let Some(b) = self.sent_as.get(&key) {
+            return b.clone();
+        }
+        let b = Arc::new(self.world.changes_from(&self.base, [key]));
+        if self.sent_as.len() > 4096 {
+            self.sent_as.clear();
+        }
+        self.sent_as.insert(key, b.clone());
+        b
+    }
+
+    /// Changes the ground, and tells those near.
     pub fn change(&mut self, op: Op) -> bool {
         let dirty = op.apply(&mut self.world);
         if dirty.is_empty() {
             return false;
         }
-        self.changed.extend(dirty);
-        self.ops.push_back(op);
+        let touched = self.note(dirty);
+        self.made += 1;
+        let [lo, hi] = self.world.columns_of(op.at, op.radius);
+        for p in self.players.values_mut() {
+            if self.country.is_none() {
+                p.push(&Frame::Op(op));
+                continue;
+            }
+            // Somebody who has all the ground it touches as it was makes the same change. Somebody who has part
+            // of it is sent what became of that part.
+            let has = |c: Col| p.known.contains(&c);
+            let cols = || (lo[0]..=hi[0]).flat_map(|x| (lo[1]..=hi[1]).map(move |y| (x, y)));
+            if cols().all(has) && !touched.iter().any(|k| p.stale.contains(k)) {
+                p.push(&Frame::Op(op));
+            } else if cols().any(has) {
+                let theirs: Vec<Key> = touched.iter().copied().filter(|k| p.known.contains(&(k.0, k.1))).collect();
+                p.stale.extend(theirs);
+            }
+        }
         true
+    }
+
+    fn trees_in(&mut self, c: Col) -> Arc<Vec<Tree>> {
+        if let Some(t) = self.trees.get(&c) {
+            return t.clone();
+        }
+        if self.trees.len() > 8192 {
+            self.trees.clear();
+        }
+        let t = Arc::new(self.country.as_ref().map_or(Vec::new(), |l| l.trees(c.0, c.1)));
+        self.trees.insert(c, t.clone());
+        t
+    }
+
+    /// A tree comes down, and its wood is whoever's brought it down.
+    fn fell(&mut self, tree: &Tree, way: f32, roots: bool, sid: u32) {
+        let col = tree.column(self.land.voxel);
+        if self.felled.insert(tree.id, (col, 1 + roots as u8)).is_some() {
+            return;
+        }
+        self.felled_in.entry(col).or_default().push(tree.id);
+        self.made += 1;
+        let op = Op::fell(tree.at, way, roots);
+        for p in self.players.values_mut() {
+            if p.known.contains(&col) {
+                p.push(&Frame::Op(op));
+            }
+        }
+        if let Some(p) = self.players.get_mut(&sid) {
+            let wood = &mut p.bag[terrain::demo::WOOD as usize];
+            *wood = (*wood + tree.wood()).min(60000.0);
+            self.news.push(format!("player {} fells a tree for {:.0} wood", p.id, tree.wood()));
+        }
     }
 
     /// One step of the world: 60 a second.
     pub fn step(&mut self) {
         self.tick += 1;
         self.listen();
+        self.hold();
         let sids: Vec<u32> = self.players.keys().copied().collect();
         for sid in sids {
             self.move_player(sid);
@@ -245,23 +412,109 @@ impl Server {
             self.save();
         }
         let (tick, news) = (self.tick, &mut self.news);
-        let behind = self.forgotten as usize + self.ops.len();
         self.players.retain(|_, p| {
-            let gone = tick - p.heard > GONE_AFTER || behind - p.ops as usize > BEHIND_MOST;
+            let gone = tick - p.heard > GONE_AFTER || p.out.len() > BEHIND_MOST;
             if gone {
                 news.push(format!("player {} has gone quiet and is let go", p.id));
             }
             !gone
         });
         if self.tick % TELL_EVERY == 0 {
+            let sids: Vec<u32> = self.players.keys().copied().collect();
+            for sid in sids {
+                self.look(sid, false);
+            }
             self.tell();
-            // What everybody has made is not kept.
-            let least = self.players.values().map(|p| p.ops).min().unwrap_or(behind as u32);
-            while self.forgotten < least {
-                self.ops.pop_front();
-                self.forgotten += 1;
+        }
+    }
+
+    /// Holds the country's ground under everybody, and lets go of what nobody stands near.
+    fn hold(&mut self) {
+        if self.country.is_none() {
+            return;
+        }
+        let voxel = self.land.voxel;
+        let mut budget = MAKE_MOST;
+        for p in self.players.values_mut() {
+            let c = col_of(voxel, p.body.pos[0], p.body.pos[1]);
+            let mut placed = true;
+            // The nearest first.
+            for ring in 0..=HOLD {
+                for dx in -ring..=ring {
+                    for dy in -ring..=ring {
+                        if dx.abs().max(dy.abs()) != ring || self.world.has_column(c.0 + dx, c.1 + dy) {
+                            continue;
+                        }
+                        if budget > 0 {
+                            budget -= 1;
+                            self.world.load_column(c.0 + dx, c.1 + dy);
+                        } else if ring <= 1 {
+                            placed = false;
+                        }
+                    }
+                }
+            }
+            if placed && !p.placed {
+                // Put down on the ground as it now is there, dug or not.
+                let from = [p.body.pos[0], p.body.pos[1], self.top];
+                if let Some(down) = self.world.raycast(from, [0.0, 0.0, -1.0], self.top) {
+                    p.body.pos[2] = p.body.pos[2].max(self.top - down + 0.2);
+                }
+            }
+            p.placed = placed;
+        }
+        if self.tick % HZ == 0 {
+            let at: Vec<Col> = self.players.values().map(|p| col_of(voxel, p.body.pos[0], p.body.pos[1])).collect();
+            for c in self.world.columns() {
+                if at.iter().all(|a| apart(*a, c) > HOLD + 1) {
+                    self.world.drop_column(c.0, c.1);
+                }
+            }
+            self.world.tidy();
+        }
+    }
+
+    /// Who is near what: somebody come near a column is sent what has been done there, as it stands.
+    fn look(&mut self, sid: u32, now: bool) {
+        if self.country.is_none() {
+            return;
+        }
+        let p = self.players.get_mut(&sid).unwrap();
+        let fresh = self.tick % FRESH_EVERY == sid % FRESH_EVERY;
+        if !now && !fresh && self.tick - p.looked < LOOK_EVERY {
+            return;
+        }
+        p.looked = self.tick;
+        let c = col_of(self.land.voxel, p.body.pos[0], p.body.pos[1]);
+        p.known.retain(|k| apart(*k, c) <= FAR);
+        let known = &p.known;
+        p.stale.retain(|k| known.contains(&(k.0, k.1)));
+        let mut frames: Vec<Frame> = Vec::new();
+        // Ground that changed in a way they could not be told as a change.
+        let stale: Vec<Key> = if now || fresh { std::mem::take(&mut p.stale).into_iter().collect() } else { Vec::new() };
+        let mut come: Vec<Col> = Vec::new();
+        for x in c.0 - NEAR..=c.0 + NEAR {
+            for y in c.1 - NEAR..=c.1 + NEAR {
+                if p.known.insert((x, y)) {
+                    come.push((x, y));
+                }
             }
         }
+        let mut keys = stale;
+        for col in &come {
+            if let Some(k) = self.by_col.get(col) {
+                keys.extend(k.iter().copied());
+            }
+            for id in self.felled_in.get(col).into_iter().flatten() {
+                frames.push(Frame::Felled(*id, self.felled[id].1));
+            }
+        }
+        for key in keys {
+            let bytes = self.chunk_as_sent(key);
+            frames.push(Frame::Chunk(key, (*bytes).clone()));
+        }
+        let p = self.players.get_mut(&sid).unwrap();
+        frames.iter().for_each(|f| p.push(f));
     }
 
     fn listen(&mut self) {
@@ -321,62 +574,79 @@ impl Server {
         let id = (1..).find(|i| self.players.values().all(|p| p.id != *i)).unwrap();
         let Some((accept, session)) = self.keys.accept(&open, sid, &id.to_le_bytes()) else { return };
         let _ = self.sock.send_to(&accept, addr);
-        // The ground as it stands, made once for all who come before it next changes.
-        let made = self.ops_made();
-        let ground = match &self.ground {
-            Some(g) if g.ops == made => g.clone(),
-            _ => Arc::new(Ground { ops: made, bytes: self.world.changes_from(&self.base, self.changed.iter().copied()) }),
-        };
-        self.ground = Some(ground.clone());
-        self.news.push(format!("player {id} joins; {} bytes of changed ground to send", ground.bytes.len()));
         // Side by side, not inside each other.
         let (x, y) = (self.start[0], self.start[1] + (id as f32 * 0.5).floor() * if id % 2 == 0 { 1.5 } else { -1.5 });
-        let down = self.world.raycast([x, y, self.top - 1.0], [0.0, 0.0, -1.0], self.top).unwrap_or(0.0);
-        self.players.insert(
-            sid,
-            Player {
-                id,
-                addr,
-                client_pub: hdr.client_pub,
-                accept,
-                session,
-                heard: self.tick,
-                ops: ground.ops,
-                sent: vec![0; ground.bytes.len().div_ceil(PIECE).max(1)],
-                ground: Some(ground),
-                pieces: 0,
-                more: 0,
-                flown: VecDeque::new(),
-                ahead: 0,
-                body: Body::at([x, y, self.top - 1.0 - down + 0.2]),
-                waiting: VecDeque::new(),
-                taken: 0,
-                done: 0,
-                allowed: 0.0,
-                last: Input::default(),
-                tool_wait: 0,
-                bag: terrain::bag::starting(),
-            },
-        );
+        let z = match &self.country {
+            Some(c) => c.height(x, y) + 0.2,
+            None => self.top - 1.0 - self.world.raycast([x, y, self.top - 1.0], [0.0, 0.0, -1.0], self.top).unwrap_or(0.0) + 0.2,
+        };
+        let mut p = Player {
+            id,
+            addr,
+            client_pub: hdr.client_pub,
+            accept,
+            session,
+            heard: self.tick,
+            out: VecDeque::new(),
+            base: 0,
+            ready: 0,
+            ahead: 0,
+            moved: self.tick,
+            gap: 0,
+            mended: (u32::MAX, 0),
+            known: HashSet::new(),
+            stale: BTreeSet::new(),
+            looked: 0,
+            placed: self.country.is_none(),
+            body: Body::at([x, y, z]),
+            waiting: VecDeque::new(),
+            taken: 0,
+            done: 0,
+            allowed: 0.0,
+            last: Input::default(),
+            tool_wait: 0,
+            bag: terrain::bag::starting(),
+            chop: (0, 0),
+        };
+        // The ground as it stands: all of a square, and of a country what is near (`look`).
+        if self.country.is_none() {
+            for key in self.changed.clone() {
+                let bytes = self.chunk_as_sent(key);
+                if !bytes.is_empty() {
+                    p.push(&Frame::Chunk(key, (*bytes).clone()));
+                }
+            }
+        }
+        self.players.insert(sid, p);
+        self.look(sid, true);
+        let p = self.players.get_mut(&sid).unwrap();
+        p.ready = p.out.len() as u32;
+        self.news.push(format!("player {id} joins; {} bytes of changed ground to send", p.ready));
     }
 
     fn heard(&mut self, sid: u32, said: FromClient) {
-        let made = self.ops_made();
+        let tick = self.tick;
         let p = self.players.get_mut(&sid).unwrap();
         match said {
-            FromClient::Say { ops, pieces, more, first, inputs } => {
-                if p.ground.is_some() {
-                    if pieces > p.pieces || (pieces == p.pieces && more != p.more) {
-                        (p.pieces, p.more) = (pieces, more);
-                    }
-                    if p.pieces as usize >= p.sent.len() {
-                        p.ground = None;
+            FromClient::Say { have, next, first, inputs } => {
+                // Packets come out of order: only more is news, and nobody has what was not sent.
+                let more = have.wrapping_sub(p.base);
+                if more > 0 && more <= p.ahead.wrapping_sub(p.base) {
+                    let was_in = p.is_in();
+                    p.out.drain(..more as usize);
+                    p.base = have;
+                    p.moved = tick;
+                    p.gap = have;
+                    if !was_in && p.is_in() {
                         self.news.push(format!("player {} is in the world", p.id));
                     }
+                }
+                if have == p.base && next.wrapping_sub(have) <= p.ahead.wrapping_sub(have) {
+                    p.gap = next;
+                }
+                if !p.is_in() {
                     return;
                 }
-                // Packets come out of order: only a later count is news, and none can be ahead of what was made.
-                p.ops = p.ops.max(ops.min(made));
                 for (k, i) in inputs.into_iter().enumerate() {
                     let n = first.wrapping_add(k as u32);
                     if n > p.taken && p.waiting.len() < WAITING_MOST {
@@ -392,9 +662,23 @@ impl Server {
         }
     }
 
+    /// What stands in a body's way besides the ground, and the water it may be in.
+    fn round(&mut self, pos: Vec3) -> (Vec<[f32; 4]>, Option<Pool>) {
+        let Some(land) = self.country.clone() else { return (Vec::new(), None) };
+        let c = col_of(self.land.voxel, pos[0], pos[1]);
+        let mut rocks = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let trees = self.trees_in((c.0 + dx, c.1 + dy));
+                terrain::land::trunks(&trees, pos, |id| self.felled.get(&id).map_or(0, |f| f.1), &mut rocks);
+            }
+        }
+        (rocks, land.pool_at(pos[0], pos[1]))
+    }
+
     fn move_player(&mut self, sid: u32) {
         let p = self.players.get_mut(&sid).unwrap();
-        if p.ground.is_some() {
+        if !p.is_in() || !p.placed {
             return;
         }
         // A little over one a tick, so a clock a shade faster than ours never falls behind; a few saved up, for
@@ -403,8 +687,10 @@ impl Server {
         // One a tick, and quicker through any that have piled up.
         let n = if p.waiting.len() > 3 { 2 } else { 1 };
         for _ in 0..n {
+            let pos = self.players[&sid].body.pos;
+            let (rocks, sea) = self.round(pos);
             let p = self.players.get_mut(&sid).unwrap();
-            let place = Place { world: &self.world, pool: Some(&self.pool), rocks: &[], top: self.top };
+            let place = Place { world: &self.world, pool: sea.as_ref().or(self.pool.as_ref()), rocks: &rocks, top: self.top };
             if p.allowed < 1.0 {
                 return;
             }
@@ -427,11 +713,25 @@ impl Server {
         }
     }
 
-    /// Digs, fills or shapes the ground a player is looking at.
+    /// Digs, fills or shapes the ground a player is looking at, or fells the tree.
     fn tool(&mut self, sid: u32, body: &Body, i: &Input) -> u32 {
         let dir = look(yaw_of(i.yaw), pitch_of(i.pitch));
         let from = body.eye();
-        let Some(t) = self.world.raycast(from, dir, REACH) else { return TOOL_EVERY };
+        let ground = self.world.raycast(from, dir, REACH);
+        if let (Some(land), true) = (self.country.clone(), i.has(key::DIG)) {
+            if let Some((tree, far)) = land.tree_struck(from, dir, REACH.min(AXE_REACH), |id| self.felled.contains_key(&id)) {
+                if ground.map_or(true, |t| far < t) {
+                    let p = self.players.get_mut(&sid).unwrap();
+                    p.chop = (tree.id, if p.chop.0 == tree.id { p.chop.1 + 1 } else { 1 });
+                    if p.chop.1 >= tree.blows() {
+                        // Away from whoever cut it.
+                        self.fell(&tree, dir[1].atan2(dir[0]), false, sid);
+                    }
+                    return AXE_EVERY;
+                }
+            }
+        }
+        let Some(t) = ground else { return TOOL_EVERY };
         let on = |k: f32| [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k];
         let hit = on(t);
         let brush = (i.brush as f32 * 0.25).clamp(BRUSH.0, BRUSH.1);
@@ -447,7 +747,7 @@ impl Server {
                 (0..3).map(|k| (mid[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= brush + b.height() * 0.5 + RADIUS * 0.3
             };
             // Nor out of nothing: it is built with what they carry.
-            if (has < 0.5 && !self.free) || self.players.values().any(|p| p.ground.is_none() && buried(&p.body)) {
+            if (has < 0.5 && !self.free) || self.players.values().any(|p| p.is_in() && buried(&p.body)) {
                 return TOOL_EVERY;
             }
             (Op::edit(Kind::Fill, at, brush, material, 1.0), true)
@@ -457,13 +757,14 @@ impl Server {
         } else {
             (Op::edit(Kind::Smooth, hit, brush * 1.5, 0, 0.8), false)
         };
-        let size = self.land.across as f32 * terrain::CHUNK as f32 * self.land.voxel;
+        let size = self.country.as_ref().map_or(self.land.across as f32 * CHUNK as f32 * self.land.voxel, |c| c.size);
         let inside = (0..2).all(|k| op.at[k] >= 0.0 && op.at[k] <= size);
         let too_deep = i.has(key::DIG) && op.at[2] - op.radius < FLOOR;
         if !inside || too_deep || op.at[2] + op.radius > self.top + OVER_TOP {
             return TOOL_EVERY;
         }
         // What came out of the ground is theirs, and what went into it was.
+        self.world.realise(op.at, op.radius);
         let before = self.world.tally(op.at, op.radius);
         let changed = self.change(op);
         if changed {
@@ -472,6 +773,12 @@ impl Server {
         }
         if changed && loose {
             self.disturb(op.at, brush + 5.0);
+        }
+        // A tree whose roots are dug out comes down, roots and all.
+        if let (true, true, Some(land)) = (changed, i.has(key::DIG), self.country.clone()) {
+            for tree in land.trees_rooted(op.at, op.radius) {
+                self.fell(&tree, dir[1].atan2(dir[0]), true, sid);
+            }
         }
         // A blow of the pick takes as long as what it struck is hard.
         if i.has(key::DIG) {
@@ -514,7 +821,7 @@ impl Server {
         let everybody: Vec<Other> = self
             .players
             .values()
-            .filter(|p| p.ground.is_none())
+            .filter(|p| p.is_in())
             .map(|p| Other {
                 id: p.id,
                 pos: p.body.pos,
@@ -525,64 +832,56 @@ impl Server {
                 lamp: p.last.has(key::LAMP),
             })
             .collect();
+        let seen_to = if self.country.is_some() { SEEN_TO * SEEN_TO } else { f32::MAX };
         let mut out = Vec::new();
         for p in self.players.values_mut() {
-            if let Some(g) = &p.ground {
-                // The pieces they lack, each again if it has not been heard of for a while.
-                let total = p.sent.len() as u32;
-                let mut budget = 24;
-                for piece in p.pieces..total.min(p.pieces + WINDOW) {
-                    let held = piece > p.pieces && p.more >> (piece - p.pieces - 1) & 1 == 1;
-                    let sent = &mut p.sent[piece as usize];
-                    if held || budget == 0 || (*sent != 0 && self.tick - *sent < HZ / 4) {
-                        continue;
-                    }
-                    *sent = self.tick;
-                    budget -= 1;
-                    let from = piece as usize * PIECE;
-                    let bytes = g.bytes[from..(from + PIECE).min(g.bytes.len())].to_vec();
-                    let m = FromServer::Ground { ops: g.ops, total: g.bytes.len() as u32, piece, bytes };
-                    if p.session.seal(&m.encode(), &mut out) {
-                        let _ = self.sock.send_to(&out, p.addr);
-                    }
-                }
-                continue;
-            }
-            let mut others: Vec<Other> = everybody.iter().filter(|o| o.id != p.id).copied().collect();
+            let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
+            let mut others: Vec<Other> = if p.is_in() { everybody.iter().filter(|o| o.id != p.id && far(o) < seen_to).copied().collect() } else { Vec::new() };
             if others.len() > PEOPLE_MOST - 1 {
                 // More than a packet has room for: the nearest, who are the ones to be seen.
-                let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
                 others.select_nth_unstable_by(PEOPLE_MOST - 1, |a, b| far(a).total_cmp(&far(b)));
                 others.truncate(PEOPLE_MOST - 1);
             }
-            let room = FromServer::ops_room(others.len()) as u32;
-            let made = self.forgotten + self.ops.len() as u32;
-            p.ahead = p.ahead.max(p.ops);
-            p.flown.retain(|f| f.0 + f.1 > p.ops);
-            for nth in 0..STATES_MOST {
-                // The oldest packet they lack, if it has had time to be heard of and has not been; else what
-                // comes next, on ahead.
-                let tick = self.tick;
-                let first = match p.flown.iter_mut().find(|f| tick - f.2 >= AGAIN_AFTER) {
-                    Some(f) => {
-                        f.2 = tick;
-                        Some((f.0.max(p.ops), f.0 + f.1))
+            let room = FromServer::room(others.len()) as u32;
+            let end = p.base.wrapping_add(p.out.len() as u32);
+            // What they say was lost, at once; and with nothing heard to have arrived for a while (the last of it
+            // lost, and nothing after to show it), the first of what they lack.
+            let lost = p.gap.wrapping_sub(p.base);
+            let mut mend = if lost > 0 && (p.mended.0 != p.base || self.tick - p.mended.1 >= MEND_AFTER) {
+                lost.min(4 * room)
+            } else if p.ahead != p.base && self.tick - p.moved >= AGAIN_AFTER {
+                room.min(p.ahead.wrapping_sub(p.base))
+            } else {
+                0
+            };
+            if mend > 0 {
+                p.mended = (p.base, self.tick);
+                p.moved = self.tick;
+            }
+            let mut mended = 0;
+            let most = if p.out.len() > 8 * room as usize { STATES_FLOOD } else { STATES_MOST };
+            for nth in 0..most {
+                let sent = p.ahead.wrapping_sub(p.base);
+                let (at, bytes): (u32, Vec<u8>) = if mend > 0 {
+                    let n = room.min(mend);
+                    let bytes = p.out.iter().skip(mended as usize).take(n as usize).copied().collect();
+                    mend -= n;
+                    mended += n;
+                    (p.base.wrapping_add(mended - n), bytes)
+                } else if p.ahead != end && sent < AHEAD_MOST {
+                    if sent == 0 {
+                        p.moved = self.tick;
                     }
-                    _ if p.ahead < made && p.ahead - p.ops < AHEAD_MOST => {
-                        let n = room.min(made - p.ahead);
-                        p.flown.push_back((p.ahead, n, self.tick));
-                        p.ahead += n;
-                        Some((p.ahead - n, p.ahead))
-                    }
-                    _ => None,
+                    let n = room.min(end.wrapping_sub(p.ahead));
+                    let bytes = p.out.iter().skip(sent as usize).take(n as usize).copied().collect();
+                    p.ahead = p.ahead.wrapping_add(n);
+                    (p.ahead.wrapping_sub(n), bytes)
+                } else if nth == 0 {
+                    (p.base, Vec::new()) // nothing new of the ground: where they and the others are
+                } else {
+                    break;
                 };
-                let (first, end) = match first {
-                    Some(r) => r,
-                    None if nth == 0 => (p.ops, p.ops), // nothing new of the ground: where they and the others are
-                    None => break,
-                };
-                let ops = self.ops.iter().skip((first - self.forgotten) as usize).take((end - first) as usize).copied().collect();
-                let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, first, ops, others: others.clone(), bag: p.bag.map(|n| n as u16) });
+                let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, ready: p.ready, at, bytes, others: others.clone(), bag: p.bag.map(|n| n as u16) });
                 if p.session.seal(&m.encode(), &mut out) {
                     let _ = self.sock.send_to(&out, p.addr);
                 }

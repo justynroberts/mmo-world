@@ -95,7 +95,7 @@ impl Person {
         Person { relay, client, world, pool, top: l.top, input: Input { brush: 6, material: 1, ..Default::default() } }
     }
     fn step(&mut self, now: u32) {
-        self.client.step(&mut self.world, Some(&self.pool), self.top, self.input);
+        self.client.step(&mut self.world, Some(&self.pool), &[], self.top, self.input);
         self.relay.step(now);
     }
     /// Looks along the ground towards a point.
@@ -253,7 +253,6 @@ fn two_people_walk_into_the_cave_and_dig_over_a_poor_connection() {
     // Somebody comes late, over a worse connection still, and has the ground as it is now.
     let mut late = vec![Person::new(&s, 5, 6, 6, 0.2)];
     wait_to_play(&mut s, &mut late);
-    assert_eq!(late[0].client.ops_made(), s.ops_made());
     assert!(late[0].world.digest() == s.world.digest(), "the late ground is not the same");
     println!("late: {} kB down", late[0].relay.bytes_down / 1000);
 }
@@ -286,7 +285,7 @@ fn the_wrong_ground_the_wrong_key_and_nobody_there_are_said_so() {
         let mut w = World::new(0.5);
         for _ in 0..700 {
             s.step();
-            c.step(&mut w, None, 64.0, Input::default());
+            c.step(&mut w, None, &[], 64.0, Input::default());
             if let Stage::Lost(why) = &c.stage {
                 return why.clone();
             }
@@ -445,11 +444,11 @@ fn how_many_can_play() {
                 p.input.keys = 0;
             }
             let mut waited = 0u32;
-            while (s.slumping() || all.iter().any(|p| p.client.ops_made() != s.ops_made())) && waited < 7200 {
+            while (s.slumping() || all.iter().any(|p| s.waiting_for(p.client.id) != 0)) && waited < 7200 {
                 go(&mut s, &mut all, 1);
                 waited += 1;
             }
-            let same = all.iter().all(|p| p.client.ops_made() == s.ops_made() && p.world.digest() == s.world.digest());
+            let same = all.iter().all(|p| p.world.digest() == s.world.digest());
             let (mut corrected, mut states, mut worst) = (0u32, 0u32, 0.0f32);
             for p in &all {
                 corrected += p.client.tally.corrected;
@@ -568,7 +567,7 @@ fn a_full_house_digs_for_a_long_while() {
     }
     wait_to_play(&mut s, &mut all);
     let mut waited = 0;
-    while (s.slumping() || waited < 600 || all.iter().any(|p| p.client.ops_made() != s.ops_made())) && waited < 12000 {
+    while (s.slumping() || waited < 600 || all.iter().any(|p| s.waiting_for(p.client.id) != 0)) && waited < 12000 {
         go(&mut s, &mut all, 1);
         waited += 1;
     }
@@ -578,7 +577,7 @@ fn a_full_house_digs_for_a_long_while() {
     let people = s.people();
     assert_eq!(people.len(), most, "everybody is still in");
     let (mut corrected, mut states, mut worst) = (0u32, 0u32, 0.0f32);
-    let short: Vec<_> = all.iter().filter(|p| p.client.ops_made() != s.ops_made())
+    let short: Vec<_> = all.iter().filter(|p| s.waiting_for(p.client.id) != 0)
         .map(|p| (p.client.id, p.client.ops_made(), p.client.stage.clone(), p.relay.delay, p.relay.loss, p.client.tally)).collect();
     assert!(short.is_empty(), "short of the server's {} changes after {waited} steps: {short:?}\nthe server said last: {:?}", s.ops_made(),
         s.news.iter().rev().take(12).collect::<Vec<_>>());
@@ -613,7 +612,7 @@ fn a_full_house_digs_for_a_long_while() {
     let from = s.tick;
     wait_to_play(&mut s, &mut all);
     for _ in 0..3000 {
-        if all[0].client.ops_made() == s.ops_made() {
+        if s.waiting_for(all[0].client.id) == 0 {
             break;
         }
         go(&mut s, &mut all, 1);
@@ -628,5 +627,241 @@ fn a_full_house_digs_for_a_long_while() {
     assert_eq!(back.keep_in(&file), Ok(true));
     assert!(back.world.digest() == was, "the saved ground is not what was left");
     println!("soak: saved in {} kB and read back the same", size / 1000);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+// ---- a country: nobody holds it all, and each is told of what is near ----
+
+fn country() -> &'static terrain::land::Land {
+    static L: OnceLock<terrain::land::Land> = OnceLock::new();
+    L.get_or_init(|| terrain::land::Land::new(7))
+}
+
+/// Somebody in the country: holds the ground round them, as the game does, and keeps count of the trees down.
+struct Settler {
+    relay: Relay,
+    client: Client,
+    world: World,
+    felled: std::collections::HashMap<u32, u8>,
+    input: Input,
+}
+
+impl Settler {
+    fn new(server: &Server, seed: u32, loss: f32) -> Settler {
+        let relay = Relay::new(server.addr().unwrap(), seed, 1, 1, loss);
+        let world = World::of(country().clone());
+        let client = Client::new(relay.near.local_addr().unwrap(), Some(server.public_key()), &world).unwrap();
+        Settler { relay, client, world, felled: Default::default(), input: Input { brush: 6, material: 1, ..Default::default() } }
+    }
+    fn step(&mut self, now: u32) {
+        let (land, pos) = (country(), self.client.body.pos);
+        let edge = terrain::CHUNK as f32 * land.voxel;
+        let c = ((pos[0] / edge).floor() as i32, (pos[1] / edge).floor() as i32);
+        let mut rocks = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                self.world.load_column(c.0 + dx, c.1 + dy);
+                terrain::land::trunks(&land.trees(c.0 + dx, c.1 + dy), pos, |id| self.felled.get(&id).copied().unwrap_or(0), &mut rocks);
+            }
+        }
+        let pool = land.pool_at(pos[0], pos[1]);
+        let news = self.client.step(&mut self.world, pool.as_ref(), &rocks, terrain::land::TOP, self.input);
+        for op in news.fell {
+            let tree = land.tree_at(op.at[0], op.at[1]).expect("a tree was felled where none stands");
+            self.felled.insert(tree.id, 1 + op.material);
+        }
+        self.felled.extend(news.down);
+        self.relay.step(now);
+    }
+    fn face(&mut self, to: [f32; 3]) {
+        let (dx, dy) = (to[0] - self.client.body.pos[0], to[1] - self.client.body.pos[1]);
+        self.input.yaw = pack_yaw((-dx).atan2(-dy));
+    }
+    /// How many of the chunks the server has changed are not the same here.
+    fn wrong(&self, s: &Server) -> usize {
+        s.changed().into_iter().filter(|k| !self.world.same_at(&s.world, *k)).count()
+    }
+}
+
+fn live(s: &mut Server, all: &mut [Settler], steps: u32) {
+    for _ in 0..steps {
+        s.step();
+        for p in all.iter_mut() {
+            p.step(s.tick);
+        }
+    }
+}
+
+/// Goes on until the ground is at rest and everybody has been sent all that is theirs.
+fn rest(s: &mut Server, all: &mut [Settler]) {
+    let mut quiet = 0;
+    for _ in 0..6000 {
+        live(s, all, 1);
+        quiet = if s.slumping() || all.iter().any(|p| s.waiting_for(p.client.id) != 0) { 0 } else { quiet + 1 };
+        if quiet > 90 {
+            return;
+        }
+    }
+    panic!("never came to rest");
+}
+
+/// Two in a country 16 km across. What one digs the other has while near; one who is far off is told nothing of
+/// it, and has it as it stands on coming back; a felled tree is down for everybody, those who come later too.
+#[test]
+fn in_a_country_each_is_told_of_what_is_near() {
+    let land = country();
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    s.free = true;
+    let mut all = vec![Settler::new(&s, 11, 0.03), Settler::new(&s, 12, 0.03)];
+    for _ in 0..1200 {
+        live(&mut s, &mut all, 1);
+        if all.iter().all(|p| p.client.stage == Stage::Playing && p.client.placed()) {
+            break;
+        }
+    }
+    assert!(all.iter().all(|p| p.client.stage == Stage::Playing), "not in the country");
+    live(&mut s, &mut all, 120);
+    let (a, b) = (all[0].client.id, all[1].client.id);
+    let home = s.people().iter().find(|p| p.0 == a).unwrap().1.pos;
+    assert!(home[2] > terrain::land::SEA, "started under the sea: {home:?}");
+    // Both stand on the ground the server has them on.
+    for p in &all {
+        let body = s.people().iter().find(|b| b.0 == p.client.id).unwrap().1;
+        assert!(apart(p.client.body.pos, body.pos) < 0.05, "{:?} here, {:?} there", p.client.body.pos, body.pos);
+        assert!(body.on_ground, "hanging in the air: {body:?}");
+    }
+
+    // One digs, and both have what was dug.
+    all[0].input.keys = key::DIG;
+    all[0].input.pitch = pack_pitch(-0.8);
+    live(&mut s, &mut all, 420);
+    all[0].input.keys = 0;
+    rest(&mut s, &mut all);
+    let dug = s.changed().len();
+    assert!(dug > 0 && s.ops_made() > 5, "{dug} chunks changed by {} changes", s.ops_made());
+    assert_eq!((all[0].wrong(&s), all[1].wrong(&s)), (0, 0), "near, and not the same ground");
+
+    // The other goes a long way off, and is told nothing of what is done here.
+    let (x, y) = (home[0] + 700.0, home[1]);
+    s.put(b, [x, y, land.height(x, y).max(terrain::land::SEA) + 1.0]);
+    live(&mut s, &mut all, 240);
+    assert!(!s.knows(b, ((home[0] / 16.0) as i32, (home[1] / 16.0) as i32)));
+    let (told, down) = (all[1].client.ops_made(), all[1].relay.bytes_down);
+    all[0].input.keys = key::DIG | key::AHEAD;
+    live(&mut s, &mut all, 300);
+    all[0].input.keys = key::FILL;
+    all[0].input.pitch = pack_pitch(-0.35);
+    live(&mut s, &mut all, 200);
+    all[0].input.keys = 0;
+    rest(&mut s, &mut all);
+    assert!(s.changed().len() >= dug);
+    assert_eq!(all[0].wrong(&s), 0, "the digger has other ground than the server");
+    assert_eq!(all[1].client.ops_made(), told, "told of what was done 700 m away");
+    assert!(all[1].wrong(&s) > 0, "has what nobody sent");
+    println!("country: away, {} bytes a second down", (all[1].relay.bytes_down - down) * 60 / 500);
+
+    // Back again, it has the ground as it now stands.
+    s.put(b, [home[0] + 3.0, home[1] + 3.0, home[2] + 3.0]);
+    live(&mut s, &mut all, 60);
+    rest(&mut s, &mut all);
+    assert_eq!(all[1].wrong(&s), 0, "back, and not the same ground");
+
+    // A tree is felled: it is down for both, and its wood is the feller's.
+    let edge = 16.0;
+    let c = ((home[0] / edge) as i32, (home[1] / edge) as i32);
+    let mut trees: Vec<terrain::land::Tree> = Vec::new();
+    for ring in 0..40i32 {
+        for dx in -ring..=ring {
+            for dy in -ring..=ring {
+                if dx.abs().max(dy.abs()) == ring {
+                    trees.extend(land.trees(c.0 + dx, c.1 + dy).into_iter().filter(|t| !s.felled().contains(&t.id)));
+                }
+            }
+        }
+        if !trees.is_empty() {
+            break;
+        }
+    }
+    let tree = *trees.first().expect("no tree within 640 m of the start");
+    s.put(a, [tree.at[0] - 1.3, tree.at[1], tree.at[2] + 1.5]);
+    live(&mut s, &mut all, 180);
+    all[0].face(tree.at);
+    all[0].input.pitch = pack_pitch(0.0);
+    all[0].input.keys = key::DIG;
+    let wood = s.bag_of(a).unwrap()[terrain::demo::WOOD as usize];
+    for _ in 0..(tree.blows() + 3) * 40 {
+        live(&mut s, &mut all, 1);
+        all[0].face(tree.at);
+        if s.felled().contains(&tree.id) {
+            break;
+        }
+    }
+    all[0].input.keys = 0;
+    assert!(s.felled().contains(&tree.id), "the tree still stands after {} blows' worth", tree.blows() + 3);
+    rest(&mut s, &mut all);
+    let got = s.bag_of(a).unwrap()[terrain::demo::WOOD as usize] - wood;
+    assert!((got - tree.wood()).abs() < 0.01, "{got} wood of {}", tree.wood());
+    assert_eq!(all[0].client.bag[terrain::demo::WOOD as usize], (wood + got) as u16);
+    for p in &all {
+        if s.knows(p.client.id, tree.column(0.5)) {
+            assert_eq!(p.felled.get(&tree.id), Some(&1), "player {} does not see it down", p.client.id);
+        }
+    }
+    assert_eq!(all[0].felled.get(&tree.id), Some(&1));
+
+    // Somebody who comes afterwards finds the ground dug and the tree down, if they come near it.
+    s.save_now().ok();
+    all.push(Settler::new(&s, 13, 0.1));
+    for _ in 0..1800 {
+        live(&mut s, &mut all, 1);
+        if all[2].client.stage == Stage::Playing {
+            break;
+        }
+    }
+    assert_eq!(all[2].client.stage, Stage::Playing);
+    rest(&mut s, &mut all);
+    assert_eq!(all[2].wrong(&s), 0, "who comes late has other ground");
+    if s.knows(all[2].client.id, tree.column(0.5)) {
+        assert_eq!(all[2].felled.get(&tree.id), Some(&1), "who comes late sees the tree standing");
+    }
+    // The server holds the ground under people and no more of the country than that.
+    assert!(s.world.columns_held() <= 3 * 49, "{} columns held for three people", s.world.columns_held());
+    println!("country: {} chunks changed, {} trees down, {} columns held, late {} kB", s.changed().len(), s.felled().len(), s.world.columns_held(), all[2].relay.bytes_down / 1000);
+}
+
+/// What is dug and felled in a country is there when its server starts again.
+#[test]
+fn a_country_is_kept() {
+    let dir = std::env::temp_dir().join(format!("voxel-country-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("country.world");
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(s.keep_in(&file), Ok(false));
+    let mut all = vec![Settler::new(&s, 21, 0.0)];
+    for _ in 0..1200 {
+        live(&mut s, &mut all, 1);
+        if all[0].client.stage == Stage::Playing && all[0].client.placed() {
+            break;
+        }
+    }
+    live(&mut s, &mut all, 60);
+    all[0].input.keys = key::DIG;
+    all[0].input.pitch = pack_pitch(-0.8);
+    live(&mut s, &mut all, 300);
+    all[0].input.keys = 0;
+    rest(&mut s, &mut all);
+    let changed = s.changed();
+    assert!(!changed.is_empty());
+    s.save_now().unwrap();
+    let was = s.world.digest();
+    drop(s);
+    let mut back = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(back.keep_in(&file), Ok(true));
+    assert_eq!(back.changed(), changed);
+    assert!(back.world.digest() == was, "the saved country is not what was left");
+    // Another country will not take it.
+    drop(back);
+    let mut other = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(8)).unwrap();
+    assert!(other.keep_in(&file).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -101,6 +101,55 @@ impl World {
         }
     }
 
+    /// Lets go of a column and of what was changed in it too: for those who are told what has been changed by
+    /// somebody who keeps it.
+    pub fn forget_column(&mut self, cx: i32, cy: i32) {
+        self.columns.remove(&(cx, cy));
+        self.chunks.retain(|k, _| (k.0, k.1) != (cx, cy));
+        self.edited.retain(|k| (k.0, k.1) != (cx, cy));
+    }
+
+    /// Puts a chunk of a country back as the land made it. (A world held whole has no land to ask, and is
+    /// left alone: it is as it was made until it is told otherwise.)
+    pub fn reset(&mut self, key: Key) {
+        if self.land.is_none() {
+            return;
+        }
+        self.edited.remove(&key);
+        if self.columns.contains_key(&(key.0, key.1)) {
+            let fresh = self.untouched(key);
+            self.chunks.insert(key, fresh);
+        } else {
+            self.chunks.remove(&key);
+        }
+    }
+
+    /// Whether anything has been done to a chunk of a country.
+    pub fn is_edited(&self, key: Key) -> bool {
+        self.edited.contains(&key)
+    }
+
+    /// Lets go of chunks made only to be looked at, in columns that are not held.
+    pub fn tidy(&mut self) {
+        if self.land.is_some() {
+            let (columns, edited) = (&self.columns, &self.edited);
+            self.chunks.retain(|k, _| columns.contains_key(&(k.0, k.1)) || edited.contains(k));
+        }
+    }
+
+    /// Whether a chunk is the same here as in another world, held in either or not.
+    pub fn same_at(&self, other: &World, key: Key) -> bool {
+        self.held(key) == other.held(key)
+    }
+
+    /// The columns a change of `radius` at `center` can touch.
+    pub fn columns_of(&self, center: Vec3, radius: f32) -> [[i32; 2]; 2] {
+        let reach = radius / self.voxel + crate::chunk::BAND + 2.0;
+        let lo = |k: usize| (((center[k] / self.voxel) - reach).floor() as i32).div_euclid(CHUNK);
+        let hi = |k: usize| (((center[k] / self.voxel) + reach).ceil() as i32).div_euclid(CHUNK);
+        [[lo(0), lo(1)], [hi(0), hi(1)]]
+    }
+
     /// Holds every chunk a change of `radius` at `center` can touch as the country really is there, ore and
     /// all: deep rock is not made until something is about to be done to it.
     pub fn realise(&mut self, center: Vec3, radius: f32) {

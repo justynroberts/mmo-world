@@ -465,12 +465,15 @@ impl TerrainWorld {
 
     /// One step in a joined world: call it 60 times a second. `keys` are the sum of: 1 ahead, 2 back, 4 left,
     /// 8 right, 16 jump, 32 crouch, 64 run, 128 dig, 256 fill, 512 smooth, 1024 flatten, 2048 lamp.
-    /// Gives `stage` ("joining", "loading", "playing" or "lost"), `why` it was lost, how much has `loaded`, `changed`
-    /// (chunks to mesh again), `ops` (what was done to the ground, each {what, at, radius, material}), and once
+    /// `rocks` as for `step_body`. Gives `stage` ("joining", "loading", "playing" or "lost"), `why` it was lost,
+    /// how much has `loaded`, `changed` (chunks to mesh again; in a country only those of columns held), `ops`
+    /// (what was done to the ground, each {what, at, radius, material}), `fell` (trees that came down just now,
+    /// each {at: its foot, away: the way it falls, roots}), `down` (trees found already down: number, then 1 for
+    /// a stump left or 2 for none, and so on), and once
     /// playing, `body` as from `step_body`, `others` (each {id, pos, yaw, pitch, crouching, swimming, lamp}), `id`
     /// and `round_trip` in steps.
     #[func]
-    fn net_step(&mut self, keys: i64, yaw: f64, pitch: f64, brush: f64, material: i64) -> VarDictionary {
+    fn net_step(&mut self, keys: i64, yaw: f64, pitch: f64, brush: f64, material: i64, rocks: PackedVector4Array) -> VarDictionary {
         let mut d = VarDictionary::new();
         let Some(c) = &mut self.net else {
             d.set("stage", "lost");
@@ -484,8 +487,24 @@ impl TerrainWorld {
             brush: (brush * 4.0).round().clamp(0.0, 255.0) as u8,
             material: material.clamp(0, 255) as u8,
         };
-        let news = c.step(&mut self.w, self.pool.as_ref(), self.top, input);
+        let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
+        let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1]));
+        let mut news = c.step(&mut self.w, sea.as_ref().or(self.pool.as_ref()), &rocks, self.top, input);
+        if self.w.land().is_some() {
+            // What is far off is meshed when its column comes to be held.
+            news.changed.retain(|k| self.w.has_column(k.0, k.1));
+        }
         d.set("changed", &Self::changed(news.changed));
+        let mut fell = VarArray::new();
+        for o in &news.fell {
+            let mut e = VarDictionary::new();
+            e.set("at", to_godot(o.at));
+            e.set("away", to_godot([o.way().cos(), o.way().sin(), 0.0]));
+            e.set("roots", o.material != 0);
+            fell.push(&e.to_variant());
+        }
+        d.set("fell", &fell);
+        d.set("down", &PackedInt64Array::from_iter(news.down.iter().flat_map(|(id, how)| [*id as i64, *how as i64])));
         let mut ops = VarArray::new();
         for o in &news.ops {
             let mut e = VarDictionary::new();

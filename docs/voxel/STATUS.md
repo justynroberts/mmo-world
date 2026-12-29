@@ -29,7 +29,7 @@ scripts/build_godot.sh release               # builds the extension into godot/b
 godot --path godot --import                  # once, to import the textures
 godot --path godot terrain_demo.tscn
 cargo test -p terrain --release
-godot --headless --path godot --script res://tools/check_terrain.gd
+godot --headless --path godot --script res://tools/check_terrain.gd   # with no window: in one, whoever is at the mouse disturbs it
 godot --path godot --resolution 2560x1500 --script res://tools/bench_terrain.gd -- --governed 1 --only plain   # frame times
 godot --path godot --resolution 1280x720 --script res://tools/soak_terrain.gd -- --secs 300    # the bake-in, below
 ```
@@ -78,15 +78,31 @@ target/release/voxel-server                       # this computer only; --listen
 godot --path godot res://terrain_demo.tscn -- --join 127.0.0.1 [--server-key HEX]      # once for each player
 cargo test -p voxel-net --release                 # through a relay that loses and shuffles packets
 scripts/check_together.sh [PICTURES DIR]          # three copies of the game; draws only if given a folder
+target/release/voxel-server --country             # the 16 km country in place of the square (data/voxel.country)
+godot --path godot res://terrain_demo.tscn -- --country --join 127.0.0.1
+scripts/check_country.sh                          # three copies of the game in the country, and the server started again
 ```
 
-- A client sends only keys and where it looks. The server moves the body, casts the digging ray and numbers each change
-  to the ground, slumping too, so everybody makes the same changes in the same order.
+- A client sends only keys and where it looks. The server moves the body, casts the digging ray and makes each change
+  to the ground, slumping too. What it did reaches each player as one run of bytes of their own, in order, each part
+  sent again until it is known to have come (`msg::Frame`: a change to make, a chunk as it now stands, a tree that is
+  down). In the square everybody is sent every change. In the country (2026-12-29) a player is sent the changes within
+  `server::NEAR` columns (224 units); ground changed while they were away is sent as it stands when they come near
+  again, and a change that reaches into ground they have not got is sent as the chunks it left, not as a change, so
+  what a player holds near them is always what the server holds.
+- A part lost on the way is sent again as soon as the player says later parts have come (`Say::next`), not after a
+  wait, and what came after it is kept, not sent twice.
 - `crates/terrain/src/body.rs` is the only movement code: the server, the client running ahead of it, and the demo
   alone all use it. Changing it, or a message, means raising `VERSION` in `voxel-net/src/lib.rs`.
 - Everybody makes the same ground from the seed: `demo.rs` may use only plain arithmetic (no `exp`, `sin`, `atan2`),
   and a test pins its digest (the same on Apple and Intel Macs and Linux on ARM). A client whose ground differs is refused.
-- Whoever comes late is sent the samples that differ from the ground as made (`changes.rs`).
+- Whoever comes late is sent the samples that differ from the ground as made (`changes.rs`): all of them in the
+  square, those near where they stand in the country.
+- In the country the server holds the ground two columns round each body (made two a step) and what has been
+  changed, and nothing else; it fells trees (`Land::tree_struck`, the same rule the game alone uses), gives the wood,
+  and trunks and stumps are in the way for everybody. Tested (`in_a_country_each_is_told_of_what_is_near`): two dig
+  and have the same ground; one 700 m off is told nothing and has it right on coming back; a felled tree is down for
+  both and for who comes later; three people cost the server 35 columns held.
 - Measured, one packet in ten lost each way and about 190 ms there and back: no corrections in 1,700 updates
   walking; 35 in 4,200 while two dug at once (0.6 units at worst); all grounds the same after 275 changes. With two real
   players a step of the server takes 0.1 to 0.3 ms.
@@ -96,7 +112,8 @@ scripts/check_together.sh [PICTURES DIR]          # three copies of the game; dr
   ground as made, so a change to `demo.rs` makes old saves unusable: the server then says so and does not start, and
   leaves the file alone. Players, and ground still slumping when it stopped, are not kept.
 
-Not done: digging shows after the trip to the server and back; plants'
+Not done: nobody's place, bag or health is kept between visits (everybody starts where the country begins); the
+country's save is one file written whole (regions next); digging shows after the trip to the server and back; plants'
 rocks are not in the way online, and boulders are not thrown; each player is told of the 31 nearest others (`PEOPLE_MOST`: what fits one packet); a server takes 32 unless `Server::most` is raised, which nothing but the load sweep does yet (see How many can play); no names, accounts or ownership; nothing to do with the engine's own server yet.
 
 ## Weather, the day and the moon (2026-12-28)
@@ -233,19 +250,18 @@ runs across column borders with no step; a hole outlasts its column being droppe
 changed chunks are kept; making deep ground real is not a change. `the_cost_of_a_country` (ignored) prints the
 figures above.
 
-**Not built.** Nothing plays in the country yet: the demo and `voxel-server` still use the 256 unit square.
-In order:
+**The stages**, in order (1 to 6 are built; the square is still what plays unless `--country` is given):
 
 1. **Done, alone only** (`godot --path godot terrain_demo.tscn -- --country`): the client holds a ring of
    columns 192 units each way round the player (`TerrainWorld.stream`, made on worker threads, nearest first)
    and drops what is three columns past it. Start: 0.6 s to make the ring, about 5 s to mesh it. Carried 400
    units east at 8 units a frame: worst frame 55 ms, the hole dug there still there after going away and back.
    The sea is a sheet that goes with the player, and is water only where the land as made lies under it. Not
-   there yet: nothing is drawn past the ring (stage 5), `--join` with `--country`, the old square's crag and
-   pond, a save.
-2. The server holds 64 m round each player and each slumping site, and nothing else but what was changed.
-3. The server tells a client only of changes near it, and sends a changed chunk whole when it comes into the
-   client's ring. Joining then costs what is near, not all that was ever dug.
+   there yet: the old square's crag and pond.
+2. **Done** (`voxel-server --country`): the server holds two columns round each player and nothing else but what
+   was changed (`Server::hold`). Ground slumping where nobody stands is made real for the change and let go.
+3. **Done**: the server tells a client only of changes near it, and sends a changed chunk as it stands when it
+   comes near (see Together). Joining costs what is near, not all that was ever dug: 14 kB for the check's hole.
 4. Saving. **Alone, done**: `user://country.save` holds the seed, where the player is, what they carry and
    every changed chunk whole (`World::changed_bytes`, packed by Godot), written every minute and on closing the
    window and taken up at the start (`-- --fresh` neither reads nor writes it). A dig is about 77 kB. For the
@@ -375,10 +391,11 @@ the full house took 1.7 MB and 11 seconds).
 
 ## Next, in order
 
-1. Trees that are felled for wood, a material to carry and build with like the rest.
+1. **Done**: trees that are felled for wood, alone and together. Building with wood is not done.
 2. People who are not players: run by the server with the body code players have, shown to clients as the
    others are; a trader who buys ore is the first use for the coin.
-3. The country (see "A country too big to hold"): its stages 1 to 6.
+3. The country (see "A country too big to hold"): what is left is its save by region, accounts (a player's place
+   and bag kept), and making it what plays by default.
 4. Knowledge: anything learned, taught or discovered, kept by the server against a player as a set of named
    things known. It gates what can be made, not what can be dug. Early ones: shaping stone into brick-sized
    blocks; tools of wood, then of bronze (a better pick strikes faster: `bag::BLOW` times a tool's factor).
