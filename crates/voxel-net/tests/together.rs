@@ -1040,6 +1040,9 @@ fn a_country_is_kept() {
     drop(s);
     let mut back = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
     assert_eq!(back.keep_in(&file), Ok(true));
+    // Nothing of it is in memory until somebody comes near, or all of it is asked for.
+    assert!(back.changed().is_empty(), "taken up with nobody there");
+    back.wake_all();
     assert_eq!(back.changed(), changed);
     assert!(back.world.digest() == was, "the saved country is not what was left");
     // It is kept by region: a file for each 256 units square that anything was done in, and no ground in the
@@ -1070,6 +1073,17 @@ fn a_country_is_kept() {
     drop(back);
     let mut again = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
     assert_eq!(again.keep_in(&file), Ok(true));
+    // Somebody who comes in where everybody begins brings the hole there into memory, and not the far one;
+    // when they have gone and it has been a while, that is let go of again. Asked for, it is all there.
+    assert!(again.changed().is_empty());
+    let mut one = vec![Settler::new(&again, 22, 0.0)];
+    rest(&mut again, &mut one);
+    assert_eq!(again.changed(), changed, "what is near somebody is not what was dug there");
+    assert_eq!(one[0].wrong(&again), 0, "they have other ground than the server");
+    one[0].client.leave();
+    live(&mut again, &mut one, 150);
+    assert!(again.changed().is_empty(), "held with nobody near: {:?}", again.changed());
+    again.wake_all();
     // (A chunk a change reached and left as it was made is counted changed until the server starts again.)
     let has = again.changed();
     assert!(has.len() > changed.len() && has.iter().all(|k| now.contains(k)), "{has:?} is not of {now:?}");

@@ -155,6 +155,12 @@ pub struct Server {
     /// The regions of a country changed since they were last written, and those being written now.
     unsaved: HashSet<keep::Region>,
     sending: HashSet<keep::Region>,
+    /// Regions with changes in memory, and those with changes only on disk (taken up when somebody comes near);
+    /// one that could not be read is `broken`, and left alone. `file` is where, and the ground's number.
+    awake: HashSet<keep::Region>,
+    asleep: HashSet<keep::Region>,
+    broken: HashSet<keep::Region>,
+    file: Option<(std::path::PathBuf, u64)>,
     pub world: World,
     pool: Option<Pool>,
     /// Every chunk that is not as it was made; by column; and each as it is sent, until it changes again.
@@ -217,6 +223,10 @@ impl Server {
             people_new: false,
             unsaved: HashSet::new(),
             sending: HashSet::new(),
+            awake: HashSet::new(),
+            asleep: HashSet::new(),
+            broken: HashSet::new(),
+            file: None,
             changed: BTreeSet::new(),
             by_col: HashMap::new(),
             sent_as: HashMap::new(),
@@ -306,21 +316,101 @@ impl Server {
         let saved = keep::read(file, untouched)?;
         self.unsaved.clear();
         self.people = keep::read_people(file)?;
-        if let Some(keep::Saved { felled, changes, by_region }) = &saved {
+        if let Some(keep::Saved { felled, changes, regions, .. }) = &saved {
+            // A country in one file is taken up whole, and goes into regions at its next save. One kept by
+            // region is left on disk: each region is taken up when somebody comes near it (`wake`).
             let dirty = self.world.take_changes(changes).ok_or(format!("{} makes no sense", file.display()))?;
             self.note(dirty);
-            // What was read from its regions is in them already; a country in one file goes into regions whole.
-            if *by_region {
-                self.unsaved.clear();
-            }
+            self.asleep = regions.iter().copied().collect();
             for &(id, cx, cy, how) in felled {
                 self.felled.insert(id, ((cx, cy), how));
                 self.felled_in.entry((cx, cy)).or_default().push(id);
             }
             self.world.tidy();
         }
+        if self.country.is_some() {
+            self.file = Some((file.to_owned(), untouched));
+        }
         self.keeper = Some(keeper);
         Ok(saved.is_some())
+    }
+
+    /// Takes up what was changed in a region that is on disk and not in memory.
+    fn wake(&mut self, r: keep::Region) {
+        if !self.asleep.remove(&r) {
+            return;
+        }
+        let Some((file, untouched)) = self.file.clone() else { return };
+        let was_unsaved = self.unsaved.contains(&r);
+        let took = keep::read_region(&file, r, untouched).and_then(|changes| self.world.take_changes(&changes).ok_or(format!("region {r:?} of {} makes no sense", file.display())));
+        match took {
+            Ok(dirty) => {
+                self.note(dirty);
+                // It is as it is on disk.
+                if !was_unsaved {
+                    self.unsaved.remove(&r);
+                }
+            }
+            Err(e) => {
+                // It was whole when the server started. Left as it is on disk, and never written over.
+                self.broken.insert(r);
+                self.news.push(e);
+            }
+        }
+    }
+
+    /// Takes up every region the save has: for looking at all of a world at once.
+    pub fn wake_all(&mut self) {
+        for r in self.asleep.clone() {
+            self.wake(r);
+        }
+    }
+
+    /// The regions that come within sight of a column: all that somebody standing there is told of.
+    fn regions_near(c: Col) -> impl Iterator<Item = keep::Region> {
+        let (lo, hi) = (keep::region_of((c.0 - FAR - 1, c.1 - FAR - 1, 0)), keep::region_of((c.0 + FAR + 1, c.1 + FAR + 1, 0)));
+        (lo.0..=hi.0).flat_map(move |x| (lo.1..=hi.1).map(move |y| (x, y)))
+    }
+
+    fn wake_near(&mut self, c: Col) {
+        if !self.asleep.is_empty() {
+            for r in Self::regions_near(c) {
+                self.wake(r);
+            }
+        }
+    }
+
+    /// Lets go of regions nobody is near, once they are on disk as they stand: a country much dug is then in
+    /// memory only where somebody is.
+    fn sleep(&mut self) {
+        if self.file.is_none() || self.keeper.is_none() || self.awake.is_empty() {
+            return;
+        }
+        let voxel = self.land.voxel;
+        let wanted: HashSet<keep::Region> = self.players.values().flat_map(|p| Self::regions_near(col_of(voxel, p.body.pos[0], p.body.pos[1]))).collect();
+        let edge = keep::REGION;
+        let idle: Vec<keep::Region> = self.awake.iter().copied().filter(|r| !wanted.contains(r) && !self.unsaved.contains(r) && !self.sending.contains(r) && !self.broken.contains(r)).collect();
+        for r in idle {
+            // Not while its ground is still coming to rest.
+            if self.sites.iter().any(|s| keep::region_of((col_of(voxel, s.at[0], s.at[1]).0, col_of(voxel, s.at[0], s.at[1]).1, 0)) == r) {
+                continue;
+            }
+            let mut keys = Vec::new();
+            for x in r.0 * edge..(r.0 + 1) * edge {
+                keys.extend(self.changed.range((x, r.1 * edge, i32::MIN)..(x, (r.1 + 1) * edge, i32::MIN)).copied());
+            }
+            for k in &keys {
+                self.changed.remove(k);
+                self.sent_as.remove(k);
+                if self.by_col.remove(&(k.0, k.1)).is_some() {
+                    self.world.forget_column(k.0, k.1);
+                }
+            }
+            self.awake.remove(&r);
+            if !keys.is_empty() {
+                self.asleep.insert(r);
+            }
+        }
     }
 
     /// Takes note of how somebody is, for when they come back. Only of those who have shown who they are.
@@ -357,7 +447,7 @@ impl Server {
             // A country by region, and only the regions changed since they were last written; a square whole.
             let regions = self.country.is_some().then(|| {
                 self.sending = std::mem::take(&mut self.unsaved);
-                let mut all: Vec<_> = self.sending.iter().copied().collect();
+                let mut all: Vec<_> = self.sending.iter().copied().filter(|r| !self.broken.contains(r)).collect();
                 all.sort();
                 let edge = keep::REGION;
                 all.into_iter()
@@ -412,6 +502,7 @@ impl Server {
         // when it is sent, so a chunk only looked at costs a look.
         let touched: Vec<Key> = if self.country.is_some() { dirty.into_iter().filter(|k| self.world.is_edited(*k)).collect() } else { dirty };
         for k in &touched {
+            self.awake.insert(keep::region_of(*k));
             self.unsaved.insert(keep::region_of(*k));
             self.changed.insert(*k);
             self.by_col.entry((k.0, k.1)).or_default().insert(*k);
@@ -435,6 +526,13 @@ impl Server {
 
     /// Changes the ground, and tells those near.
     pub fn change(&mut self, op: Op) -> bool {
+        if !self.asleep.is_empty() {
+            // What is on disk there first: the change is to the ground as it stands.
+            let [lo, hi] = self.world.columns_of(op.at, op.reach());
+            for r in [keep::region_of((lo[0], lo[1], 0)), keep::region_of((hi[0], lo[1], 0)), keep::region_of((lo[0], hi[1], 0)), keep::region_of((hi[0], hi[1], 0))] {
+                self.wake(r);
+            }
+        }
         let dirty = op.apply(&mut self.world);
         if dirty.is_empty() {
             return false;
@@ -541,6 +639,12 @@ impl Server {
             return;
         }
         let voxel = self.land.voxel;
+        if !self.asleep.is_empty() {
+            let at: Vec<Col> = self.players.values().map(|p| col_of(voxel, p.body.pos[0], p.body.pos[1])).collect();
+            for c in at {
+                self.wake_near(c);
+            }
+        }
         let mut budget = MAKE_MOST;
         for p in self.players.values_mut() {
             let c = col_of(voxel, p.body.pos[0], p.body.pos[1]);
@@ -578,6 +682,7 @@ impl Server {
                 }
             }
             self.world.tidy();
+            self.sleep();
         }
     }
 
@@ -747,6 +852,8 @@ impl Server {
                 }
             }
         }
+        let c = col_of(self.land.voxel, p.body.pos[0], p.body.pos[1]);
+        self.wake_near(c);
         self.players.insert(sid, p);
         self.look(sid, true);
         let p = self.players.get_mut(&sid).unwrap();

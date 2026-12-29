@@ -271,8 +271,12 @@ A wall across the grid's grain is stepped, and a block floats if what it stood o
 A save writes only the regions changed since the last (`Server::unsaved`), so it costs what was dug lately, not
 all that ever was; a region that fails to write is tried again. A country saved in one file before is taken up
 and goes into regions at its next save. A damaged region is said so and nothing is taken up. The square is still
-one file. Not done: the server still takes every region into memory when it starts; reading a region when
-somebody first comes near it is the next step for a country much dug.
+one file. A region is in memory only while somebody is near: at the start each region file is looked at (so a save that
+cannot be used is still refused) and left on disk (`Server::asleep`); it is taken up when a player comes within
+sight of it or a change reaches it (`wake`), and once nobody is near, it is written and its ground is at rest, it
+is let go of again (`sleep`, each second). So what a country much dug costs in memory is what is dug near the
+players, not all of it. `wake_all` takes everything up, for tests. Not done: a region is read on the world's own
+thread, a hitch if it is big; fallen trees are all held.
 
 **The trader** (2026-12-29). A figure stands at `Land::post`: gentle dry ground back from any shore, about ninety
 units from where everybody begins, the same place for all because it comes from the land; gold on the compass.

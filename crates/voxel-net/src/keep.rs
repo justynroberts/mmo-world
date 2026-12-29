@@ -64,6 +64,18 @@ pub struct Saved {
     pub changes: Vec<u8>,
     /// Whether it is kept by region: if not, it will be from its next save.
     pub by_region: bool,
+    /// The regions it has, each whole and of this ground: read when somebody comes near (`read_region`).
+    pub regions: Vec<Region>,
+}
+
+/// What was changed in a region of a save kept by region: nothing, if it has no such region.
+pub fn read_region(file: &Path, r: Region, untouched: u64) -> Result<Vec<u8>, String> {
+    let f = region_file(file, r);
+    match std::fs::read(&f) {
+        Ok(all) => Ok(opened(&all, &[REGION_MAGIC], untouched, &f)?.1.to_vec()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("cannot read {}: {e}", f.display())),
+    }
 }
 
 /// A header, a sum of the rest, and the rest: what it holds, if it is whole and of this ground.
@@ -103,7 +115,8 @@ pub fn read(file: &Path, untouched: u64) -> Result<Option<Saved>, String> {
             at += 13;
         }
     }
-    let mut changes = body[at..].to_vec();
+    let changes = body[at..].to_vec();
+    let mut regions = Vec::new();
     if which == 0 {
         // The ground is in the regions beside it: each whole, or the save is not to be used.
         let dir = region_dir(file);
@@ -114,11 +127,15 @@ pub fn read(file: &Path, untouched: u64) -> Result<Option<Saved>, String> {
         };
         files.sort();
         for f in files {
+            // Looked at now, so a save that cannot be used is refused before anybody is in it; taken up later.
             let all = std::fs::read(&f).map_err(|e| cannot(&f, e))?;
-            changes.extend_from_slice(opened(&all, &[REGION_MAGIC], untouched, &f)?.1);
+            opened(&all, &[REGION_MAGIC], untouched, &f)?;
+            let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let r = name.split_once('_').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+            regions.push(r.ok_or(format!("{} is not a region of a voxel world", f.display()))?);
         }
     }
-    Ok(Some(Saved { felled, changes, by_region: which == 0 }))
+    Ok(Some(Saved { felled, changes, by_region: which == 0, regions }))
 }
 
 /// What is remembered of somebody between visits: where they stood, what they carried, what they had made and
