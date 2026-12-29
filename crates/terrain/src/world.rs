@@ -84,6 +84,11 @@ impl World {
         self.chunks.keys().filter(|k| (k.0, k.1) == (cx, cy)).map(|k| k.2).collect()
     }
 
+    /// The columns held.
+    pub fn columns(&self) -> Vec<(i32, i32)> {
+        self.columns.keys().copied().collect()
+    }
+
     pub fn columns_held(&self) -> usize {
         self.columns.len()
     }

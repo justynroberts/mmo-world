@@ -158,6 +158,7 @@ var far_material: ShaderMaterial
 var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
 var far_wanted := {}
 var far_wait := 0.0
+var waters := {}                  # column (Vector2i) -> the MeshInstance3D of its lakes and rivers
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
@@ -354,6 +355,8 @@ func _ready() -> void:
 	# the surface along the faces they share.
 	for c in first_ground.get("mesh", []):
 		_want(c)
+	for one: Dictionary in first_ground.get("waters", []):
+		_water_sheet(one)
 	for c in ([] if country else terrain.chunks()):
 		for dx in [-1, 0]:
 			for dy in [-1, 0]:
@@ -1090,11 +1093,9 @@ func _drowned(p: Vector3) -> bool:
 
 func water_over(p: Vector3) -> float:
 	# How deep the water is over a point: nothing outside the pond, or above its surface.
-	if p.y >= water_y:
-		return 0.0
 	if country:
 		# The sea is wherever the land as it was made lies under it: not in a mine dug below it.
-		return water_y - p.y if terrain.land_height(p.x, p.z) < water_y else 0.0
+		return maxf(terrain.water_level(p.x, p.z) - p.y, 0.0)
 	var off := Vector2(p.x - pond_at.x, p.z - pond_at.z)
 	var spoke := fposmod(off.angle(), TAU) / TAU * POND_SPOKES
 	var k := int(spoke) % POND_SPOKES
@@ -1297,9 +1298,14 @@ func _stream(delta: float) -> void:
 		_want(c)
 	if not fresh.is_empty():
 		_sort_queue()
+	for one: Dictionary in d["waters"]:
+		_water_sheet(one)
 	var gone := {}
 	for c: Vector2i in d["gone"]:
 		gone[c] = true
+		if waters.has(c):
+			waters[c].queue_free()
+			waters.erase(c)
 	if not gone.is_empty():
 		for c: Vector3i in meshes.keys():
 			if gone.has(Vector2i(c.x, c.z)):
@@ -1346,6 +1352,7 @@ func _far(delta: float) -> void:
 			arrays[Mesh.ARRAY_VERTEX] = d["vertices"]
 			arrays[Mesh.ARRAY_NORMAL] = d["normals"]
 			arrays[Mesh.ARRAY_COLOR] = d["colors"]
+			arrays[Mesh.ARRAY_TEX_UV] = d["wets"]
 			arrays[Mesh.ARRAY_INDEX] = d["indices"]
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -1372,6 +1379,31 @@ func _far_split(size: float, ix: int, iz: int) -> void:
 			_far_split(size * 0.5, ix * 2 + k % 2, iz * 2 + k / 2)
 	else:
 		far_wanted[Vector3i(int(size), ix, iz)] = true
+
+func _water_sheet(one: Dictionary) -> void:
+	# The lakes and rivers over one column: a sheet at each one's own level, running the way the river runs.
+	var c: Vector2i = one["column"]
+	if waters.has(c):
+		waters[c].queue_free()
+	var verts: PackedVector3Array = one["vertices"]
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = one["ways"]
+	var sheet := ArrayMesh.new()
+	sheet.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = sheet
+	mi.material_override = water_material
+	mi.set_instance_shader_parameter("runs", 1.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mi)
+	waters[c] = mi
 
 func _forget(c: Vector3i) -> void:
 	var mi: MeshInstance3D = meshes.get(c)

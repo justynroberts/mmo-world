@@ -227,7 +227,17 @@ In order:
    squares of `Land::height` alone, 32 cells a side, 256 units across near the player and doubling with
    distance to the whole country (about 200 squares), with skirts, cut away under the real ground. Diggings
    and buildings past the ring are not seen in it.
-6. The sea and the meres as water (today there is one pond), and positions in packets wide enough for 16 km.
+6. **Done, alone**: water that obeys the land (`crates/terrain/src/hydro.rs`). The country is sampled on a
+   512 square map (32 units a square), every hollow is filled to its lip from the coast inward, lowest first,
+   and each square learns the neighbour its water leaves by; where 260 squares drain through one there is a
+   river. So rivers rise in high ground, never climb (tested), cross lakes at the lake's level and end in the
+   sea. Hollows over 10 deep are lakes at their own levels; shallower ones have silted up into level valley
+   floors, which is where the rivers wander. `Land::height` cuts a bed and banks along each river;
+   `Land::water` says where there is water, how high and which way it runs. 82 ms to work out: 170 km of
+   river, 30 square km of lake. Drawn near as a sheet a column (`stream`'s `waters`, running the river's way)
+   and far as dark, bright water in the far country; swum in at its own level. Not done: rivers do not carry
+   a swimmer along, falls where a river drops steeply, plants still grow on lake beds above the sea's level.
+7. Positions in packets wide enough for 16 km (with stages 2 and 3).
 
 **Limits that stay.** Positions are 32 bit: fine at 16 km (2 mm), grainy past about 30. Caves and overhangs do
 not show in far country. What is dug is kept for ever, so the disk grows with play (about 100 kB a changed chunk

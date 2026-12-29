@@ -16,12 +16,26 @@ const CAVE_CELL: f32 = 256.0;
 const WAYS: [[f32; 2]; 8] =
     [[1.0, 0.0], [0.8, 0.6], [0.6, 0.8], [0.0, 1.0], [-0.6, 0.8], [-0.8, 0.6], [0.28, 0.96], [0.96, -0.28]];
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct Land {
     pub seed: u32,
     /// Edge of one voxel, and of the whole country, in world units.
     pub voxel: f32,
     pub size: f32,
+    /// Its rivers and lakes, worked out once.
+    water: std::sync::Arc<crate::hydro::Hydro>,
+}
+
+/// The ground of a country before any river has cut it.
+#[derive(Clone, Copy)]
+struct Shape {
+    seed: u32,
+    size: f32,
+}
+
+fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
+    let t = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
+    b + (a - b) * t - k * t * (1.0 - t)
 }
 
 /// What every chunk of one column is made from: the height of the ground at each of its samples and one past
@@ -38,21 +52,91 @@ const WIDE: usize = CHUNK as usize + 1;
 
 impl Land {
     pub fn new(seed: u32) -> Land {
-        Land { seed, voxel: 0.5, size: 16384.0 }
+        let shape = Shape { seed, size: 16384.0 };
+        let water = crate::hydro::Hydro::new(seed, shape.size, SEA, |x, y| shape.height(x, y));
+        Land { seed, voxel: 0.5, size: shape.size, water: std::sync::Arc::new(water) }
     }
 
-    /// How much of somewhere is mountain country, 0 to 1.
+    fn shape(&self) -> Shape {
+        Shape { seed: self.seed, size: self.size }
+    }
+
     pub fn mountain(&self, x: f32, y: f32) -> f32 {
+        self.shape().mountain(x, y)
+    }
+
+    pub fn hydro(&self) -> &crate::hydro::Hydro {
+        &self.water
+    }
+
+    pub fn rivers(&self) -> &[crate::hydro::Piece] {
+        &self.water.pieces
+    }
+
+    /// The height of the ground: the country's shape, cut by its rivers. A river's bed is a bowl under its
+    /// surface, and its banks rise from the water's edge to meet the land, a ravine where the land is high.
+    pub fn height(&self, x: f32, y: f32) -> f32 {
+        let mut h = self.shape().height(x, y);
+        // Hollows too shallow to be lakes have silted up: level floors a little under their lips, which is
+        // where rivers wander. Without it the land would be all pits, as no land a river has worked on is.
+        let (lip, sure) = self.water.floor(x, y);
+        // The floor stands just over the lip, so beside a lake it is a shore and not a shelf under the water,
+        // and its edge is ragged, not the straight line of the squares the water was worked out on.
+        if sure > 0.0 && h < lip + 0.6 {
+            let ragged = smooth(0.08, 0.92, sure + (noise(x / 14.0, y / 14.0, self.seed + 530) - 0.5) * 0.22);
+            h += (lip + 0.6 - h) * ragged;
+        }
+        match self.water.river(x, y) {
+            Some(r) => {
+                let half = r.wide * 0.5;
+                let valley = if r.far < half {
+                    r.level - r.deep * (1.0 - (r.far / half).powi(2))
+                } else {
+                    let out = r.far - half;
+                    // Past its reach a river shapes nothing, so the bank is the land's own by then.
+                    r.level + out * 0.55 + (out / (crate::hydro::REACH - half)).powi(3) * 300.0
+                };
+                smooth_min(h, valley, 1.2).max(4.0)
+            }
+            None => h,
+        }
+    }
+
+    /// The surface of the water over somewhere, if the ground as it was made lies under any: a river's, a
+    /// lake's at its own level, or the sea's. And which way it runs, if it runs.
+    pub fn water(&self, x: f32, y: f32) -> Option<(f32, [f32; 2])> {
+        let h = self.height(x, y);
+        if let Some(r) = self.water.river(x, y) {
+            if r.far < r.wide * 0.5 + 0.3 && h < r.level {
+                return Some((r.level, r.way));
+            }
+        }
+        match self.water.still(x, y) {
+            Some((level, _)) if h < level => Some((level, [0.0, 0.0])),
+            _ => None,
+        }
+    }
+
+    /// Whether somewhere is at the water's edge: a beach, a lake shore or a river's gravel.
+    fn shore(&self, x: f32, y: f32, h: f32) -> bool {
+        if h < SEA + 2.2 {
+            return true;
+        }
+        if self.water.river(x, y).is_some_and(|r| r.far < r.wide * 0.5 + 1.6 && h < r.level + 0.9) {
+            return true;
+        }
+        self.water.still(x, y).is_some_and(|(level, _)| h < level + 0.4)
+    }
+}
+
+impl Shape {
+    /// How much of somewhere is mountain country, 0 to 1.
+    fn mountain(&self, x: f32, y: f32) -> f32 {
         smooth(0.52, 0.72, noise(x / 2300.0, y / 2300.0, self.seed + 510))
     }
 
-    /// Whether somewhere is dry country, where sand lies in place of turf.
-    pub fn dry(&self, x: f32, y: f32) -> bool {
-        noise(x / 1900.0 + 7.0, y / 1900.0, self.seed + 520) > 0.72 && self.mountain(x, y) < 0.2
-    }
-
-    /// The height of the ground.
-    pub fn height(&self, x: f32, y: f32) -> f32 {
+    /// The height of the ground before its rivers.
+    fn height(&self, x: f32, y: f32) -> f32 {
         let s = self.seed;
         let (u, v) = (x / self.size - 0.5, y / self.size - 0.5);
         // The coast: a ragged round, with bays and headlands.
@@ -65,15 +149,23 @@ impl Land {
         let peaks = ridges(x / 640.0, y / 640.0, s + 7);
         let spurs = ridges(x / 150.0, y / 150.0, s + 13);
         let h = SEA - 30.0 + 34.0 * shore
-            + inland * (10.0 + downs * 16.0 + roll * 12.0)
+            + inland * (20.0 + downs * 13.0 + roll * 12.0)
             + roll * 2.0
             + mount * (peaks * 290.0 + spurs * 45.0 * (0.3 + peaks));
         h.clamp(4.0, TOP - 8.0)
     }
 
+}
+
+impl Land {
+    /// Whether somewhere is dry country, where sand lies in place of turf.
+    pub fn dry(&self, x: f32, y: f32) -> bool {
+        noise(x / 1900.0 + 7.0, y / 1900.0, self.seed + 520) > 0.72 && self.mountain(x, y) < 0.2
+    }
+
     /// What lies on top of the ground somewhere `h` high that slopes so much (rise over run).
     pub fn cover(&self, x: f32, y: f32, h: f32, slope: f32) -> u8 {
-        if h < SEA + 2.2 || self.dry(x, y) {
+        if self.shore(x, y, h) || self.dry(x, y) {
             SAND
         } else if slope > 0.9 || (h > SEA + 170.0 && slope > 0.55) || h > SEA + 300.0 {
             ROCK
@@ -90,7 +182,7 @@ impl Land {
                 let (x, y) = (mid + WAYS[k][0] * ring as f32 * 40.0, mid + WAYS[k][1] * ring as f32 * 40.0);
                 let h = self.height(x, y);
                 let tilt = (self.height(x + 4.0, y) - h).abs().max((self.height(x, y + 4.0) - h).abs());
-                if h > SEA + 5.0 && h < SEA + 45.0 && tilt < 0.8 {
+                if h > SEA + 5.0 && h < SEA + 45.0 && tilt < 0.8 && self.water(x, y).is_none() && self.water.river(x, y).is_none() {
                     return [x, y, h];
                 }
             }
@@ -124,7 +216,7 @@ impl Land {
                 let east = [mid[0] + way[0] * half + side[0] * half * 0.1, mid[1] + way[1] * half + side[1] * half * 0.1];
                 let (hw, he) = (self.height(west[0], west[1]), self.height(east[0], east[1]));
                 // Not one whose mouth the sea would come in at.
-                if hw.min(he) < SEA + 3.0 {
+                if hw.min(he) < SEA + 3.0 || self.water.river(west[0], west[1]).is_some() || self.water.river(east[0], east[1]).is_some() || self.water.river(mid[0], mid[1]).is_some() {
                     continue;
                 }
                 let floor = (hw.min(he) - 9.0 - 8.0 * hash(i, j, s + 5)).max(6.0);

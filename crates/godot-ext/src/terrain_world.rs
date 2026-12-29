@@ -32,9 +32,41 @@ struct TerrainWorld {
 /// Columns of a country being made on other threads, nearest first, and which have been handed over for meshing.
 struct Stream {
     jobs: std::sync::Arc<std::sync::Mutex<Vec<(i32, i32)>>>,
-    done: std::sync::mpsc::Receiver<(i32, i32, Vec<(i32, terrain::Chunk)>, i32)>,
+    done: std::sync::mpsc::Receiver<(i32, i32, Vec<(i32, terrain::Chunk)>, i32, Vec<f32>)>,
     asked: std::collections::HashSet<(i32, i32)>,
     offered: std::collections::HashSet<(i32, i32)>,
+}
+
+/// The surface of the lakes and rivers over one column of chunks, in squares a unit across: for each corner of
+/// each square with water in it, where it is (x, up, z) and which way the water runs (2). The sea is not in it:
+/// that is one sheet everywhere.
+fn water_of(land: &terrain::land::Land, cx: i32, cy: i32) -> Vec<f32> {
+    let edge = terrain::CHUNK as f32 * land.voxel;
+    let n = edge as usize;
+    let (x0, y0) = (cx as f32 * edge, cy as f32 * edge);
+    let at: Vec<Option<(f32, [f32; 2])>> = (0..(n + 1) * (n + 1))
+        .map(|k| land.water(x0 + (k % (n + 1)) as f32, y0 + (k / (n + 1)) as f32).filter(|w| w.0 > terrain::land::SEA + 0.01))
+        .collect();
+    let mut out = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            let corners = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)];
+            let wet: Vec<(f32, [f32; 2])> = corners.iter().filter_map(|c| at[c.1 * (n + 1) + c.0]).collect();
+            if wet.is_empty() {
+                continue;
+            }
+            // A dry corner dips under the level of the wet ones, so the sheet runs down into the bank and its edge
+            // is where the ground itself comes up through it, not the square's.
+            let level = wet.iter().map(|w| w.0).sum::<f32>() / wet.len() as f32;
+            let way = wet[0].1;
+            for k in [0, 1, 2, 1, 3, 2] {
+                let c = corners[k];
+                let own = at[c.1 * (n + 1) + c.0];
+                out.extend([x0 + c.0 as f32, own.map_or(level - 0.7, |w| w.0), y0 + c.1 as f32, own.map_or(way, |w| w.1)[0], own.map_or(way, |w| w.1)[1]]);
+            }
+        }
+    }
+    out
 }
 
 impl Stream {
@@ -43,14 +75,14 @@ impl Stream {
         let (tx, done) = std::sync::mpsc::channel();
         let workers = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2)).clamp(1, 6);
         for _ in 0..workers {
-            let (jobs, tx) = (jobs.clone(), tx.clone());
+            let (jobs, tx, land) = (jobs.clone(), tx.clone(), land.clone());
             std::thread::spawn(move || loop {
                 // The nearest is kept last.
                 let job = jobs.lock().unwrap().pop();
                 match job {
                     Some((cx, cy)) => {
                         let (made, top) = land.column_chunks(cx, cy);
-                        if tx.send((cx, cy, made, top)).is_err() {
+                        if tx.send((cx, cy, made, top, water_of(&land, cx, cy))).is_err() {
                             return; // the world it was for is gone
                         }
                     }
@@ -144,7 +176,7 @@ impl TerrainWorld {
     #[func]
     fn country(&mut self, seed: i64) {
         let land = terrain::land::Land::new(seed as u32);
-        self.w = World::of(land);
+        self.w = World::of(land.clone());
         self.top = terrain::land::TOP;
         self.pool = None;
         self.stream = Some(Stream::new(land));
@@ -192,6 +224,7 @@ impl TerrainWorld {
         let at = |i: i32, j: i32| high[(j + 2) as usize * wide + (i + 2) as usize];
         let (mut vertices, mut normals, mut colors, mut indices) = (PackedVector3Array::new(), PackedVector3Array::new(), PackedColorArray::new(), PackedInt32Array::new());
         let side = n + 3;
+        let mut wets = PackedVector2Array::new();
         for j in -1..=n + 1 {
             for i in -1..=n + 1 {
                 let (ci, cj) = (i.clamp(0, n), j.clamp(0, n));
@@ -203,6 +236,10 @@ impl TerrainWorld {
                 let (x, y) = (x0 as f32 + ci as f32 * step, z0 as f32 + cj as f32 * step);
                 // Under the sea it is all sand; steep ground shows its rock from afar sooner than close to.
                 let m = if h < terrain::land::SEA { SAND } else { l.cover(x, y, h, (dx * dx + dz * dz).sqrt() * 1.25) };
+                // Water wide enough to be seen from where this square is seen from.
+                let wet = l.water(x, y).is_some_and(|w| w.0 > terrain::land::SEA + 0.01)
+                    || l.hydro().river(x, y).is_some_and(|r| r.far < (r.wide * 0.5).max(step * 0.45));
+                wets.push(Vector2::new(wet as u8 as f32, 0.0));
                 colors.push(Color::from_rgba((m == GRASS) as u8 as f32, (m == SOIL) as u8 as f32, (m == ROCK) as u8 as f32, (m == SAND) as u8 as f32));
             }
         }
@@ -217,8 +254,20 @@ impl TerrainWorld {
         d.set("vertices", &vertices);
         d.set("normals", &normals);
         d.set("colors", &colors);
+        d.set("wets", &wets);
         d.set("indices", &indices);
         d
+    }
+
+    /// The level of the river, lake or sea over (x, z) in a country, where the ground as it was made lies under
+    /// one; far below the ground where it does not. `water_way` is which way it runs, if it does.
+    #[func]
+    fn water_level(&self, x: f64, z: f64) -> f64 {
+        self.w.land().and_then(|l| l.water(x as f32, z as f32)).map_or(-1.0e9, |w| w.0 as f64)
+    }
+    #[func]
+    fn water_way(&self, x: f64, z: f64) -> Vector2 {
+        self.w.land().and_then(|l| l.water(x as f32, z as f32)).map_or(Vector2::ZERO, |w| Vector2::new(w.1[0], w.1[1]))
     }
 
     /// Keeps the country's ground within `reach` columns of chunks of `at` held, and lets go of what is further
@@ -230,6 +279,7 @@ impl TerrainWorld {
     fn stream(&mut self, at: Vector3, reach: i64, wait: bool) -> VarDictionary {
         let mut d = VarDictionary::new();
         let (mut mesh, mut gone) = (Array::<Vector3i>::new(), Array::<Vector2i>::new());
+        let mut waters = Array::<VarDictionary>::new();
         let Some(s) = self.stream.as_mut() else { return d };
         let edge = self.w.voxel * terrain::CHUNK as f32;
         let mid = ((at.x / edge).floor() as i32, (at.z / edge).floor() as i32);
@@ -250,11 +300,18 @@ impl TerrainWorld {
         }
         let mut came = Vec::new();
         loop {
-            while let Ok((cx, cy, made, top)) = s.done.try_recv() {
+            while let Ok((cx, cy, made, top, wet)) = s.done.try_recv() {
                 s.asked.remove(&(cx, cy));
                 // Walked away from while it was being made: not wanted now.
                 if far((cx, cy)) <= (reach + 3).pow(2) {
                     self.w.put_column(cx, cy, made, top);
+                    if !wet.is_empty() {
+                        let mut one = VarDictionary::new();
+                        one.set("column", Vector2i::new(cx, cy));
+                        one.set("vertices", &PackedVector3Array::from_iter(wet.chunks(5).map(|v| Vector3::new(v[0], v[1], v[2]))));
+                        one.set("ways", &PackedVector2Array::from_iter(wet.chunks(5).map(|v| Vector2::new(v[3], v[4]))));
+                        waters.push(&one);
+                    }
                     came.push((cx, cy));
                 }
             }
@@ -284,16 +341,14 @@ impl TerrainWorld {
             s.offered.remove(&c);
             gone.push(Vector2i::new(c.0, c.1));
         }
-        let edge_i = reach + 4;
-        for cy in mid.1 - edge_i - 3..=mid.1 + edge_i + 3 {
-            for cx in mid.0 - edge_i - 3..=mid.0 + edge_i + 3 {
-                if far((cx, cy)) > (reach + 3).pow(2) && self.w.has_column(cx, cy) {
-                    self.w.drop_column(cx, cy);
-                }
+        for c in self.w.columns() {
+            if far(c) > (reach + 3).pow(2) {
+                self.w.drop_column(c.0, c.1);
             }
         }
         d.set("mesh", &mesh);
         d.set("gone", &gone);
+        d.set("waters", &waters);
         d.set("waiting", s.asked.len() as i64);
         d
     }
@@ -331,8 +386,8 @@ impl TerrainWorld {
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let wish = Wish { yaw: yaw as f32, pitch: pitch as f32, ..Input { keys: keys as u16, ..Default::default() }.wish() };
         // In a country the sea is wherever the land as it was made lies under it: not in a mine dug below it.
-        let sea = self.w.land().filter(|l| l.height(self.body.pos[0], self.body.pos[1]) < terrain::land::SEA).map(|_| Pool {
-            at: [self.body.pos[0], self.body.pos[1], terrain::land::SEA],
+        let sea = self.w.land().and_then(|l| l.water(self.body.pos[0], self.body.pos[1])).map(|(level, _)| Pool {
+            at: [self.body.pos[0], self.body.pos[1], level],
             shore: vec![1e9; terrain::body::SPOKES],
         });
         let felt = self.body.step(&Place { world: &self.w, pool: sea.as_ref().or(self.pool.as_ref()), rocks: &rocks, top: self.top }, &wish, delta as f32);

@@ -11,6 +11,8 @@ uniform sampler2D behind : hint_screen_texture, filter_linear, repeat_disable;
 
 uniform sampler2D flow : filter_linear, repeat_disable; // which way the water goes (red, green), over the whole ground
 uniform float across = 256.0;
+instance uniform float runs = 0.0; // 1 for a river: which way it goes is in its own vertices (UV), not the map
+varying vec2 own_way;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
 #include "res://scripts/terrain_rain.gdshaderinc"
@@ -78,12 +80,13 @@ vec3 mirrored(vec3 from, vec3 way, vec3 world_way, mat4 proj, mat4 inv) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	own_way = UV;
 }
 
 void fragment() {
 	bool above = CAMERA_POSITION_WORLD.y > world_pos.y;
 	float away = distance(world_pos, CAMERA_POSITION_WORLD);
-	vec2 way = textureLod(flow, world_pos.xz / across, 0.0).rg;
+	vec2 way = mix(textureLod(flow, world_pos.xz / across, 0.0).rg, own_way, runs);
 	vec2 slope = lean(world_pos.xz, away) + carried(world_pos.xz, way) * vec2(0.17, -0.17) * (0.4 + length(way));
 	float calm = 0.55 + 0.45 * sin(world_pos.x * 0.13 + 2.0) * sin(world_pos.z * 0.17); // gusts lie on it in patches
 	slope *= calm;

@@ -25,6 +25,7 @@ pub mod changes;
 pub mod chunk;
 pub mod demo;
 pub mod edit;
+pub mod hydro;
 pub mod land;
 pub mod mesh;
 pub mod settle;

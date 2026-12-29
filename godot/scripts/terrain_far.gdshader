@@ -10,10 +10,12 @@ uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
 
 varying vec3 world_pos;
 varying float away;
+varying float wet;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	away = distance(world_pos.xz, centre.xz);
+	wet = UV.x;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
 	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away));
 }
@@ -35,7 +37,9 @@ void fragment() {
 	colour = mix(colour, vec3(0.30, 0.29, 0.27), smoothstep(sea + 250.0, sea + 330.0, world_pos.y + (small - 0.5) * 40.0) * 0.7);
 	// Under the sea the bed darkens with depth.
 	colour = mix(colour, vec3(0.05, 0.12, 0.13), smoothstep(sea, sea - 14.0, world_pos.y));
-	ALBEDO = colour;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.1;
+	// Lakes and rivers, as they look from far off: dark, and bright where they catch the sky.
+	float water = smoothstep(0.35, 0.6, wet);
+	ALBEDO = mix(colour, vec3(0.03, 0.07, 0.08), water);
+	ROUGHNESS = mix(0.95, 0.12, water);
+	SPECULAR = mix(0.1, 0.6, water);
 }

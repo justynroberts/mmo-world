@@ -792,7 +792,7 @@ fn country_round(l: &crate::land::Land, reach: i32) -> (World, (i32, i32)) {
     let at = l.start();
     let edge = CHUNK as f32 * l.voxel;
     let mid = ((at[0] / edge) as i32, (at[1] / edge) as i32);
-    let mut w = World::of(*l);
+    let mut w = World::of(l.clone());
     for cy in mid.1 - reach..=mid.1 + reach {
         for cx in mid.0 - reach..=mid.0 + reach {
             w.load_column(cx, cy);
@@ -903,6 +903,13 @@ fn the_cost_of_a_country() {
         }
         y += 64.0;
     }
+    let t = std::time::Instant::now();
+    let _ = Land::new(8);
+    let long: f32 = l.rivers().iter().map(|p| ((p.b[0] - p.a[0]).powi(2) + (p.b[1] - p.a[1]).powi(2)).sqrt()).sum();
+    let widest = l.rivers().iter().map(|p| p.wide).fold(0.0, f32::max);
+    let (lakes, cell) = l.hydro().lakes();
+    println!("water worked out in {:.0} ms: {} stretches of river, {:.0} km of it, the widest {:.1}; lakes {:.1} square km",
+        t.elapsed().as_secs_f64() * 1000.0, l.rivers().len(), long / 1000.0, widest, lakes as f32 * cell * cell / 1e6);
     println!("country {} km across: {}% sea, {}% over 150 up, {}% dry, highest {:.0} over the sea; start {:?}",
         l.size / 1000.0, sea * 100 / all, high * 100 / all, dry * 100 / all, top - SEA, l.start());
     for (name, at) in [("start", l.start()), ("mountain", {
@@ -914,7 +921,7 @@ fn the_cost_of_a_country() {
         let edge = CHUNK as f32 * l.voxel;
         let mid = ((at[0] / edge) as i32, (at[1] / edge) as i32);
         for reach in [4, 12] {
-            let mut w = World::of(l);
+            let mut w = World::of(l.clone());
             let t = std::time::Instant::now();
             for cy in mid.1 - reach..=mid.1 + reach {
                 for cx in mid.0 - reach..=mid.0 + reach {
@@ -927,4 +934,31 @@ fn the_cost_of_a_country() {
                 reach as f32 * edge, ms / cols as f64, w.keys().len(), w.dense_count(), w.dense_count() * 98 / 1024);
         }
     }
+}
+
+#[test]
+fn rivers_run_downhill_to_a_lake_or_the_sea() {
+    let l = crate::land::Land::new(7);
+    let rivers = l.rivers();
+    assert!(rivers.len() > 500, "{} stretches of river", rivers.len());
+    let again = crate::land::Land::new(7);
+    assert_eq!(rivers.len(), again.rivers().len());
+    let (mut wet_mid, mut ends_wet) = (0, 0);
+    for (k, p) in rivers.iter().enumerate() {
+        assert!(p.zb <= p.za + 1e-3, "stretch {k} climbs from {} to {}", p.za, p.zb);
+        assert_eq!((p.a, p.b, p.za), (again.rivers()[k].a, again.rivers()[k].b, again.rivers()[k].za));
+        // Where it ends another begins, or there is a lake or the sea.
+        let on = rivers.iter().any(|q| (q.a[0] - p.b[0]).abs() < 0.01 && (q.a[1] - p.b[1]).abs() < 0.01);
+        let wet = l.hydro().still(p.b[0], p.b[1]).is_some();
+        assert!(on || wet, "stretch {k} ends at {:?} in dry ground", p.b);
+        ends_wet += (!on) as u32;
+        // There is water in it, at its own level, and the bed is under that.
+        let m = [(p.a[0] + 2.0 * p.c[0] + p.b[0]) * 0.25, (p.a[1] + 2.0 * p.c[1] + p.b[1]) * 0.25];
+        if let Some((level, _)) = l.water(m[0], m[1]) {
+            wet_mid += 1;
+            assert!(l.height(m[0], m[1]) < level);
+        }
+    }
+    assert!(wet_mid * 10 > rivers.len() * 9, "{wet_mid} of {} have water in their middles", rivers.len());
+    assert!(ends_wet > 10, "{ends_wet} mouths");
 }
