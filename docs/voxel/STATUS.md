@@ -232,7 +232,9 @@ Under the crowns the ground shader lays leaf litter in place of turf (Poly Haven
 from its autumn colours) and lets in less of the sky's light, and the grass shader shrinks most tufts away.
 What grows there knows the shade too (`_scatter_plants` is given the crowns over its column and those round
 it, `TerrainTrees.crowns_near`): ferns three times as thick under trees and bushes twice, sorrel and dandelions
-an eighth.
+an eighth. Leaves come down under the crowns (`leaf_fall`, GPU particles whose shader
+`terrain_leaffall.gdshader` starts each only where the canopy map says a crown is; a few in still air, many in
+a wind), each a leaf shape cut in `terrain_leaffall_leaf.gdshader`.
 
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,

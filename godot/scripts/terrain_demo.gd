@@ -124,6 +124,7 @@ var plant_wait := 0.0
 var stones_at := {}               # chunk -> [Vector4(where, how wide)] for the rocks that are in the way
 var rays: MeshInstance3D          # light streaming past what stands before the sun
 var motes: GPUParticles3D         # pollen and dust on the air
+var leaf_fall: GPUParticles3D     # leaves coming down in a wood
 var finish: ColorRect             # the finish on the picture
 var glare := 0.0                  # how much the low sun makes of them: most near either end of the day
 
@@ -670,6 +671,24 @@ func _make_air() -> void:
 	spark.shader = load("res://scripts/terrain_motes.gdshader")
 	motes.material_override = spark
 	add_child(motes)
+	# Leaves coming down wherever trees stand over the player: a few in still air, many in a wind.
+	leaf_fall = GPUParticles3D.new()
+	leaf_fall.amount = 220
+	leaf_fall.lifetime = 11.0
+	leaf_fall.preprocess = 11.0
+	leaf_fall.randomness = 1.0
+	leaf_fall.visibility_aabb = AABB(Vector3(-32.0, -16.0, -32.0), Vector3(64.0, 32.0, 64.0))
+	leaf_fall.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	leaf_fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var falling := ShaderMaterial.new()
+	falling.shader = load("res://scripts/terrain_leaffall.gdshader")
+	leaf_fall.process_material = falling
+	var one_leaf := QuadMesh.new()
+	var leafy := ShaderMaterial.new()
+	leafy.shader = load("res://scripts/terrain_leaffall_leaf.gdshader")
+	one_leaf.material = leafy
+	leaf_fall.draw_pass_1 = one_leaf
+	add_child(leaf_fall)
 	# The finish, under the words on the screen.
 	var layer := CanvasLayer.new()
 	layer.layer = 0
@@ -1025,6 +1044,9 @@ func _light_air() -> void:
 	# Rays and motes go with the camera, and are nothing in a cave, under water or without a sun.
 	rays.position = camera.position
 	motes.position = camera.position + Vector3.UP * 1.5
+	leaf_fall.position = pos
+	leaf_fall.visible = not underwater and trees != null
+	leaf_fall.process_material.set_shader_parameter("thick", clampf(0.22 + float(sky_now["wind"]) * 0.9, 0.0, 1.0))
 	var much := glare * (1.0 - shut) * (0.0 if underwater or not env.volumetric_fog_enabled or flashing else 1.0)
 	much *= 1.0 - smoothstep(0.35, 0.9, float(sky_now["cloud"]))
 	rays.visible = much > 0.02 and camera.basis.z.dot(sun_way) < -0.3
