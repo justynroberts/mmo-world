@@ -13,7 +13,7 @@ server=$!
 trap 'kill $server 2>/dev/null' EXIT
 for _ in $(seq 40); do grep -q key "$out/server" && break; sleep 0.25; done
 key="$(sed -n 's/.*key //p' "$out/server" | head -1)"
-play() { godot --path godot $how --script res://tools/check_together.gd -- --join "127.0.0.1:$port" --server-key "$key" --role "$1" $shots > "$out/$1" 2>&1; }
+play() { godot --path godot $how --script res://tools/check_together.gd -- --join "127.0.0.1:$port" --server-key "$key" --guest --role "$1" $shots > "$out/$1" 2>&1; }
 play lead & a=$!
 play follow & b=$!
 bad=0

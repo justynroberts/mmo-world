@@ -2574,8 +2574,29 @@ func _join() -> void:
 		server += ":7870"
 	var k := args.find("--server-key")
 	online = true
-	net = {"stage": "waiting", "server": server, "key": args[k + 1] if k >= 0 and k + 1 < args.size() else ""}
+	net = {"stage": "waiting", "server": server, "key": args[k + 1] if k >= 0 and k + 1 < args.size() else "", "identity": _identity(args)}
 	_say_stage()
+
+const IDENTITY_FILE := "user://voxel.identity"
+
+func _identity(args: PackedStringArray) -> String:
+	# Who we are to a server: a secret made the first time and kept on this computer, by which it puts us back
+	# where we left with what we carried and knew. `--guest` is nobody, `--identity HEX` somebody for this run.
+	if "--guest" in args:
+		return ""
+	var given := args.find("--identity")
+	if given >= 0 and given + 1 < args.size():
+		return args[given + 1]
+	var kept := FileAccess.get_file_as_string(IDENTITY_FILE).strip_edges()
+	if kept.length() == 64 and kept.is_valid_hex_number():
+		return kept
+	var made: String = terrain.new_identity()
+	var f := FileAccess.open(IDENTITY_FILE, FileAccess.WRITE)
+	if f == null:
+		return made # as somebody for today, if it cannot be written down
+	f.store_string(made)
+	f.close()
+	return made
 
 func _together() -> void:
 	# One step of a world the server keeps: it is told what is held down, and says what has come of it.
@@ -2584,7 +2605,7 @@ func _together() -> void:
 		# somebody that long silent is taken to have gone.
 		if not queue.is_empty():
 			return
-		var wrong: String = terrain.join(net["server"], net["key"])
+		var wrong: String = terrain.join(net["server"], net["key"], net["identity"])
 		if wrong != "":
 			net = {"stage": "lost", "why": wrong}
 			_say_stage()

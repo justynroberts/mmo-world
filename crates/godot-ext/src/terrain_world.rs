@@ -446,9 +446,18 @@ impl TerrainWorld {
 
     /// Joins the world a `voxel-server` keeps at `server` ("host:port"). The ground must be as `fill_demo(16, 4, 7)`
     /// made it, with nothing done to it since. `server_key` is the key the server prints, to be sure it is that one
-    /// ("" takes whoever answers). Returns what is wrong, or "".
+    /// ("" takes whoever answers). `identity` is the secret that says who this is (`new_identity`), by which the
+    /// server knows them again and puts them back as they left; "" joins as a guest, of whom nothing is kept.
+    /// Returns what is wrong, or "".
     #[func]
-    fn join(&mut self, server: GString, server_key: GString) -> GString {
+    fn join(&mut self, server: GString, server_key: GString, identity: GString) -> GString {
+        let identity = match identity.to_string().trim() {
+            "" => None,
+            k => match proto::secure::from_hex32(k) {
+                Some(k) => Some(k),
+                None => return "that is not an identity".into(),
+            },
+        };
         let pinned = match server_key.to_string().trim() {
             "" => None,
             k => match proto::secure::from_hex32(k) {
@@ -456,13 +465,19 @@ impl TerrainWorld {
                 None => return "that is not a server's key".into(),
             },
         };
-        match Client::new(server.to_string().as_str(), pinned, &self.w) {
+        match Client::new(server.to_string().as_str(), pinned, &self.w, identity) {
             Ok(c) => {
                 self.net = Some(c);
                 "".into()
             }
             Err(e) => GString::from(&format!("cannot reach {server}: {e}")),
         }
+    }
+
+    /// A new secret to be somebody by: to keep, and to show nobody.
+    #[func]
+    fn new_identity(&self) -> GString {
+        GString::from(&proto::secure::to_hex(&proto::secure::new_identity()))
     }
 
     /// Leaves it, and says so to the server.

@@ -87,15 +87,20 @@ pub struct Client {
 }
 
 impl Client {
-    /// `world` is the ground as it is made, before anything is done to it; `pinned` the server's key, if known.
-    pub fn new(server: impl ToSocketAddrs, pinned: Option<[u8; 32]>, world: &World) -> io::Result<Client> {
+    /// `world` is the ground as it is made, before anything is done to it; `pinned` the server's key, if known;
+    /// `identity` the secret that says who this is, for the server to remember them by (`None`: a guest, of
+    /// whom nothing is kept).
+    pub fn new(server: impl ToSocketAddrs, pinned: Option<[u8; 32]>, world: &World, identity: Option<[u8; 32]>) -> io::Result<Client> {
         let to = server.to_socket_addrs()?.find(SocketAddr::is_ipv4).ok_or(io::ErrorKind::AddrNotAvailable)?;
         let sock = UdpSocket::bind("0.0.0.0:0")?;
         sock.connect(to)?;
         sock.set_nonblocking(true)?;
         Ok(Client {
             sock,
-            hs: Some(ClientHs::new(pinned, content_hash(world))),
+            hs: Some(match identity {
+                Some(secret) => ClientHs::with_identity(pinned, content_hash(world), secret),
+                None => ClientHs::new(pinned, content_hash(world)),
+            }),
             session: None,
             stage: Stage::Joining,
             id: 0,

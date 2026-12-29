@@ -1,9 +1,9 @@
 //! The one that decides: holds the ground, steps every body, and tells everybody what is near them.
 
-use crate::keep::{self, Down, Keeper, Moment};
+use crate::keep::{self, Down, Keeper, Kept, Moment, People};
 use crate::msg::{key, pitch_of, yaw_of, Frame, FromClient, FromServer, Input, Op, Other, State, PEOPLE_MOST, SLUMP};
 use crate::{content_hash, ground_id, Land, DT, HZ};
-use proto::secure::{addr_bytes, data_sid, ServerKeys, Session};
+use proto::secure::{addr_bytes, data_sid, ServerKeys, Session, GUEST};
 use proto::wire::{kind, reject};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io;
@@ -76,6 +76,11 @@ struct Player {
     id: u16,
     addr: SocketAddrV4,
     client_pub: [u8; 32],
+    /// Who they say they are (`GUEST`: nobody, and nothing is remembered), and whether they have shown it: a
+    /// session made for an identity can only be used by whoever holds its secret, so the first packet that
+    /// opens is the proof.
+    who: [u8; 32],
+    proven: bool,
     accept: Vec<u8>,
     session: Session,
     heard: u32,
@@ -142,6 +147,9 @@ pub struct Server {
     start: [f32; 2],
     base: Arc<World>,
     keeper: Option<Keeper>,
+    /// Everybody who has been here as somebody, and how they left; and whether that is yet to be written.
+    people: People,
+    people_new: bool,
     pub world: World,
     pool: Option<Pool>,
     /// Every chunk that is not as it was made; by column; and each as it is sent, until it changes again.
@@ -199,6 +207,8 @@ impl Server {
             world: (*base).clone(),
             base,
             keeper: None,
+            people: People::new(),
+            people_new: false,
             changed: BTreeSet::new(),
             by_col: HashMap::new(),
             sent_as: HashMap::new(),
@@ -282,6 +292,7 @@ impl Server {
         // Its lock first: nobody else is to write what is about to be read.
         let keeper = Keeper::new(file, self.base.clone(), untouched)?;
         let saved = keep::read(file, untouched)?;
+        self.people = keep::read_people(file)?;
         if let Some((felled, changes)) = &saved {
             let dirty = self.world.take_changes(changes).ok_or(format!("{} makes no sense", file.display()))?;
             self.note(dirty);
@@ -295,7 +306,33 @@ impl Server {
         Ok(saved.is_some())
     }
 
+    /// Takes note of how somebody is, for when they come back. Only of those who have shown who they are.
+    fn remember(&mut self, sid: u32) {
+        let Some(p) = self.players.get(&sid).filter(|p| p.proven && p.who != GUEST) else { return };
+        let now = Kept { at: p.body.pos, bag: p.bag, kit: p.kit };
+        if self.people.insert(p.who, now) != Some(now) {
+            self.people_new = true;
+        }
+    }
+
+    /// Who is remembered, and how.
+    pub fn remembered(&self) -> &People {
+        &self.people
+    }
+
+    fn save_people(&mut self) {
+        let sids: Vec<u32> = self.players.keys().copied().collect();
+        for sid in sids {
+            self.remember(sid);
+        }
+        if let Some(k) = self.keeper.as_mut().filter(|_| self.people_new) {
+            k.people(keep::people_bytes(&self.people));
+            self.people_new = false;
+        }
+    }
+
     fn save(&mut self) {
+        self.save_people();
         let ops = self.made;
         let Some(k) = &mut self.keeper else { return };
         if k.ready() && k.kept != ops {
@@ -314,7 +351,11 @@ impl Server {
             }
             self.save();
         }
-        match self.keeper.as_mut().and_then(Keeper::wait) {
+        let how = self.keeper.as_mut().and_then(Keeper::wait);
+        if let Some(k) = &mut self.keeper {
+            k.settle();
+        }
+        match how {
             Some(Err(e)) => Err(e),
             _ => Ok(()),
         }
@@ -425,14 +466,13 @@ impl Server {
         if self.tick % SAVE_EVERY == 0 {
             self.save();
         }
-        let (tick, news) = (self.tick, &mut self.news);
-        self.players.retain(|_, p| {
-            let gone = tick - p.heard > GONE_AFTER || p.out.len() > BEHIND_MOST;
-            if gone {
-                news.push(format!("player {} has gone quiet and is let go", p.id));
-            }
-            !gone
-        });
+        let tick = self.tick;
+        let gone: Vec<u32> = self.players.iter().filter(|(_, p)| tick - p.heard > GONE_AFTER || p.out.len() > BEHIND_MOST).map(|(s, _)| *s).collect();
+        for sid in gone {
+            self.remember(sid);
+            let p = self.players.remove(&sid).unwrap();
+            self.news.push(format!("player {} has gone quiet and is let go", p.id));
+        }
         if self.tick % TELL_EVERY == 0 {
             let sids: Vec<u32> = self.players.keys().copied().collect();
             for sid in sids {
@@ -556,7 +596,19 @@ impl Server {
                     let Some(said) = p.session.open(pkt, &mut plain).and_then(FromClient::decode) else { continue };
                     p.addr = addr;
                     p.heard = self.tick;
-                    self.heard(data_sid(pkt).unwrap(), said);
+                    let sid = data_sid(pkt).unwrap();
+                    if !p.proven {
+                        p.proven = true;
+                        // Here twice is here once: whoever was here as them before is let go, as they stand.
+                        let who = p.who;
+                        let old: Vec<u32> = self.players.iter().filter(|(s, o)| **s != sid && who != GUEST && o.who == who).map(|(s, _)| *s).collect();
+                        for o in old {
+                            if let Some(o) = self.players.remove(&o) {
+                                self.news.push(format!("player {} has come in again from elsewhere", o.id));
+                            }
+                        }
+                    }
+                    self.heard(sid, said);
                 }
                 _ => {}
             }
@@ -594,10 +646,17 @@ impl Server {
             Some(c) => c.height(x, y) + 0.2,
             None => self.top - 1.0 - self.world.raycast([x, y, self.top - 1.0], [0.0, 0.0, -1.0], self.top).unwrap_or(0.0) + 0.2,
         };
+        // Somebody who has been here before is as they left. Whoever only says they are that one is put there
+        // too, and can neither hear nor say a thing: the session's keys need the identity's secret.
+        let back = self.people.get(&open.id_pub).copied().filter(|_| open.id_pub != GUEST);
+        let new = Kept { at: [x, y, z], bag: terrain::bag::starting(), kit: Default::default() };
+        let was = back.unwrap_or(new);
         let mut p = Player {
             id,
             addr,
             client_pub: hdr.client_pub,
+            who: open.id_pub,
+            proven: false,
             accept,
             session,
             heard: self.tick,
@@ -612,17 +671,20 @@ impl Server {
             stale: BTreeSet::new(),
             looked: 0,
             placed: self.country.is_none(),
-            body: Body::at([x, y, z]),
+            body: Body::at(was.at),
             waiting: VecDeque::new(),
             taken: 0,
             done: 0,
             allowed: 0.0,
             last: Input::default(),
             tool_wait: 0,
-            bag: terrain::bag::starting(),
+            bag: was.bag,
             chop: (0, 0),
-            kit: Default::default(),
+            kit: was.kit,
         };
+        if p.kit != Default::default() {
+            p.push(&Frame::Kit(p.kit));
+        }
         // The ground as it stands: all of a square, and of a country what is near (`look`).
         if self.country.is_none() {
             for key in self.changed.clone() {
@@ -636,7 +698,7 @@ impl Server {
         self.look(sid, true);
         let p = self.players.get_mut(&sid).unwrap();
         p.ready = p.out.len() as u32;
-        self.news.push(format!("player {id} joins; {} bytes of changed ground to send", p.ready));
+        self.news.push(format!("player {id} {}; {} bytes of changed ground to send", if back.is_some() { "is back" } else { "joins" }, p.ready));
     }
 
     fn heard(&mut self, sid: u32, said: FromClient) {
@@ -672,6 +734,7 @@ impl Server {
             }
             FromClient::Bye => {
                 self.news.push(format!("player {} leaves", p.id));
+                self.remember(sid);
                 self.players.remove(&sid);
             }
         }

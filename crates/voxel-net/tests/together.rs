@@ -87,11 +87,15 @@ struct Person {
 
 impl Person {
     fn new(server: &Server, seed: u32, delay: u32, wander: u32, loss: f32) -> Person {
+        Person::known(server, seed, delay, wander, loss, None)
+    }
+    /// As somebody the server can know again.
+    fn known(server: &Server, seed: u32, delay: u32, wander: u32, loss: f32, identity: Option<[u8; 32]>) -> Person {
         let relay = Relay::new(server.addr().unwrap(), seed, delay, wander, loss);
         let world = made().clone();
         let l = Land::default().layout();
         let pool = Pool::find(&world, l.hollow, l.top);
-        let client = Client::new(relay.near.local_addr().unwrap(), Some(server.public_key()), &world).unwrap();
+        let client = Client::new(relay.near.local_addr().unwrap(), Some(server.public_key()), &world, identity).unwrap();
         Person { relay, client, world, pool, top: l.top, input: Input { brush: 6, material: 1, ..Default::default() } }
     }
     fn step(&mut self, now: u32) {
@@ -112,6 +116,93 @@ fn server() -> Server {
     // one about the bag.
     s.free = true;
     s
+}
+
+/// Somebody who comes back is where they left, carrying what they carried and knowing what they knew: after
+/// leaving, after the server is started again, and whoever else has come and gone meanwhile. A guest is nobody.
+#[test]
+fn who_comes_back_is_as_they_left() {
+    use terrain::craft::WOODWORK;
+    use terrain::demo::{TIMBER, WOOD};
+    let file = std::env::temp_dir().join(format!("voxel-people-{}", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_file(file.with_extension("people"));
+    let me = proto::secure::new_identity();
+    let mut s = server();
+    s.free = false;
+    assert_eq!(s.keep_in(&file), Ok(false));
+    let mut all = vec![Person::known(&s, 5, 1, 0, 0.0, Some(me)), Person::new(&s, 6, 1, 0, 0.0)];
+    wait_to_play(&mut s, &mut all);
+    let (a, guest) = (all[0].client.id, all[1].client.id);
+    let began = s.people().iter().find(|p| p.0 == a).unwrap().1.pos;
+    // They walk off, come by some wood and saw it.
+    s.give(a, WOOD, 4.0);
+    all[0].input = Input { keys: key::AHEAD, ..all[0].input };
+    go(&mut s, &mut all, 120);
+    all[0].input = Input { keys: key::MAKE, material: 0, ..all[0].input };
+    go(&mut s, &mut all, 1);
+    all[0].input = Input { keys: 0, material: 1, ..all[0].input };
+    go(&mut s, &mut all, 60);
+    let left = s.people().iter().find(|p| p.0 == a).unwrap().1.pos;
+    let (bag, kit) = (s.bag_of(a).unwrap(), s.kit_of(a).unwrap());
+    assert!(apart(left, began) > 3.0, "did not walk: {began:?} to {left:?}");
+    assert!(bag[TIMBER as usize] == 6.0 && kit.knows(WOODWORK), "{bag:?} {kit:?}");
+    s.give(guest, WOOD, 9.0);
+    for p in &mut all {
+        p.client.leave();
+    }
+    go(&mut s, &mut all, 30);
+    assert_eq!(s.people().len(), 0);
+    assert_eq!(s.remembered().len(), 1, "a guest is remembered, or somebody is not");
+
+    // Back at once, and a newcomer beside them who is nobody they know.
+    let same = |s: &mut Server, when: &str| {
+        let mut all = vec![Person::known(s, 7, 1, 0, 0.0, Some(me)), Person::known(s, 8, 1, 0, 0.0, Some(proto::secure::new_identity()))];
+        wait_to_play(s, &mut all);
+        let (a, other) = (all[0].client.id, all[1].client.id);
+        let at = s.people().iter().find(|p| p.0 == a).unwrap().1.pos;
+        assert!(apart(at, left) < 0.5, "{when}: left at {left:?} and is back at {at:?}");
+        assert!(apart(all[0].client.body.pos, left) < 0.5, "{when}: thinks they are at {:?}", all[0].client.body.pos);
+        assert_eq!((s.bag_of(a).unwrap(), s.kit_of(a).unwrap()), (bag, kit), "{when}");
+        assert_eq!(all[0].client.kit, kit, "{when}: not told what they know");
+        assert_eq!(all[0].client.bag[TIMBER as usize], 6, "{when}: not told what they carry");
+        assert_eq!((s.bag_of(other).unwrap(), s.kit_of(other).unwrap()), (terrain::bag::starting(), Default::default()), "{when}");
+        for p in &mut all {
+            p.client.leave();
+        }
+        go(s, &mut all, 30);
+    };
+    same(&mut s, "at once");
+    s.save_now().unwrap();
+    drop(s);
+    let mut back = server();
+    back.free = false;
+    assert_eq!(back.keep_in(&file), Ok(false), "nothing was dug, so there is no world to take up");
+    assert_eq!(back.remembered().len(), 2);
+    same(&mut back, "after the server started again");
+
+    // Here twice is here once: the one who was here is let go when the same one comes in from elsewhere.
+    let mut first = vec![Person::known(&back, 9, 1, 0, 0.0, Some(me))];
+    wait_to_play(&mut back, &mut first);
+    let mut second = vec![Person::known(&back, 10, 1, 0, 0.0, Some(me))];
+    for now in 0..600 {
+        back.step();
+        second[0].step(now);
+        if second[0].client.stage == Stage::Playing {
+            break;
+        }
+    }
+    assert_eq!(back.people().len(), 1, "the same one is here twice");
+    drop(back);
+    // A file that is not what it should be is said so, and left.
+    let people = file.with_extension("people");
+    let mut bytes = std::fs::read(&people).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    std::fs::write(&people, bytes).unwrap();
+    assert!(server().keep_in(&file).unwrap_err().contains("damaged"));
+    let _ = std::fs::remove_file(&people);
+    let _ = std::fs::remove_file(&file);
 }
 
 /// Digging fills the bag with what came out of the ground, building empties it of what went in, and nobody
@@ -353,11 +444,11 @@ fn the_wrong_ground_the_wrong_key_and_nobody_there_are_said_so() {
         }
         panic!("{:?}", c.stage)
     };
-    let c = Client::new(at, None, &other).unwrap();
+    let c = Client::new(at, None, &other, None).unwrap();
     assert!(why(&mut s, c).contains("other ground"));
-    let c = Client::new(at, Some([9; 32]), made()).unwrap();
+    let c = Client::new(at, Some([9; 32]), made(), None).unwrap();
     assert!(why(&mut s, c).contains("key"));
-    let c = Client::new("127.0.0.1:9", None, made()).unwrap();
+    let c = Client::new("127.0.0.1:9", None, made(), None).unwrap();
     assert!(why(&mut s, c).contains("no answer"));
     // One who leaves is gone at once, and one who goes quiet is after a while.
     let mut all = vec![Person::new(&s, 1, 0, 0, 0.0), Person::new(&s, 2, 0, 0, 0.0)];
@@ -711,7 +802,7 @@ impl Settler {
     fn new(server: &Server, seed: u32, loss: f32) -> Settler {
         let relay = Relay::new(server.addr().unwrap(), seed, 1, 1, loss);
         let world = World::of(country().clone());
-        let client = Client::new(relay.near.local_addr().unwrap(), Some(server.public_key()), &world).unwrap();
+        let client = Client::new(relay.near.local_addr().unwrap(), Some(server.public_key()), &world, None).unwrap();
         Settler { relay, client, world, felled: Default::default(), input: Input { brush: 6, material: 1, ..Default::default() } }
     }
     fn step(&mut self, now: u32) {

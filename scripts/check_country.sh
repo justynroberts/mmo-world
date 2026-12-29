@@ -14,7 +14,12 @@ server=$!
 trap 'kill $server 2>/dev/null' EXIT
 for _ in $(seq 240); do grep -q key "$out/server" && break; sleep 0.25; done
 key="$(sed -n 's/.*key //p' "$out/server" | head -1)"
-play() { godot --path godot $how --script res://tools/check_country.gd -- --country --join "127.0.0.1:$port" --server-key "$key" --role "$1" > "$out/$2" 2>&1; }
+# The digger is somebody (an identity of their own for this run); the others are guests.
+me="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+play() {
+  local who="--guest"; [ "$1" = digger ] || [ "$1" = back ] && who="--identity $me"
+  godot --path godot $how --script res://tools/check_country.gd -- --country --join "127.0.0.1:$port" --server-key "$key" $who --role "$1" --left "${left:-}" > "$out/$2" 2>&1
+}
 play digger digger & a=$!
 play watcher watcher & b=$!
 bad=0
@@ -28,12 +33,15 @@ server=$!
 for _ in $(seq 240); do grep -q key "$out/again" && break; sleep 0.25; done
 key="$(sed -n 's/.*key //p' "$out/again" | head -1)"
 play late again || bad=1
-grep -hE '^(ok|FAIL|INFO)|SCRIPT ERROR' "$out/digger" "$out/watcher" "$out/late" "$out/again"
-grep -hE 'joins|fells|saved' "$out/server" "$out/again" | tail -12
+# And knows the digger again: where they walked off to, with what they carried and knew.
+left="$(sed -n 's/^WHERE digger //p' "$out/digger")"
+play back back || bad=1
+grep -hE '^(ok|FAIL|INFO)|SCRIPT ERROR' "$out/digger" "$out/watcher" "$out/late" "$out/again" "$out/back"
+grep -hE 'joins|is back|fells|saved' "$out/server" "$out/again" | tail -12
 have="$(sed -n 's/^GROUND digger //p' "$out/digger")"
 echo "the digger's ground: ${have:-nothing}"
-for who in watcher late again; do
-  theirs="$(sed -n "s/^GROUND late //p; s/^GROUND watcher //p" "$out/$who")"
+for who in watcher late again back; do
+  theirs="$(sed -n "s/^GROUND late //p; s/^GROUND watcher //p; s/^GROUND back //p" "$out/$who")"
   if [ -n "$have" ] && [ "$theirs" = "$have" ]; then echo "ok    $who has the same"; else echo "FAIL  $who has ${theirs:-nothing}"; bad=1; fi
 done
 [ $bad = 0 ] && echo "all as it should be" || echo "something is wrong: see $out"

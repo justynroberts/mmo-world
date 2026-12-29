@@ -78,8 +78,18 @@ func _run() -> void:
 		return
 	await _wait(2.0)
 	var under: float = demo.terrain.raycast(demo.pos + Vector3.UP, Vector3.DOWN, 6.0)
-	_check(under >= 0.0 and under < 1.4 and _far(home) < 12.0, "stands on the ground where the country begins (%.1f over it, %.1f from the start)" % [under - 1.0, _far(home)])
-	if role != "late":
+	if role == "back":
+		# The digger again, after the server has been stopped and started: as they left.
+		# Down the hole they dug, which is not where a newcomer is put.
+		var args := OS.get_cmdline_user_args()
+		var left := args[args.find("--left") + 1].split_floats(",")
+		var off: float = demo.pos.distance_to(Vector3(left[0], left[1], left[2])) if left.size() == 3 else INF
+		_check(off < 1.0, "is where they left (%.2f from it, %.1f under where newcomers begin)" % [off, home.y - demo.pos.y])
+		_check(demo.terrain.bag()[11] == 6.0, "still carries the timber (%d)" % int(demo.terrain.bag()[11]))
+		_check(demo.terrain.kit()["known"][0]["known"], "still knows woodworking")
+	else:
+		_check(under >= 0.0 and under < 1.4 and _far(home) < 12.0, "stands on the ground where the country begins (%.1f over it, %.1f from the start)" % [under - 1.0, _far(home)])
+	if role == "digger" or role == "watcher":
 		_check(await _until(func(): return not demo.people.is_empty(), 240.0), "somebody else is here")
 	if role == "digger":
 		await _wait(2.0)
@@ -141,6 +151,7 @@ func _run() -> void:
 	var ids: Array = demo.trees.felled.keys()
 	ids.sort()
 	print("GROUND %s %d %s" % [role, _hole(), ids])
+	print("WHERE %s %.3f,%.3f,%.3f" % [role, demo.pos.x, demo.pos.y, demo.pos.z])
 	demo.queue_free()
 	await process_frame
 	quit(fails)
