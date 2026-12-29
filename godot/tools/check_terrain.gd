@@ -49,6 +49,7 @@ func _steepest(t, at: Vector3, r: float) -> float:
 
 func _run() -> void:
 	demo = load("res://terrain_demo.tscn").instantiate()
+	demo.square_asked = not "--country" in OS.get_cmdline_user_args() # these are of the square unless told otherwise
 	root.add_child(demo)
 	await process_frame
 	if demo.terrain == null:

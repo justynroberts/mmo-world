@@ -1,4 +1,4 @@
-//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--most N] [--free] [--country [SEED]] [--check]`: one voxel world for several people.
+//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--most N] [--free] [--country SEED] [--square] [--check]`: one voxel world for several people.
 
 use proto::secure::{from_hex32, to_hex, ServerKeys};
 use std::io::Write;
@@ -8,14 +8,16 @@ use std::time::{Duration, Instant};
 use voxel_net::server::Server;
 use voxel_net::{Land, HZ};
 
-const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--most N] [--free] [--country [SEED]] [--check]
+const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--most N] [--free] [--country SEED] [--square] [--check]
   --listen  where to listen (127.0.0.1:7870: this computer only; 0.0.0.0:7870 lets others on the network in)
   --key     keep the server's key in this file, so it is the same next time (made if it is not there)
-  --world   keep what is dug and built in this file (data/voxel.world; \"none\" keeps nothing)
+  --world   keep what is dug and built in this file, and beside it who has been here (data/voxel.country, or
+            data/voxel.world for a square; \"none\" keeps nothing)
   --most    how many may play at once (32; each is shown the 31 nearest, so more is a matter of the line: about
             45 kB a second down to each with 128 digging)
-  --country the 16 km country, of which each player is sent only what is near them, in place of the 256 m square
-            (clients join with --country too; the seed, 7 unless given, must be theirs)
+  --country the 16 km country grown from this seed (7 unless given, and the game's own): what is played, and each
+            player is sent only what is near them
+  --square  the 256 m square it began as, in place of the country (clients join with --square too)
   --free    building costs nothing: nobody needs to have dug what they build with
   --check   say what the ground adds up to every ten seconds, to hold against what a client has";
 
@@ -55,8 +57,9 @@ fn keys(file: Option<&str>) -> ServerKeys {
 fn main() {
     let (mut listen, mut key, mut check) = ("127.0.0.1:7870".to_string(), None, false);
     let (mut most, mut free) = (None, false);
-    let mut world = "data/voxel.world".to_string();
-    let mut land = Land::default();
+    // The country unless told otherwise, kept apart from a square's world.
+    let mut world = "data/voxel.country".to_string();
+    let mut land = Land::country(7);
     let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
         if a == "--free" {
@@ -69,8 +72,12 @@ fn main() {
                 args.next();
             }
             land = Land::country(seed.unwrap_or(7));
-            if world == "data/voxel.world" {
-                world = "data/voxel.country".to_string();
+            continue;
+        }
+        if a == "--square" {
+            land = Land::default();
+            if world == "data/voxel.country" {
+                world = "data/voxel.world".to_string();
             }
             continue;
         }

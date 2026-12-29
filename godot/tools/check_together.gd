@@ -63,6 +63,7 @@ func _other() -> Node3D:
 
 func _run() -> void:
 	demo = load("res://terrain_demo.tscn").instantiate()
+	demo.square_asked = not "--country" in OS.get_cmdline_user_args() # these are of the square unless told otherwise
 	root.add_child(demo)
 	demo.sound_on = false
 	demo.help.visible = false

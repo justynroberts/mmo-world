@@ -66,6 +66,7 @@ func _run_across() -> void:
 func _run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	demo = load("res://terrain_demo.tscn").instantiate()
+	demo.square_asked = not "--country" in OS.get_cmdline_user_args() # these are of the square unless told otherwise
 	if demo.get_script() == null or not demo.get_script().can_instantiate():
 		print("BENCH the demo's script does not load")
 		quit(1)

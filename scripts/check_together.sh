@@ -8,12 +8,12 @@ out="$(mktemp -d)"
 if [ -n "${1:-}" ]; then how="--resolution 960x540"; shots="--shots $1"; else how="--headless"; shots=""; fi
 port=47870
 cargo build --release -q -p voxel-net || exit 1
-target/release/voxel-server --listen "127.0.0.1:$port" --world "$out/world" --check > "$out/server" &
+target/release/voxel-server --square --listen "127.0.0.1:$port" --world "$out/world" --check > "$out/server" &
 server=$!
 trap 'kill $server 2>/dev/null' EXIT
 for _ in $(seq 40); do grep -q key "$out/server" && break; sleep 0.25; done
 key="$(sed -n 's/.*key //p' "$out/server" | head -1)"
-play() { godot --path godot $how --script res://tools/check_together.gd -- --join "127.0.0.1:$port" --server-key "$key" --guest --role "$1" $shots > "$out/$1" 2>&1; }
+play() { godot --path godot $how --script res://tools/check_together.gd -- --square --join "127.0.0.1:$port" --server-key "$key" --guest --role "$1" $shots > "$out/$1" 2>&1; }
 play lead & a=$!
 play follow & b=$!
 bad=0
@@ -31,7 +31,7 @@ for who in lead follow late; do
 done
 # Stopped and started again, it has the same world.
 kill $server; wait $server
-target/release/voxel-server --listen "127.0.0.1:$port" --world "$out/world" --check > "$out/again" &
+target/release/voxel-server --square --listen "127.0.0.1:$port" --world "$out/world" --check > "$out/again" &
 server=$!
 for _ in $(seq 80); do grep -q now "$out/again" && break; sleep 0.25; done
 again="$(sed -n 's/.*now //p' "$out/again" | tail -1)"

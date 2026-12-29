@@ -27,7 +27,7 @@ An offline, playable slice. No server code has changed.
 ```sh
 scripts/build_godot.sh release               # builds the extension into godot/bin
 godot --path godot --import                  # once, to import the textures
-godot --path godot terrain_demo.tscn
+godot --path godot terrain_demo.tscn             # the 16 km country; -- --square for the 256 m square
 cargo test -p terrain --release
 godot --headless --path godot --script res://tools/check_terrain.gd   # with no window: in one, whoever is at the mouse disturbs it
 godot --path godot --resolution 2560x1500 --script res://tools/bench_terrain.gd -- --governed 1 --only plain   # frame times
@@ -74,12 +74,12 @@ Mac too), the client that `TerrainWorld.join`/`net_step` wrap, and their message
 
 ```sh
 cargo build --release -p voxel-net
-target/release/voxel-server                       # this computer only; --listen 0.0.0.0:7870 for the network
+target/release/voxel-server                       # the country, this computer only; --listen 0.0.0.0:7870 for the network
 godot --path godot res://terrain_demo.tscn -- --join 127.0.0.1 [--server-key HEX]      # once for each player
 cargo test -p voxel-net --release                 # through a relay that loses and shuffles packets
 scripts/check_together.sh [PICTURES DIR]          # three copies of the game; draws only if given a folder
-target/release/voxel-server --country             # the 16 km country in place of the square (data/voxel.country)
-godot --path godot res://terrain_demo.tscn -- --country --join 127.0.0.1
+target/release/voxel-server --square              # the 256 m square it began as (data/voxel.world)
+godot --path godot res://terrain_demo.tscn -- --square --join 127.0.0.1
 scripts/check_country.sh                          # three copies of the game in the country, and the server started again
 ```
 
@@ -290,9 +290,10 @@ runs across column borders with no step; a hole outlasts its column being droppe
 changed chunks are kept; making deep ground real is not a change. `the_cost_of_a_country` (ignored) prints the
 figures above.
 
-**The stages**, in order (1 to 6 are built; the square is still what plays unless `--country` is given):
+**The stages**, in order (1 to 6 are built; since 2026-12-29 the country is what plays, on the game and the server alike, and the
+square wants `--square`; the tools in `godot/tools` that measure the square still load it unless given `--country`):
 
-1. **Done, alone only** (`godot --path godot terrain_demo.tscn -- --country`): the client holds a ring of
+1. **Done, alone only** (`godot --path godot terrain_demo.tscn`): the client holds a ring of
    columns 192 units each way round the player (`TerrainWorld.stream`, made on worker threads, nearest first)
    and drops what is three columns past it. Start: 0.6 s to make the ring, about 5 s to mesh it. Carried 400
    units east at 8 units a frame: worst frame 55 ms, the hole dug there still there after going away and back.

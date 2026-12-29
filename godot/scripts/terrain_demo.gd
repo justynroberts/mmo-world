@@ -171,6 +171,7 @@ var waters := {}                  # column (Vector2i) -> the MeshInstance3D of i
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
+var square_asked := false        # set before it enters the tree: the old 256 m square in place of the country
 var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
 
 var climbing := false
@@ -309,7 +310,8 @@ func _ready() -> void:
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
 	var t0 := Time.get_ticks_msec()
-	country = "--country" in OS.get_cmdline_user_args()
+	# The country is the game; the 256 m square it began as is `--square`, and what the tools that measure it ask for.
+	country = not (square_asked or "--square" in OS.get_cmdline_user_args())
 	if country:
 		terrain.country(SEED)
 		pos = terrain.country_start()
