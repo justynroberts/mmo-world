@@ -244,7 +244,7 @@ void fragment() {
 	vec3 field = mix(meadow, meadow_dry, smoothstep(0.35, 0.7, noise(world_pos.xz * 0.045 + 5.0) * 0.6 + m * 0.4));
 	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.62, 0.88, smoothstep(8.0, 60.0, away)));
 	// Close to, the turf is seen between the blades that stand on it, and they keep the sun off it.
-	c0 *= mix(0.66, 1.0, smoothstep(5.0, 45.0, away));
+	c0 *= mix(vec3(0.5, 0.64, 0.46), vec3(1.0), smoothstep(5.0, 45.0, away));
 	// Under trees the turf gives way to what falls from them: last year's leaves, twigs and bare earth, thickest
 	// under the crowns and thinning to grass at the wood's edge.
 	float shaded = canopy(world_pos.xz) * (1.0 - cover);
