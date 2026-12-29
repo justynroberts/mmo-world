@@ -768,6 +768,37 @@ impl TerrainWorld {
         "".into()
     }
 
+    /// The level of the water over a square of the country `n` dots each way from (x0, z0), `step` units to a dot,
+    /// row by row: where there is none, the level of water within two dots if there is any (so a shore knows
+    /// the water it is the shore of), and far below the ground if not. For the game's shore map: wet sand, and
+    /// nothing growing under a lake.
+    #[func]
+    fn shore_map(&self, x0: f64, z0: f64, n: i64, step: f64) -> PackedFloat32Array {
+        const NONE: f32 = -1.0e4;
+        let n = n.clamp(1, 512) as usize;
+        let Some(l) = self.w.land() else { return PackedFloat32Array::new() };
+        let mut levels: Vec<f32> = (0..n * n)
+            .map(|k| l.water(x0 as f32 + ((k % n) as f32 + 0.5) * step as f32, z0 as f32 + ((k / n) as f32 + 0.5) * step as f32).map_or(NONE, |w| w.0))
+            .collect();
+        for _ in 0..2 {
+            let was = levels.clone();
+            for j in 0..n {
+                for i in 0..n {
+                    if was[j * n + i] > NONE {
+                        continue;
+                    }
+                    for (dj, di) in [(0i32, 1i32), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                        let (a, b) = (i as i32 + di, j as i32 + dj);
+                        if a >= 0 && b >= 0 && (a as usize) < n && (b as usize) < n {
+                            levels[j * n + i] = levels[j * n + i].max(was[b as usize * n + a as usize]);
+                        }
+                    }
+                }
+            }
+        }
+        PackedFloat32Array::from(levels.as_slice())
+    }
+
     /// How much of the sky the crowns of trees keep off a square of ground `n` units each way from (x0, z0), a
     /// byte for each unit square, row by row: each of `crowns` is a tree's (x, z, how far its crown reaches, how
     /// thick it is). For the game's canopy map, which the ground, the grass and the light in a wood read.

@@ -1161,10 +1161,63 @@ func _make_water() -> void:
 	material.set_shader_parameter("pond", Vector4(pond_at.x, water_y, pond_at.z, reach + 4.0))
 	mist.set_shader_parameter("level", water_y + 0.5)
 
-func _drowned(p: Vector3) -> bool:
-	# Whether a point of the ground's surface is under water. Asked from other threads, where the country itself
-	# cannot be: there, ground below the sea is taken to be under it.
-	return p.y < water_y if country else water_over(p) > 0.0
+func _drowned(p: Vector3, out: Dictionary) -> bool:
+	# Whether a point of the ground's surface is under water, or just at its edge. Asked from other threads,
+	# where the country itself cannot be: there the shore map as it was when the job began (`_with_shore`) says.
+	if not country:
+		return water_over(p) > 0.0
+	var dots: PackedFloat32Array = out.get("shore", PackedFloat32Array())
+	if dots.is_empty():
+		return p.y < water_y
+	var corner: Vector2 = out["shore_corner"]
+	var i := int((p.x - corner.x) / SHORE_STEP)
+	var j := int((p.z - corner.y) / SHORE_STEP)
+	if i < 0 or j < 0 or i >= SHORE or j >= SHORE:
+		return p.y < water_y
+	return p.y < dots[j * SHORE + i] + 0.1
+
+const SHORE := 144                # dots across the shore map
+const SHORE_STEP := 3.0           # and units of ground to a dot
+var shore_map: ImageTexture
+var shore_dots := PackedFloat32Array()
+var shore_corner := Vector2.ZERO
+var shore_mid := Vector2(INF, INF)
+var shore_wait := 0.0
+
+func _with_shore(out: Dictionary) -> Dictionary:
+	# A job on another thread takes the shore map with it as it is now.
+	if country and shore_dots.is_empty():
+		_make_shore()
+	out["shore"] = shore_dots
+	out["shore_corner"] = shore_corner
+	return out
+
+func _make_shore() -> void:
+	# How high the water stands round the player, for the ground (wet at the water's edge) and for what grows
+	# (nothing under a lake). Made again when the player has walked far enough that its edge is getting near.
+	shore_mid = Vector2(pos.x, pos.z)
+	shore_corner = (shore_mid - Vector2.ONE * SHORE * SHORE_STEP * 0.5).floor()
+	shore_dots = terrain.shore_map(shore_corner.x, shore_corner.y, SHORE, SHORE_STEP)
+	if shore_dots.is_empty():
+		return
+	var picture := Image.create_from_data(SHORE, SHORE, false, Image.FORMAT_RF, shore_dots.to_byte_array())
+	if shore_map == null:
+		shore_map = ImageTexture.create_from_image(picture)
+		RenderingServer.global_shader_parameter_set("shore_map", shore_map)
+	else:
+		shore_map.update(picture)
+	RenderingServer.global_shader_parameter_set("shore_at", Vector4(shore_corner.x, shore_corner.y, SHORE * SHORE_STEP, 1.0))
+
+func _tend_shore(delta: float) -> void:
+	shore_wait -= delta
+	if shore_wait > 0.0 or not country:
+		return
+	shore_wait = 1.0
+	if Vector2(pos.x, pos.z).distance_to(shore_mid) > 60.0:
+		var t0 := Time.get_ticks_usec()
+		_make_shore()
+		if OS.is_debug_build() and "--perf" in OS.get_cmdline_user_args():
+			print("shore map made in %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 
 func water_over(p: Vector3) -> float:
 	# How deep the water is over a point: nothing outside the pond, or above its surface.
@@ -1881,7 +1934,7 @@ func _grow_grass(c: Vector3i, d: Dictionary) -> void:
 	# One at a time for each chunk: ground still changing is looked at again when the one under way is done.
 	if growing.has(c):
 		return
-	var out := {}
+	var out := _with_shore({})
 	growing[c] = true
 	_start("grass", c, out, _lay_out_grass.bind(d, out))
 
@@ -1904,7 +1957,7 @@ func _lay_out_grass(d: Dictionary, out: Dictionary) -> void:
 		var turf := minf(colors[i].r, minf(colors[j].r, colors[k].r))
 		if turf < 0.3 + 0.6 * _scatter((verts[i] + verts[j] + verts[k]) / 3.0, 53):
 			continue
-		if minf(normals[i].y, minf(normals[j].y, normals[k].y)) < 0.8 or _drowned(verts[i]):
+		if minf(normals[i].y, minf(normals[j].y, normals[k].y)) < 0.8 or _drowned(verts[i], out):
 			continue
 		if covers[i].x > 0.5: # none under a roof, where the ground's shader lays earth
 			continue
@@ -2164,7 +2217,7 @@ func _scatter_plants(d: Dictionary, out: Dictionary) -> void:
 			if roll >= 0.0:
 				continue
 			var turf := colors[i].r
-			if (kind[2] == 0 and turf < 0.75) or _drowned(at):
+			if (kind[2] == 0 and turf < 0.75) or (not kind[11] and _drowned(at, out)): # stones lie in the shallows too
 				break
 			# Kinds keep to patches of their own.
 			if _patch(at.x * 0.09 + k * 17.3, at.z * 0.09 - k * 9.1) * 0.75 + _patch(at.x * 0.4 + k * 5.0, at.z * 0.4) * 0.25 < 1.0 - (kind[4] + (shade * 0.35 if k == 2 else 0.0)) * 1.15:
@@ -2312,7 +2365,7 @@ func _tend_plants(delta: float) -> void:
 		_set_plants(next, PLANTS.map(func(_k: Array) -> PackedFloat32Array: return PackedFloat32Array()))
 		return
 	planting[next] = true
-	var out := {"crowns": trees.crowns_near(Vector2i(next.x, next.z)) if trees != null else PackedVector4Array()}
+	var out := _with_shore({"crowns": trees.crowns_near(Vector2i(next.x, next.z)) if trees != null else PackedVector4Array()})
 	_start("plants", next, out, _scatter_plants.bind(d, out))
 
 func _rocks_near() -> PackedVector4Array:
@@ -3217,6 +3270,7 @@ func _process(delta: float) -> void:
 	t = _took("grass", t)
 	_tend_plants(delta)
 	_tend_canopy(delta)
+	_tend_shore(delta)
 	t = _took("plants", t)
 	_weather(delta)
 	_light_air()

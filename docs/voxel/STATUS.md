@@ -255,6 +255,15 @@ sun is high. Leafy plants seen a long way (ferns, bushes) have a third of their 
 1920x1080 and sharpened up to that window (0.667), 16.4 ms at noon and 17.5 in the evening. `bench_terrain.gd`
 now waits 45 s for the world to settle before timing.
 
+**The water's edge.** The game keeps a shore map beside the canopy map (`_tend_shore`, `TerrainWorld.shore_map`:
+the level of the country's water over each 3 units of a square 432 across round the player, and for two dots
+beside any water the level of that water; 7.6 ms to make, again when the player has walked 60 units; global
+uniforms `shore_map`, `shore_at`, `terrain_shore.gdshaderinc`). The ground is wet and dark in a band along
+the water's edge, grass and plants are not set out under a lake or river or at its very edge (jobs on other
+threads take the map with them, `_with_shore`; before, only ground below the sea counted and bushes grew on
+lake beds), stones still lie in the shallows, and the water's shader draws a thin broken line of froth that
+laps where it meets the shore.
+
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
 and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.

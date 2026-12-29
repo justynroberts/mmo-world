@@ -60,6 +60,7 @@ uniform float roof_dark = 0.7; // how much of the sky's light is left under a ro
 uniform float seam = 0.18; // how much height decides a join between materials; small is sharp
 
 #include "terrain_canopy.gdshaderinc"
+#include "terrain_shore.gdshaderinc"
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float roofed;
@@ -336,6 +337,11 @@ void fragment() {
 
 	// Damp by the water: darker and smoother, fading as the ground rises from it.
 	float damp = (1.0 - smoothstep(0.05, 0.75, world_pos.y - pond.y + (fine - 0.5) * 0.3)) * step(distance(world_pos.xz, pond.xz), pond.w);
+	// And by the country's lakes, rivers and sea: a band of wet ground along the water's edge, darkest at it.
+	float over_water = world_pos.y - shore_level(world_pos.xz);
+	if (over_water < 2.0) {
+		damp = max(damp, (1.0 - smoothstep(0.03, 0.5, over_water + (fine - 0.5) * 0.22)) * mix(0.3, 1.0, smoothstep(-0.25, 0.0, over_water)));
+	}
 	colour *= mix(vec3(1.0), vec3(0.42, 0.40, 0.38), damp);
 
 	// Rain: what is open to the sky darkens and takes a shine as it soaks, turf least; and water stands in the

@@ -117,6 +117,15 @@ void fragment() {
 	}
 	ROUGHNESS = mix(0.04, 0.16, smoothstep(10.0, 80.0, away));
 	SPECULAR = 0.5;
+	// Where it laps the shore: a thin, broken line of froth that comes a little way up and goes back.
+	if (above && through < 0.4) {
+		float lap = 0.5 + 0.5 * sin(TIME * 0.8 + world_pos.x * 0.31 + world_pos.z * 0.23);
+		float broken = 0.5 + 0.5 * sin(world_pos.x * 7.3 + sin(world_pos.z * 5.1 + TIME * 0.6) * 1.7) * sin(world_pos.z * 6.1 - world_pos.x * 2.3);
+		float froth = smoothstep(0.0, 0.03, through) * (1.0 - smoothstep(0.05, 0.10 + 0.14 * lap, through)) * mix(0.35, 1.0, broken) * 0.6;
+		ALBEDO = mix(ALBEDO, vec3(0.82, 0.84, 0.82), froth);
+		EMISSION *= 1.0 - froth;
+		ROUGHNESS = mix(ROUGHNESS, 0.7, froth);
+	}
 	// No hard line where it meets the shore.
 	ALPHA = smoothstep(0.0, 0.08, through);
 }
