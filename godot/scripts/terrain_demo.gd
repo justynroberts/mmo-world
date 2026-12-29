@@ -1110,6 +1110,8 @@ func water_over(p: Vector3) -> float:
 	if country:
 		# The sea is wherever the land as it was made lies under it: not in a mine dug below it.
 		return maxf(terrain.water_level(p.x, p.z) - p.y, 0.0)
+	if p.y >= water_y:
+		return 0.0
 	var off := Vector2(p.x - pond_at.x, p.z - pond_at.z)
 	var spoke := fposmod(off.angle(), TAU) / TAU * POND_SPOKES
 	var k := int(spoke) % POND_SPOKES
