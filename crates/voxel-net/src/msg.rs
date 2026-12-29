@@ -25,6 +25,8 @@ pub mod key {
     pub const SMOOTH: u16 = 512;
     pub const FLATTEN: u16 = 1024;
     pub const LAMP: u16 = 2048;
+    /// Makes a thing, the step this goes down: `Input::material` is then which recipe (`terrain::craft::RECIPES`).
+    pub const MAKE: u16 = 4096;
 }
 
 /// One step's keys and looking, in the few bytes they travel in.
@@ -162,6 +164,8 @@ pub mod frame {
     pub const OP: u8 = 1;
     pub const CHUNK: u8 = 2;
     pub const FELLED: u8 = 3;
+    /// What they have made and know (`terrain::craft::Kit::bytes`), whenever it changes.
+    pub const KIT: u8 = 4;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +173,7 @@ pub enum Frame {
     Op(Op),
     Chunk(Key, Vec<u8>),
     Felled(u32, u8),
+    Kit(terrain::craft::Kit),
 }
 
 /// No chunk's changes are longer than this: every sample of it, and the runs.
@@ -191,6 +196,10 @@ impl Frame {
                 put_u8(b, frame::FELLED);
                 put_u32(b, *id);
                 put_u8(b, *how);
+            }
+            Frame::Kit(kit) => {
+                put_u8(b, frame::KIT);
+                b.extend_from_slice(&kit.bytes());
             }
         }
     }
@@ -226,6 +235,13 @@ impl Frame {
                     return Ok(None);
                 }
                 Ok(Some((Frame::Felled(u32::from_le_bytes(rest[..4].try_into().unwrap()), rest[4]), 6)))
+            }
+            frame::KIT => {
+                const LONG: usize = terrain::craft::THINGS * 2 + 2;
+                if rest.len() < LONG {
+                    return Ok(None);
+                }
+                terrain::craft::Kit::from_bytes(&rest[..LONG]).map(|k| Some((Frame::Kit(k), 1 + LONG))).ok_or(())
             }
             _ => Err(()),
         }
@@ -427,6 +443,7 @@ mod tests {
             Frame::Chunk((3, -4, 5), vec![1, 2, 3, 4, 5]),
             Frame::Chunk((0, 0, 0), Vec::new()),
             Frame::Felled(0xdead_beef, 2),
+            Frame::Kit(terrain::craft::Kit { made: [1, 2, 3, 4, 500], known: 5, ever: 3 }),
             Frame::Op(Op::fell([1.0, 2.0, 3.0], 4.0, true)),
         ];
         let mut bytes = Vec::new();

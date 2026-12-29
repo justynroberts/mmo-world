@@ -104,6 +104,12 @@ func _run() -> void:
 			_check(down, "fells it in about %d blows" % need)
 			await _wait(1.0)
 			_check(demo.terrain.bag()[9] > 0.0, "and carries its wood (%d)" % int(demo.terrain.bag()[9]))
+			# Wood in the bag is woodworking, and the server makes planks of it when asked.
+			await _until(func(): return demo.terrain.kit()["known"][0]["known"], 5.0)
+			_check(demo.terrain.kit()["known"][0]["known"], "and has learned woodworking by it")
+			demo._make(0)
+			await _until(func(): return demo.terrain.kit()["made"][0] > 0, 5.0)
+			_check(demo.terrain.kit()["made"][0] == 4, "and makes planks of it (%d)" % demo.terrain.kit()["made"][0])
 			await _until(func():
 				_face(home)
 				demo.held_keys = 1 | 64

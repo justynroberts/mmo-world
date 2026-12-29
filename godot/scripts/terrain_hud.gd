@@ -27,6 +27,11 @@ var where := ""
 var warning := ""
 var bag: Array = []         # what is carried: {name, count, colour, held}
 var worth := 0              # and what it would all fetch, in coin
+var making_open := false    # the list of what can be made is up
+var making: Array = []      # its rows: {name, needs, what, why, can, known}
+var knows: Array = []       # what there is to know: {name, known, how}
+var learned := ""           # what has just come to be known, said large for a while
+var learned_for := 0.0
 var words: Font
 
 func _ready() -> void:
@@ -34,7 +39,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	words = ThemeDB.fallback_font
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	learned_for = maxf(learned_for - delta, 0.0)
 	queue_redraw()
 
 func _text(at: Vector2, what: String, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
@@ -82,10 +88,46 @@ func _draw() -> void:
 			_text(r.position + Vector2(22.0, 29.0), str(b["count"]), 14, INK)
 		if worth > 0:
 			_text(Vector2(x, s.y - 52.0), "worth %d" % worth, 12, DIM)
+	if making_open:
+		_making(s)
+	if learned_for > 0.0:
+		var fade := clampf(learned_for, 0.0, 1.0)
+		_text(Vector2(0.0, 118.0), "Learned", 12, Color(DIM, DIM.a * fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		_text(Vector2(0.0, 144.0), learned, 22, Color(INK, fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if warning != "":
 		_text(Vector2(0.0, 74.0), warning, 15, Color(1.0, 0.82, 0.45), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0.0, 0.0, 0.0, clampf(dark, 0.0, 1.0)))
+
+func _making(s: Vector2) -> void:
+	# What can be made, down the left: a row for each thing, its number the key that makes it.
+	var wide := 372.0
+	var row := 44.0
+	var tall := 34.0 + row * making.size() + 38.0
+	for k: Dictionary in knows:
+		tall += 22.0 if k["known"] else 36.0
+	var at := Vector2(18.0, maxf((s.y - tall) * 0.5, 96.0))
+	draw_rect(Rect2(at, Vector2(wide, tall)), Color(BACK, 0.82))
+	_text(at + Vector2(12.0, 21.0), "Making", 14, INK)
+	_text(at + Vector2(12.0, 21.0), "Tab closes", 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
+	var y := at.y + 34.0
+	for i in making.size():
+		var m: Dictionary = making[i]
+		var ink := INK if m["can"] else DIM
+		draw_rect(Rect2(at.x + 12.0, y + 2.0, 20.0, 20.0), Color(INK, 0.9 if m["can"] else 0.12))
+		draw_string(words, Vector2(at.x + 12.0, y + 17.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 13, Color(0.05, 0.06, 0.07) if m["can"] else DIM)
+		_text(Vector2(at.x + 42.0, y + 15.0), m["name"], 14, ink)
+		_text(Vector2(at.x + 42.0, y + 15.0), m["needs"], 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 54.0)
+		_text(Vector2(at.x + 42.0, y + 32.0), m["why"] if m["why"] != "" else m["what"], 11, Color(1.0, 0.82, 0.45, 0.8) if m["why"] != "" and m["known"] else DIM)
+		y += row
+	y += 10.0
+	_text(Vector2(at.x + 12.0, y + 8.0), "Known", 12, DIM)
+	y += 18.0
+	for k: Dictionary in knows:
+		_text(Vector2(at.x + 12.0, y + 10.0), k["name"], 12, INK if k["known"] else DIM)
+		if not k["known"]:
+			_text(Vector2(at.x + 12.0, y + 25.0), "to learn it: " + k["how"], 11, DIM)
+		y += 22.0 if k["known"] else 36.0
 
 func _compass(s: Vector2) -> void:
 	# A strip of the horizon, the way faced in the middle.

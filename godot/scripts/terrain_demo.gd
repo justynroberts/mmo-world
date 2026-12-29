@@ -158,6 +158,7 @@ var far_material: ShaderMaterial
 var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
 var far_wanted := {}
 var far_wait := 0.0
+const MADE_COLOURS := [Color(0.72, 0.56, 0.36), Color(0.62, 0.60, 0.56), Color(0.50, 0.48, 0.44), Color(0.80, 0.52, 0.26), Color(0.80, 0.52, 0.26)]
 const KEEP := "user://country.save" # what was dug, where the player is and what they carry (`-- --fresh`: neither read nor written)
 var keep_wait := 60.0
 var kept := {}
@@ -226,6 +227,9 @@ var start_pos := Vector3.ZERO     # where the game starts, and where the fallen 
 const FALL_HARMS := 9.5           # landing faster than this hurts (a drop of about 4.6 units)
 const BREATH_SECS := 22.0         # how long a breath lasts
 
+var made := PackedInt32Array()    # what has been made, a count for each of `made_names`
+var made_names := PackedStringArray()
+var know_wait := 0.0
 var chop_key := false             # a blow at a tree goes to the server this step
 var online := false               # in a world a voxel-server keeps, and not one of our own
 var net := {}                     # what the last step of it said (`TerrainWorld.net_step`)
@@ -373,6 +377,7 @@ func _ready() -> void:
 		day = kept["day"]
 		clock = kept["clock"]
 		terrain.bag_set(kept["bag"])
+		terrain.kit_set(kept.get("kit", PackedByteArray()))
 		_set_day()
 
 	# Every chunk with ground in it, and the ones just below and west and north of them, which carry
@@ -1449,7 +1454,7 @@ func _keep_now() -> void:
 	var f := FileAccess.open(KEEP + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled})
+	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled, "kit": terrain.kit_bytes()})
 	f.store_32(raw.size())
 	if raw.size() > 0:
 		f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
@@ -2291,6 +2296,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_draw_at(1.0)
 			KEY_F1:
 				help.visible = not help.visible
+			KEY_TAB:
+				hud.making_open = not hud.making_open
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open:
+				_make(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				fill_with = event.physical_keycode - KEY_1
 			KEY_BRACKETLEFT:
@@ -2377,9 +2386,40 @@ func _tools(delta: float) -> void:
 	else:
 		_edited(terrain.smooth(hit, brush * 1.5, 0.8))
 
+func _make(recipe: int) -> void:
+	# Makes a thing out of what is carried, if it is known how and there is enough.
+	var kit: Dictionary = terrain.kit()
+	if recipe >= kit["recipes"].size():
+		return
+	var r: Dictionary = kit["recipes"][recipe]
+	if not r["can"]:
+		dig_note = "%s: %s" % [(r["makes"] as String).capitalize(), r["why"]]
+		dig_note_for = 2.5
+		return
+	if terrain.make(recipe) == "":
+		dig_note = "Made %s" % ("%d %s" % [r["count"], r["makes"]] if r["count"] > 1 else "a %s" % r["makes"])
+		dig_note_for = 2.0
+		body.act(TerrainFigure.FILL)
+
+func _knowing() -> void:
+	# What has come to be known is said, and the list of what can be made kept as it is.
+	var news: PackedStringArray = terrain.learned()
+	if not news.is_empty():
+		hud.learned = ", ".join(news)
+		hud.learned_for = 5.0
+	var kit: Dictionary = terrain.kit()
+	made = kit["made"]
+	made_names = kit["things"]
+	if not hud.making_open:
+		return
+	hud.making.clear()
+	for r: Dictionary in kit["recipes"]:
+		hud.making.append({"name": ("%d %s" % [r["count"], r["makes"]] if r["count"] > 1 else r["makes"]).capitalize(), "needs": r["needs"], "what": r["what"], "why": r["why"], "can": r["can"], "known": r["known"]})
+	hud.knows = kit["known"]
+
 func _chop(tree: Dictionary, at: Vector3) -> void:
 	# Felling: blow after blow at the trunk, and then it goes.
-	var need: int = trees.blows(tree)
+	var need: int = terrain.tree_blows(trees.blows(tree))
 	var done: int = int(chopped.get(tree["id"], 0)) + 1
 	chopped[tree["id"]] = done
 	act_wait = 0.62
@@ -2569,7 +2609,7 @@ func _chop_along() -> void:
 	if t >= 0.0 and t <= tree["t"]:
 		return
 	# The key goes this step, and the blow lands; then the hands are busy until the next.
-	var need: int = trees.blows(tree)
+	var need: int = terrain.tree_blows(trees.blows(tree))
 	var done: int = mini(int(chopped.get(tree["id"], 0)) + 1, need)
 	chopped[tree["id"]] = done
 	chop_key = true
@@ -2905,7 +2945,14 @@ func _wellbeing(delta: float) -> void:
 		worth += carried[k] * WORTH[k]
 		if carried[k] >= 0.5 or k == fill_with:
 			hud.bag.append({"name": "%d %s" % [k + 1, MATERIALS[k]], "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
+	for k in made.size():
+		if made[k] > 0:
+			hud.bag.append({"name": made_names[k], "count": made[k], "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
 	hud.worth = int(worth)
+	know_wait -= delta
+	if know_wait <= 0.0:
+		know_wait = 0.25
+		_knowing()
 	hud.marks.clear()
 	for id in people:
 		var to: Vector3 = people[id].position - pos
@@ -2968,7 +3015,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material  [ ] brush\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material  [ ] brush  Tab make things\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

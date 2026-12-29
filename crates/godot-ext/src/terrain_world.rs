@@ -25,6 +25,11 @@ struct TerrainWorld {
     net: Option<Client>,
     /// What is carried, alone: see `bag`.
     bag: terrain::bag::Bag,
+    /// What has been made and is known, alone: see `kit`. A thing to ask the server to make, and what has come to
+    /// be known since `learned` was last asked.
+    kit: terrain::craft::Kit,
+    make_next: Option<u8>,
+    news_known: u8,
     /// The country's ground coming in round the player: see `stream`.
     stream: Option<Stream>,
 }
@@ -114,11 +119,16 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), stream: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, news_known: 0, stream: None }
     }
 }
 
 impl TerrainWorld {
+    /// What has been made and is known: the server's word in a joined world.
+    fn kit_now(&self) -> terrain::craft::Kit {
+        self.net.as_ref().map_or(self.kit, |c| c.kit)
+    }
+
     /// A body as Godot is given it, shown at `shown`.
     fn told(b: &Body, shown: [f32; 3], felt: Felt) -> VarDictionary {
         let mut d = VarDictionary::new();
@@ -480,12 +490,13 @@ impl TerrainWorld {
             d.set("why", "not joined");
             return d;
         };
+        let make = self.make_next.take();
         let input = Input {
-            keys: keys as u16,
+            keys: keys as u16 | if make.is_some() { voxel_net::msg::key::MAKE } else { 0 },
             yaw: pack_yaw(yaw as f32),
             pitch: pack_pitch(pitch as f32),
             brush: (brush * 4.0).round().clamp(0.0, 255.0) as u8,
-            material: material.clamp(0, 255) as u8,
+            material: make.unwrap_or(material.clamp(0, 255) as u8),
         };
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1]));
@@ -504,6 +515,7 @@ impl TerrainWorld {
             fell.push(&e.to_variant());
         }
         d.set("fell", &fell);
+        self.news_known |= news.learned;
         d.set("down", &PackedInt64Array::from_iter(news.down.iter().flat_map(|(id, how)| [*id as i64, *how as i64])));
         let mut ops = VarArray::new();
         for o in &news.ops {
@@ -634,10 +646,108 @@ impl TerrainWorld {
         }
     }
 
-    /// How long a blow of the pick takes on the ground a dig of `radius` at `center` would strike, in seconds.
+    /// How long a blow of the pick in hand takes on the ground a dig of `radius` at `center` would strike, in
+    /// seconds.
     #[func]
     fn effort(&self, center: Vector3, radius: f64) -> f64 {
-        terrain::bag::effort(&self.w.tally(to_engine(center), radius as f32)) as f64
+        (terrain::bag::effort(&self.w.tally(to_engine(center), radius as f32)) * self.kit_now().pick()) as f64
+    }
+
+    /// How many blows fell a tree that takes `blows` with nothing better than the first pick.
+    #[func]
+    fn tree_blows(&self, blows: i64) -> i64 {
+        self.kit_now().blows(blows.max(0) as u32) as i64
+    }
+
+    /// What has been made and is known (`terrain::craft`): `made`, a count for each of `things`; `known`, each
+    /// {name, known, how: how it is come by}; and `recipes`, each {makes, count, what: what it is for, needs: what
+    /// it takes as text, knows: the knowledge it wants, known, can: whether it can be made now, why: why not}.
+    #[func]
+    fn kit(&self) -> VarDictionary {
+        use terrain::craft::{Why, KNOWN_HOW, KNOWN_NAMES, RECIPES, THING_NAMES};
+        let kit = self.kit_now();
+        let bag: terrain::bag::Bag = match &self.net {
+            Some(c) => c.bag.map(|n| n as f32),
+            None => self.bag,
+        };
+        let mut d = VarDictionary::new();
+        d.set("made", &PackedInt32Array::from_iter(kit.made.iter().map(|n| *n as i32)));
+        d.set("things", &PackedStringArray::from_iter(THING_NAMES.iter().map(|n| GString::from(*n))));
+        let mut known = VarArray::new();
+        for (k, name) in KNOWN_NAMES.iter().enumerate() {
+            let mut e = VarDictionary::new();
+            e.set("name", *name);
+            e.set("known", kit.knows(k as u8));
+            e.set("how", KNOWN_HOW[k]);
+            known.push(&e.to_variant());
+        }
+        d.set("known", &known);
+        let mut recipes = VarArray::new();
+        for (k, r) in RECIPES.iter().enumerate() {
+            let mut e = VarDictionary::new();
+            let needs: Vec<String> = r.needs.iter().map(|(m, n)| format!("{} {}", *n as i32, terrain::demo::NAMES[*m as usize])).collect();
+            let can = kit.can(&bag, k);
+            e.set("makes", THING_NAMES[r.makes]);
+            e.set("count", r.count as i64);
+            e.set("what", r.what);
+            e.set("needs", needs.join(", ").as_str());
+            e.set("knows", KNOWN_NAMES[r.knows as usize]);
+            e.set("known", kit.knows(r.knows));
+            e.set("can", can.is_ok());
+            e.set("why", match can {
+                Ok(()) => String::new(),
+                Err(Why::NotKnown) => format!("not known: {}", KNOWN_HOW[r.knows as usize]),
+                Err(Why::Lacks(m)) => format!("needs more {}", terrain::demo::NAMES[m as usize]),
+                Err(Why::HasOne) => "one is enough".to_string(),
+                Err(Why::NoSuchThing) => "no such thing".to_string(),
+            }.as_str());
+            recipes.push(&e.to_variant());
+        }
+        d.set("recipes", &recipes);
+        d
+    }
+
+    /// Makes a recipe (its place in `kit`'s `recipes`) out of the bag. In a joined world the server is asked, and
+    /// `kit` shows it when it has. Returns why it cannot be made, or "".
+    #[func]
+    fn make(&mut self, recipe: i64) -> GString {
+        let recipe = recipe.clamp(0, 255) as usize;
+        let bag: terrain::bag::Bag = match &self.net {
+            Some(c) => c.bag.map(|n| n as f32),
+            None => self.bag,
+        };
+        if let Err(why) = self.kit_now().can(&bag, recipe) {
+            return GString::from(&format!("{why:?}"));
+        }
+        if self.net.is_some() {
+            self.make_next = Some(recipe as u8);
+        } else {
+            let _ = self.kit.make(&mut self.bag, recipe);
+        }
+        "".into()
+    }
+
+    /// The names of what has come to be known since this was last asked: found out from what is carried and
+    /// made, or in a joined world as the server says (which also teaches by standing near somebody making).
+    #[func]
+    fn learned(&mut self) -> PackedStringArray {
+        if self.net.is_none() {
+            self.news_known |= self.kit.discover(&self.bag);
+        }
+        let new = std::mem::take(&mut self.news_known);
+        PackedStringArray::from_iter(terrain::craft::KNOWN_NAMES.iter().enumerate().filter(|(k, _)| new >> k & 1 == 1).map(|(_, n)| GString::from(*n)))
+    }
+
+    /// The kit as it is kept, and put back (alone only).
+    #[func]
+    fn kit_bytes(&self) -> PackedByteArray {
+        PackedByteArray::from(&self.kit_now().bytes()[..])
+    }
+    #[func]
+    fn kit_set(&mut self, bytes: PackedByteArray) {
+        if let Some(kit) = terrain::craft::Kit::from_bytes(bytes.as_slice()) {
+            self.kit = kit;
+        }
     }
 
     /// Puts so much of a material into the bag (or takes it out, below nothing never). Alone only.

@@ -30,6 +30,8 @@ const BRUSH: (f32, f32) = (0.5, 6.0);
 /// An axe reaches less far than a pick, and a blow of it takes this many steps.
 const AXE_REACH: f32 = 3.2;
 const AXE_EVERY: u32 = 37;
+/// Somebody this near one who makes a thing learns how it is made.
+const TEACH_REACH: f32 = 5.0;
 /// Loose ground slumps at this many places at once, this often, this much, and for no longer than this.
 const SITES_MOST: usize = 24;
 const SLUMP_EVERY: u32 = 3;
@@ -107,6 +109,8 @@ struct Player {
     bag: terrain::bag::Bag,
     /// The tree they are felling, and how many blows it has had.
     chop: (u32, u32),
+    /// What they have made and know.
+    kit: terrain::craft::Kit,
 }
 
 impl Player {
@@ -231,6 +235,10 @@ impl Server {
         self.players.values().find(|p| p.id == id).map(|p| p.bag)
     }
     /// How many seats are taken, those still being sent the ground among them.
+    /// What somebody has made and knows.
+    pub fn kit_of(&self, id: u16) -> Option<terrain::craft::Kit> {
+        self.players.values().find(|p| p.id == id).map(|p| p.kit)
+    }
     pub fn seats(&self) -> usize {
         self.players.len()
     }
@@ -252,6 +260,12 @@ impl Server {
     }
     pub fn waiting_for(&self, id: u16) -> usize {
         self.players.values().find(|p| p.id == id).map_or(0, |p| p.out.len() + p.stale.len())
+    }
+    /// Gives somebody so much of a material: for trying things, and for whoever runs the world.
+    pub fn give(&mut self, id: u16, material: u8, much: f32) {
+        if let Some(p) = self.players.values_mut().find(|p| p.id == id) {
+            p.bag[material as usize] = (p.bag[material as usize] + much).clamp(0.0, 60000.0);
+        }
     }
     /// Puts somebody elsewhere: for trying things, and for whoever runs the world.
     pub fn put(&mut self, id: u16, at: Vec3) {
@@ -607,6 +621,7 @@ impl Server {
             tool_wait: 0,
             bag: terrain::bag::starting(),
             chop: (0, 0),
+            kit: Default::default(),
         };
         // The ground as it stands: all of a square, and of a country what is near (`look`).
         if self.country.is_none() {
@@ -702,6 +717,7 @@ impl Server {
             };
             p.allowed -= 1.0;
             p.done = n;
+            let make = i.has(key::MAKE) && !p.last.has(key::MAKE);
             p.last = i;
             p.tool_wait = p.tool_wait.saturating_sub(1);
             p.body.step(&place, &i.wish(), DT);
@@ -709,6 +725,33 @@ impl Server {
                 let body = p.body;
                 let wait = self.tool(sid, &body, &i);
                 self.players.get_mut(&sid).unwrap().tool_wait = wait;
+            }
+            if make {
+                self.make(sid, i.material as usize);
+            }
+            // What they carry may have shown them something.
+            let p = self.players.get_mut(&sid).unwrap();
+            if p.kit.discover(&p.bag) != 0 {
+                let kit = Frame::Kit(p.kit);
+                p.push(&kit);
+            }
+        }
+    }
+
+    /// Makes a thing out of what a player carries. Whoever stands by and sees it made knows how it is done.
+    fn make(&mut self, sid: u32, recipe: usize) {
+        let p = self.players.get_mut(&sid).unwrap();
+        if p.kit.make(&mut p.bag, recipe).is_err() {
+            return;
+        }
+        let (kit, at, id) = (Frame::Kit(p.kit), p.body.pos, p.id);
+        p.push(&kit);
+        self.news.push(format!("player {id} makes {}", terrain::craft::THING_NAMES[terrain::craft::RECIPES[recipe].makes]));
+        for o in self.players.values_mut() {
+            let far = (0..3).map(|k| (o.body.pos[k] - at[k]).powi(2)).sum::<f32>().sqrt();
+            if o.id != id && o.is_in() && far < TEACH_REACH && o.kit.taught(recipe) {
+                let kit = Frame::Kit(o.kit);
+                o.push(&kit);
             }
         }
     }
@@ -723,7 +766,7 @@ impl Server {
                 if ground.map_or(true, |t| far < t) {
                     let p = self.players.get_mut(&sid).unwrap();
                     p.chop = (tree.id, if p.chop.0 == tree.id { p.chop.1 + 1 } else { 1 });
-                    if p.chop.1 >= tree.blows() {
+                    if p.chop.1 >= p.kit.blows(tree.blows()) {
                         // Away from whoever cut it.
                         self.fell(&tree, dir[1].atan2(dir[0]), false, sid);
                     }
@@ -782,7 +825,7 @@ impl Server {
         }
         // A blow of the pick takes as long as what it struck is hard.
         if i.has(key::DIG) {
-            ((terrain::bag::effort(&before) / DT).round() as u32).max(TOOL_EVERY)
+            ((terrain::bag::effort(&before) * self.players[&sid].kit.pick() / DT).round() as u32).max(TOOL_EVERY)
         } else {
             TOOL_EVERY
         }

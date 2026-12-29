@@ -23,6 +23,7 @@ pub mod bag;
 pub mod body;
 pub mod changes;
 pub mod chunk;
+pub mod craft;
 pub mod demo;
 pub mod edit;
 pub mod hydro;

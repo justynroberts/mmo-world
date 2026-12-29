@@ -228,6 +228,27 @@ to look at.
 Not done: wood cannot be built with or made into anything yet; trees do not grow back; only the country has
 them (not the old square, nor the server); nothing shows a blow landing on the trunk (no chips, no shake).
 
+## Making things, and knowing how (2026-12-29)
+
+`crates/terrain/src/craft.rs`, the same rules for the server and a player alone. A kit (`Kit`) is what somebody
+has made (planks, bricks, a stone axe, a bronze pick, a bronze axe) and what they know. Knowledge opens recipes
+and never stops anybody digging. It comes by doing (`discover`, from what is carried and made): wood in the bag is
+woodworking, 20 of rock is stone cutting, having made planks and bricks is tool making, and bronze ore with coal to
+smelt it is bronze working. It comes by being taught: whoever stands within 5 units of somebody making a thing has
+learned what it takes (`Server::make`, `Kit::taught`). Learning from something found is not built.
+
+- Tab lists what can be made and what there is to know and how; a number makes it. What is learned is said large.
+- A stone axe fells a tree in two thirds of the blows, a bronze axe in a third; a bronze pick digs nearly twice as
+  fast (`Kit::blows`, `Kit::pick`, used by the server and `TerrainWorld.effort`/`tree_blows`).
+- Together: a client asks with one step of `key::MAKE` (the recipe in `Input::material`), the server makes it out of
+  the bag it keeps and sends the kit in the player's stream when it changes (`Frame::Kit`). Alone it is kept in
+  the country's save.
+- Tested: `craft::tests`, `what_is_made_is_known_and_taught` (two players through the server), and
+  `scripts/check_country.sh` fells a tree, learns woodworking by it and makes planks with the real game.
+
+Not done: planks and bricks cannot be built with yet (they want ground materials of their own, laid as blocks);
+tools do not wear; nothing is learned from things found; a server forgets a player's kit when they leave.
+
 ## A country too big to hold (2026-12-29)
 
 The plan for a map bigger than any one machine should hold, and its first stage, which is built.
@@ -396,7 +417,7 @@ the full house took 1.7 MB and 11 seconds).
    others are; a trader who buys ore is the first use for the coin.
 3. The country (see "A country too big to hold"): what is left is its save by region, accounts (a player's place
    and bag kept), and making it what plays by default.
-4. Knowledge: anything learned, taught or discovered, kept by the server against a player as a set of named
+4. **Begun** (see "Making things, and knowing how"). Knowledge: anything learned, taught or discovered, kept by the server against a player as a set of named
    things known. It gates what can be made, not what can be dug. Early ones: shaping stone into brick-sized
    blocks; tools of wood, then of bronze (a better pick strikes faster: `bag::BLOW` times a tool's factor).
    Three ways to come by one: discovered by doing (enough rock dug, a first seam struck), taught by another

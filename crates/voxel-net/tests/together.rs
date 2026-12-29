@@ -150,6 +150,45 @@ fn what_is_dug_is_carried() {
     assert_eq!(all[0].client.bag, dug.map(|n| n as u16));
 }
 
+/// What is carried shows how a thing is made, the server makes it out of the bag, and whoever stands by has
+/// learned how by watching.
+#[test]
+fn what_is_made_is_known_and_taught() {
+    use terrain::craft::{BRICK, PLANK, STONECUT, STONE_AXE, TOOLS, WOODWORK};
+    use terrain::demo::{ROCK, WOOD};
+    let mut s = server();
+    let mut all = vec![Person::new(&s, 5, 1, 1, 0.05), Person::new(&s, 6, 1, 1, 0.05)];
+    wait_to_play(&mut s, &mut all);
+    let (a, b) = (all[0].client.id, all[1].client.id);
+    let make = |s: &mut Server, all: &mut Vec<Person>, recipe: u8| {
+        all[0].input = Input { keys: key::MAKE, material: recipe, ..all[0].input };
+        go(s, all, 1);
+        all[0].input = Input { keys: 0, material: 1, ..all[0].input };
+        go(s, all, 40);
+    };
+    // Knowing nothing, asking makes nothing.
+    make(&mut s, &mut all, 0);
+    assert_eq!(s.kit_of(a).unwrap(), Default::default());
+    s.give(a, WOOD, 6.0);
+    s.give(a, ROCK, 24.0);
+    go(&mut s, &mut all, 40);
+    let kit = s.kit_of(a).unwrap();
+    assert!(kit.knows(WOODWORK) && kit.knows(STONECUT) && !kit.knows(TOOLS), "{kit:?}");
+    assert_eq!(all[0].client.kit, kit, "not told what they know");
+    make(&mut s, &mut all, 0);
+    make(&mut s, &mut all, 1);
+    make(&mut s, &mut all, 2);
+    let kit = s.kit_of(a).unwrap();
+    assert_eq!((kit.made[PLANK], kit.made[BRICK], kit.made[STONE_AXE]), (4, 4, 1), "{kit:?}");
+    assert_eq!(all[0].client.kit, kit);
+    assert_eq!(s.bag_of(a).unwrap()[WOOD as usize], 2.0);
+    assert_eq!(all[0].client.bag[WOOD as usize], 2);
+    // The one beside them made nothing and carries nothing, and knows all three for having watched.
+    let theirs = s.kit_of(b).unwrap();
+    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 5], "{theirs:?}");
+    assert_eq!(all[1].client.kit, theirs);
+}
+
 fn go(s: &mut Server, all: &mut [Person], steps: u32) {
     for _ in 0..steps {
         s.step();

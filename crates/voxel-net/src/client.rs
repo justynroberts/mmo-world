@@ -39,6 +39,8 @@ pub struct News {
     /// found already down on coming near: each one's number, and 1 for a stump left or 2 for none.
     pub fell: Vec<Op>,
     pub down: Vec<(u32, u8)>,
+    /// What has just come to be known: a bit for each (`terrain::craft`).
+    pub learned: u8,
     pub felt: Felt,
 }
 
@@ -80,6 +82,8 @@ pub struct Client {
     pub tally: Tally,
     /// What the server says we carry of each material.
     pub bag: [u16; crate::msg::BAG],
+    /// What the server says we have made and know.
+    pub kit: terrain::craft::Kit,
 }
 
 impl Client {
@@ -111,6 +115,7 @@ impl Client {
             seen: BTreeMap::new(),
             tally: Tally::default(),
             bag: [0; crate::msg::BAG],
+            kit: Default::default(),
         })
     }
 
@@ -268,6 +273,10 @@ impl Client {
                             }
                         }
                         Frame::Felled(id, how) => news.down.push((id, how)),
+                        Frame::Kit(kit) => {
+                            news.learned |= kit.known & !self.kit.known;
+                            self.kit = kit;
+                        }
                     }
                 }
                 Ok(None) => break,
