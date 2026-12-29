@@ -157,16 +157,16 @@ func _line(out: Image, from: Vector2, to: Vector2, thick: float) -> void:
 					if x >= 0 and y >= 0 and x < out.get_width() and y < out.get_height():
 						out.set_pixel(x, y, Color(0.2, 0.15, 0.1, 1.0))
 
-func _leaf(out: Image, corner: Vector2, scan: Image, foot: Vector2, scan_up: Vector2, at: Vector2, way: Vector2, size: float, light: float, hue: float) -> void:
+func _leaf(out: Image, corner: Vector2, scan: Image, foot: Vector2, scan_up: Vector2, at: Vector2, way: Vector2, size: float, light: float, hue: float, box := Vector2(CELL, CELL), long := LEAF_LONG) -> void:
 	# One leaf set down with its stalk's foot at `at`, pointing `way`.
 	var turn := way.angle() - scan_up.angle()
-	var reach := LEAF_LONG * size * 1.15
-	var mid := at + way * LEAF_LONG * size * 0.5
+	var reach := long * size * 1.15
+	var mid := at + way * long * size * 0.5
 	var w := scan.get_width()
 	var h := scan.get_height()
 	var warm := Color(lerpf(0.94, 1.16, hue), lerpf(0.97, 1.05, hue), lerpf(1.04, 0.84, hue))
-	for y in range(maxi(int(mid.y - reach), int(corner.y) + 2), mini(int(mid.y + reach), int(corner.y) + CELL - 2)):
-		for x in range(maxi(int(mid.x - reach), int(corner.x) + 2), mini(int(mid.x + reach), int(corner.x) + CELL - 2)):
+	for y in range(maxi(int(mid.y - reach), int(corner.y) + 2), mini(int(mid.y + reach), int(corner.y + box.y) - 2)):
+		for x in range(maxi(int(mid.x - reach), int(corner.x) + 2), mini(int(mid.x + reach), int(corner.x + box.x) - 2)):
 			var from := (Vector2(x, y) - at).rotated(-turn) / size + foot
 			var fx := int(floorf(from.x))
 			var fy := int(floorf(from.y))
@@ -183,8 +183,47 @@ func _leaf(out: Image, corner: Vector2, scan: Image, foot: Vector2, scan_up: Vec
 			var a := c.a + keep
 			out.set_pixel(x, y, Color((over.r * c.a + under.r * keep) / a, (over.g * c.a + under.g * keep) / a, (over.b * c.a + under.b * keep) / a, a))
 
+# ---- fir boughs ----
+
+# Where the four twigs lie in the scan (`TerrainTrees.TWIGS`), as shares of the picture.
+const TWIG_BOXES := [Rect2(0.19, 0.04, 0.24, 0.275), Rect2(0.65, 0.04, 0.29, 0.33), Rect2(0.31, 0.40, 0.335, 0.38), Rect2(0.635, 0.455, 0.32, 0.38)]
+
+func _fir_boughs(scan: Image) -> Image:
+	# The scan's twigs are thin sprigs, and a fir built of them was a pole with wisps on it. Each is made a bough:
+	# itself, with a dozen smaller copies of itself set out either side of its stem and one at its tip. Each stays
+	# in its own part of the picture, foot at the bottom, so the trees are built as before.
+	var w := scan.get_width()
+	var out: Image = scan.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261231
+	for box: Rect2 in TWIG_BOXES:
+		var corner := (box.position * w).floor()
+		var size := (box.size * w).floor()
+		var twig := Image.create(int(size.x), int(size.y), false, Image.FORMAT_RGBA8)
+		for y in int(size.y):
+			for x in int(size.x):
+				var c := scan.get_pixel(int(corner.x) + x, int(corner.y) + y)
+				twig.set_pixel(x, y, Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a))
+				out.set_pixel(int(corner.x) + x, int(corner.y) + y, Color(c.r * 0.72, c.g * 0.72, c.b * 0.72, c.a)) # the first, underneath and darkest
+		var foot := Vector2(size.x * 0.5, size.y - 2.0)
+		var n := 13
+		for k in n:
+			var t := lerpf(0.1, 0.86, float(k) / (n - 1))
+			var side := 1.0 if k % 2 == 0 else -1.0
+			var at := corner + Vector2(size.x * 0.5, size.y * (1.0 - t))
+			var lean := side * deg_to_rad(lerpf(68.0, 40.0, t) + rng.randf_range(-8, 8))
+			var small := lerpf(0.56, 0.34, t) * rng.randf_range(0.9, 1.1)
+			_leaf(out, corner, twig, foot, Vector2.UP, at, Vector2.UP.rotated(lean), small, lerpf(0.8, 1.05, rng.randf()), 0.35, size, size.y)
+		_leaf(out, corner, twig, foot, Vector2.UP, corner + Vector2(size.x * 0.5, size.y * 0.42), Vector2.UP, 0.55, 1.0, 0.35, size, size.y)
+	return out
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "--firs" in args:
+		# From the scan kept beside this tool (the fir twigs as `--from` first made them).
+		var scan := Image.load_from_file(ProjectSettings.globalize_path("res://tools/src/fir_twigs_scan.png"))
+		scan.convert(Image.FORMAT_RGBA8)
+		_save(_fir_boughs(scan), "res://textures/trees/fir_cards.png")
 	if "--leaves" in args:
 		# DIR holds LeafSet005_1K-JPG_Color.jpg and LeafSet005_1K-JPG_Opacity.jpg (ambientCG, CC0).
 		var dir: String = args[args.find("--leaves") + 1]

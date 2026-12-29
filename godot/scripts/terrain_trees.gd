@@ -66,8 +66,8 @@ func _init() -> void:
 	var far_leaves := []
 	for far in [false, true]:
 		(far_leaves if far else leaves).append_array([
-			_leaves(far, "res://textures/trees/broadleaf_cards.png", Vector3(0.56, 0.50, 0.30), Vector3(0.55, 0.7, 0.2), Vector3(0.024, 0.017, 0.012), 0.05),
-			_leaves(far, "res://textures/trees/fir_cards.png", Vector3(0.42, 0.56, 0.44), Vector3(0.3, 0.42, 0.16), Vector3(0.02, 0.014, 0.01), 0.025)])
+			_leaves(far, "res://textures/trees/broadleaf_cards.png", Vector3(0.56, 0.50, 0.30), Vector3(0.55, 0.7, 0.2), Vector3(0.075, 0.058, 0.044), 0.05),
+			_leaves(far, "res://textures/trees/fir_cards.png", Vector3(0.42, 0.56, 0.44), Vector3(0.3, 0.42, 0.16), Vector3(0.06, 0.045, 0.034), 0.025)])
 	for kind in 2:
 		for shape in SHAPES[kind]:
 			var rng := RandomNumberGenerator.new()
@@ -93,7 +93,7 @@ func _init() -> void:
 			_plain_broad(rng, further, 11, 1.38)
 		else:
 			_plain_fir(rng, far, 12, 5, 1.0)
-			_plain_fir(rng, further, 6, 4, 1.3)
+			_plain_fir(rng, further, 8, 4, 1.3)
 		for pair: Array in [[far, plain], [further, plainer]]:
 			var far_mesh := ArrayMesh.new()
 			far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pair[0].arrays(false))
@@ -352,7 +352,7 @@ func _plain_broad(rng: RandomNumberGenerator, p: Part, n: int, bigger: float) ->
 	# From far off: a post and a couple of dozen big sprays for a crown.
 	var tall: float = TALL[BROAD]
 	var g: float = GIRTH[BROAD]
-	_tube(p, [Vector3(0, -0.6, 0), Vector3(0, tall * 0.34, 0), Vector3(0, tall * 0.72, 0)], [g * 1.5, g * 0.8, g * 0.22], 5)
+	_tube(p, [Vector3(0, -0.6, 0), Vector3(0, tall * 0.34, 0), Vector3(0, tall * 0.72, 0)], [g * 1.2, g * 0.72, g * 0.22], 5)
 	var heart := Vector3(0, tall * 0.66, 0)
 	for i in n:
 		var y := 1.0 - 2.0 * (i + 0.5) / n
@@ -372,7 +372,8 @@ func _plain_fir(rng: RandomNumberGenerator, p: Part, tiers: int, round: int, big
 		var reach := lerpf(4.1, 0.9, pow(t, 0.8)) * bigger
 		for k in round:
 			var a := i * 0.9 + TAU * k / float(round)
-			var lift := lerpf(-0.3, 0.35, t)
+			# Hanging, as a fir's boughs do: and so seen from the side, where level ones were lines.
+			var lift := lerpf(-0.6, -0.05, t)
 			var out := Vector3(cos(a) * cos(lift), sin(lift), sin(a) * cos(lift))
 			_card(p, Vector3(0, h, 0), out, out.cross(Vector3.UP).normalized(), reach, reach * 1.45 * bigger, TWIGS[2 + (i + k) % 2], true, false, Vector3(0, h - 1.0, 0), rng.randf(), Vector2(0.2, 1.0), 0.3)
 	for k in 2:

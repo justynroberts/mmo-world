@@ -290,6 +290,11 @@ than the scan) is 1.1 for them and their tint warmer. No change to the trees' sh
 colour mixed in), and the short blades of a near tuft are 1.7 times as broad: a meadow looked down on is no
 longer blades standing on green felt. Grass under a high sun is less bleached (less straw, less shine).
 
+**Firs with boughs.** The fir's pictures were thin sprigs and a fir far off was a pole with wisps on it. Each
+sprig is now a bough of a dozen of itself (`make_tree_cards.gd --firs`), far firs' boughs hang (level, they
+were lines seen from the side) and the furthest have eight tiers for six; far trunks of both kinds are brown,
+not black, and the broadleaf's slimmer.
+
 **Stones sit on the ground.** A third map (`_tend_stones`, global uniforms `stone_map`, `stone_at`, 128 units
 across at four dots a unit, made by the canopy map's own function) says where stones lie; the ground and the
 grass are darker at their feet.
