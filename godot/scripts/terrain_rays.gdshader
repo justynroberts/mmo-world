@@ -21,16 +21,22 @@ void fragment() {
 	float wide = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
 	float far = length(way * vec2(wide, 1.0));
 	float open = 0.0;
-	const int LOOKS = 16;
+	// Only what stands near the sun on the screen counts for anything (each look is weighed by how near it
+	// is), so the looks are spent on that last stretch of the way and not on the whole of it: nine do what
+	// sixteen did, and over the whole screen that is a third of the mist's cost at full size.
+	const int LOOKS = 9;
+	const float NEAR_SUN = 0.72;
+	float from = max(0.0, 1.0 - NEAR_SUN / max(far * 0.92, 0.001));
+	float share = 1.0 - from;
 	// Each point starts a little differently, or the steps show as rings.
 	float start = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	for (int i = 0; i < LOOKS; i++) {
-		float t = (float(i) + start) / float(LOOKS);
+		float t = from + share * (float(i) + start) / float(LOOKS);
 		vec2 uv = clamp(SCREEN_UV + way * t * 0.92, vec2(0.002), vec2(0.998));
 		vec2 left = (sun_at.xy - uv) * vec2(wide, 1.0);
 		open += step(textureLod(depth_texture, uv, 0.0).r, 0.000001) * exp(-dot(left, left) * 9.0);
 	}
-	open /= float(LOOKS);
+	open *= share / float(LOOKS);
 	// On the open sky it is glow already: the rays are for what lies in front.
 	float ground = step(0.000001, textureLod(depth_texture, SCREEN_UV, 0.0).r);
 	ALBEDO = tint * open * strength * sun_at.z * exp(-far * 1.1) * mix(0.35, 1.0, ground);

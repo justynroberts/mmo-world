@@ -465,7 +465,7 @@ func _make_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1 = 0.16
 	sun.directional_shadow_blend_splits = true
-	RenderingServer.directional_shadow_atlas_set_size(3072, true)
+	RenderingServer.directional_shadow_atlas_set_size(2048, true) # 3072 cost 0.6 ms more a frame for edges the blur hides
 	sun.light_angular_distance = 0.0 # edges that soften with distance cost 2 ms a frame
 	sun.shadow_blur = 1.6
 	add_child(sun)
@@ -1327,7 +1327,15 @@ func _footstep(db: float, pitch: float) -> void:
 			_play(wet_steps[randi() % wet_steps.size()], db + 3.0, pitch * randf_range(0.94, 1.06))
 		return
 	last_step = MATERIALS[mini(under, 11)]
-	var takes: Array = steps.get(STEP_SOUND[mini(under, 11)], [])
+	var sound: String = STEP_SOUND[mini(under, 11)]
+	if under == 0 and trees != null:
+		# Under trees the turf is leaf litter and bare earth (as the ground's shader draws it): it sounds of earth.
+		for crown in trees.crowns_near(Vector2i(floori(pos.x / terrain.chunk_size()), floori(pos.z / terrain.chunk_size()))):
+			if Vector2(pos.x - crown.x, pos.z - crown.y).length() < crown.z * 0.75:
+				sound = "road"
+				last_step = "litter"
+				break
+	var takes: Array = steps.get(sound, [])
 	if not takes.is_empty():
 		_play(takes[randi() % takes.size()], db, pitch * randf_range(0.94, 1.06))
 
@@ -2303,12 +2311,12 @@ func _govern(delta: float) -> void:
 		_draw_at(maxf(0.5, gov_scale - clampf(gov_scale * (1.0 - sqrt(fps / 60.0)), 0.05, 0.25)))
 		gov_cap = gov_scale
 		gov_cap_for = 60.0
-		gov_wait = 8.0
+		gov_wait = 4.0
 	elif fps > 58.0:
 		gov_wait -= gov_t
 		if gov_wait <= 0.0 and gov_scale < 1.0 and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
 			_draw_at(minf(1.0, gov_scale + 0.05))
-			gov_wait = 8.0
+			gov_wait = 4.0
 	gov_t = 0.0
 	gov_n = 0
 

@@ -234,7 +234,17 @@ What grows there knows the shade too (`_scatter_plants` is given the crowns over
 it, `TerrainTrees.crowns_near`): ferns three times as thick under trees and bushes twice, sorrel and dandelions
 an eighth. Leaves come down under the crowns (`leaf_fall`, GPU particles whose shader
 `terrain_leaffall.gdshader` starts each only where the canopy map says a crown is; a few in still air, many in
-a wind), each a leaf shape cut in `terrain_leaffall_leaf.gdshader`.
+a wind), each a leaf shape cut in `terrain_leaffall_leaf.gdshader`. Broad-leaved trees are of two greens, the
+darker and bluer in stands of its own (`_draw` puts which in the instance's custom blue), and footsteps on turf
+under a crown are those of earth.
+
+**Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
+this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
+26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60
+a second there wants about 0.58 of full size, which is what automatic resolution settles near (72 a second
+running across country, 99 in 100 frames under 21 ms). No one thing is left that costs more than 2-3 ms: the
+sun's shadows (2048 now, 0.6 ms less than 3072), the mist's volume, grass, ground. The sun's rays read the
+depth 9 times a dot, near the sun only, where they read it 16 times all the way.
 
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,

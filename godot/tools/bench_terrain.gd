@@ -86,7 +86,7 @@ func _run() -> void:
 		await process_frame
 	print("BENCH grass and coarser ground after %d ms" % (Time.get_ticks_msec() - t0))
 	if demo.governed:
-		for i in 400:
+		for i in 2400: # long enough for it to find its level again after the world has come in
 			await process_frame
 	print("BENCH window %s, drawn at %s, scale %.2f, %dk ground triangles, %dk blades" % [DisplayServer.window_get_size(), root.get_texture().get_size(), root.scaling_3d_scale, demo.total_triangles / 1000, demo.blades / 1000])
 	await _time("plain")

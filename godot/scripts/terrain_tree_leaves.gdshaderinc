@@ -18,6 +18,8 @@ void vertex() {
 	shade = COLOR.b;
 	// Each tree a little its own green.
 	hue = mix(vec3(0.82, 0.92, 0.80), vec3(1.12, 1.06, 0.82), INSTANCE_CUSTOM.r) * mix(0.8, 1.1, INSTANCE_CUSTOM.g);
+	// And its kind: the lighter, yellower green, or the darker and bluer (`TerrainTrees._draw` says which).
+	hue *= mix(vec3(1.0), vec3(0.60, 0.80, 0.78), INSTANCE_CUSTOM.b);
 	vec3 foot = MODEL_MATRIX[3].xyz;
 	float blowing = 0.3 + weather_wind * 2.2;
 	float beat = TIME * (2.1 + COLOR.g * 1.7) + COLOR.g * 40.0 + foot.x * 0.7;

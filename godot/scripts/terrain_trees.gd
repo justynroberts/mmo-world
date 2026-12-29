@@ -493,7 +493,11 @@ func _draw(t: Vector2i) -> void:
 				var id := ids[i]
 				var kind := int(one["more"][i].y)
 				var xf := _stand(one, i)
-				var own := Color(float(id & 255) / 255.0, float((id >> 24) & 255) / 255.0, 0.0, 0.0)
+				# A wood is not one green: stands of a darker, bluer kind run through it, with odd ones of each among
+				# the other.
+				var stand := sin(xf.origin.x * 0.021 + 1.3) * sin(xf.origin.z * 0.017 - 0.6) + sin(xf.origin.x * 0.006 + xf.origin.z * 0.009) * 0.6
+				var dark_kind := clampf(smoothstep(-0.15, 0.35, stand + (float((id >> 5) & 255) / 255.0 - 0.5) * 0.9), 0.0, 1.0)
+				var own := Color(float(id & 255) / 255.0, float((id >> 24) & 255) / 255.0, dark_kind, 0.0)
 				if felled.has(id):
 					if felled[id] == 1:
 						_put(cut, stumps[kind], xf, own)
