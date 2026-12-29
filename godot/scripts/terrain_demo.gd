@@ -129,6 +129,7 @@ var motes: GPUParticles3D         # pollen and dust on the air
 var leaf_fall: GPUParticles3D     # leaves coming down in a wood
 var finish: ColorRect             # the finish on the picture
 var mist_on := true               # the mist's volume may be drawn (F): it is, whenever there is any to see
+var air_clear := 0.0              # how far the mist's volume has given way to plain haze, 1 when it can be put away
 var sun_high := 0.0               # how high the sun stands, 1 overhead, below 0 at night
 var glare := 0.0                  # how much the low sun makes of them: most near either end of the day
 
@@ -606,7 +607,12 @@ func _set_day() -> void:
 	haze = haze.lerp(Color(0.46, 0.56, 0.22) * (0.2 + light * 0.8), fallout * 0.8) + Color(0.02, 0.06, 0.08) * ether
 	# It is gone altogether by the time the sun is high, when the volume it is drawn in is put away (`_light_air`).
 	var strange_air: float = float(sky_now["mist"]) * 4.0 + float(sky_now["rain"]) * 1.5 + fallout * 3.0 + ether * 2.0
-	mist.set_shader_parameter("thickness", lerpf(0.013, 0.0, smoothstep(0.1, 0.58, height)) * (1.0 + strange_air) + 0.003 * strange_air)
+	# In the clear air of the middle of a fair day (a fair day has a little mist in it too) the mist's volume is
+	# given up, little by little as the sun climbs, and plain haze over distance takes its place: `_light_air`
+	# puts the volume away once nothing is left in it.
+	var thick_air: float = float(sky_now["rain"]) + float(sky_now["mist"]) + fallout + ether
+	air_clear = smoothstep(0.42, 0.6, height) * (1.0 - smoothstep(0.2, 0.35, thick_air))
+	mist.set_shader_parameter("thickness", (lerpf(0.013, 0.0, smoothstep(0.1, 0.58, height)) * (1.0 + strange_air) + 0.003 * strange_air) * (1.0 - air_clear))
 	_air()
 
 func _sun_out() -> void:
@@ -622,6 +628,9 @@ func _air() -> void:
 	env.fog_light_color = Color(0.05, 0.16, 0.15) if underwater else haze
 	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
+	if not underwater:
+		env.fog_density += env.volumetric_fog_density * air_clear * 0.3
+		env.volumetric_fog_density *= 1.0 - air_clear
 
 func _grade() -> GradientTexture1D:
 	# What each tone becomes, dark to light: shadows leaned cool, lights warm, and a little more between them.
@@ -1067,8 +1076,7 @@ func _light_air() -> void:
 	# The mist's volume costs 3 to 4 ms a frame at full size whatever is in it, so it is there only when there
 	# is mist to see: toward either end of the day and at night, in weather, under ground and under water. In
 	# the clear air of the middle of a fair day the haze over distance is all there is, and that is plain fog.
-	var airs: float = float(sky_now["rain"]) + float(sky_now["mist"]) + float(sky_now["fallout"]) + float(sky_now["ether"])
-	var misty := mist_on and (underwater or inside > 0.02 or sun_high < 0.6 or airs > 0.02)
+	var misty := mist_on and (underwater or inside > 0.02 or air_clear < 0.995)
 	if env.volumetric_fog_enabled != misty:
 		env.volumetric_fog_enabled = misty
 	var much := glare * (1.0 - shut) * (0.0 if underwater or not mist_on or flashing else 1.0)

@@ -262,6 +262,12 @@ It settles at 0.59: 62.9 frames a second standing at the start, 67.6 crossing co
 22.3 ms and 1 of 541 over 33. With the screen's sync on and drawn at 0.667, 7 frames of 360 came late; at 0.8,
 33; at 0.9 and in full, all of them: the whole 2880x1620 at 60 is not to be had from an M1 with this picture.
 
+The mist's volume was in fact never put away on a fair day as first written: fair weather has a little mist
+in it (0.13) and the rule asked for none. Now the volume gives way to plain haze little by little as the sun
+climbs past 0.42 of its height (`air_clear`, unless the air is thick: rain, mist over 0.2, strange weather)
+and is put away at 0.6, about 08:25; pictures either side of that moment are the same to the eye. Noon then:
+23.7 ms in full, 15.6 drawn at 1920x1080.
+
 **The water's edge.** The game keeps a shore map beside the canopy map (`_tend_shore`, `TerrainWorld.shore_map`:
 the level of the country's water over each 3 units of a square 432 across round the player, and for two dots
 beside any water the level of that water; 7.6 ms to make, again when the player has walked 60 units; global
