@@ -1042,8 +1042,51 @@ fn a_country_is_kept() {
     assert_eq!(back.keep_in(&file), Ok(true));
     assert_eq!(back.changed(), changed);
     assert!(back.world.digest() == was, "the saved country is not what was left");
-    // Another country will not take it.
+    // It is kept by region: a file for each 256 units square that anything was done in, and no ground in the
+    // file that names it. Digging somewhere far off writes that region and leaves the first as it was.
+    let regions = dir.join("country.world.d");
+    let listed = || {
+        let mut all: Vec<_> = std::fs::read_dir(&regions).unwrap().map(|e| e.unwrap().path()).collect();
+        all.sort();
+        all
+    };
+    let first = listed();
+    assert!(!first.is_empty() && first.len() <= 4, "{first:?}");
+    assert!(std::fs::metadata(&file).unwrap().len() < 100, "the ground is in the file that should only name it");
+    let stamp = |f: &std::path::PathBuf| (std::fs::read(f).unwrap(), std::fs::metadata(f).unwrap().modified().unwrap());
+    let before: Vec<_> = first.iter().map(stamp).collect();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let far = [back.post().unwrap()[0] + 900.0, back.post().unwrap()[1] + 900.0];
+    let high = terrain::land::Land::new(7).height(far[0], far[1]);
+    assert!(back.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, [far[0], far[1], high], 2.0, 0, 1.0)));
+    back.save_now().unwrap();
+    let both = listed();
+    assert_eq!(both.len(), first.len() + 1, "{both:?}");
+    assert!(first.iter().map(stamp).collect::<Vec<_>>() == before, "a region nothing was done in was written again");
+    // (Chunk by chunk: `back` still holds the ground it made round the hole to dig it, which is not kept.)
+    let now = back.changed();
+    assert!(now.len() > changed.len());
+    let was = back.world.only(&now);
     drop(back);
+    let mut again = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(again.keep_in(&file), Ok(true));
+    // (A chunk a change reached and left as it was made is counted changed until the server starts again.)
+    let has = again.changed();
+    assert!(has.len() > changed.len() && has.iter().all(|k| now.contains(k)), "{has:?} is not of {now:?}");
+    assert!(now.iter().all(|k| again.world.same_at(&was, *k)), "the far hole was not kept");
+    drop(again);
+    // A region that is damaged is said so, and nothing is taken up.
+    let bad = &both[0];
+    let mut bytes = std::fs::read(bad).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    std::fs::write(bad, &bytes).unwrap();
+    let mut hurt = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert!(hurt.keep_in(&file).unwrap_err().contains("damaged"));
+    drop(hurt);
+    bytes[last] ^= 1;
+    std::fs::write(bad, &bytes).unwrap();
+    // Another country will not take it.
     let mut other = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(8)).unwrap();
     assert!(other.keep_in(&file).is_err());
     std::fs::remove_dir_all(&dir).ok();

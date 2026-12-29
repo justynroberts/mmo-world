@@ -3,7 +3,9 @@
 //! stops the server in the middle of it, one whole save is there.
 //!
 //! The file: `VOXELS2\n`, the untouched ground's digest (u64), a sum of the rest (u64), the trees that are down,
-//! then `terrain::changes`. Beside it, `<file>.people`: who has been here and how they left (`Kept`).
+//! then `terrain::changes`. A country is kept by region (`VOXELS3\n`): that file holds only the trees, and the
+//! ground is in `<file>.d/<rx>_<ry>`, a file for each 256 units square with anything changed in it, of which a
+//! save writes only those changed since the last. Beside it, `<file>.people`: who has been here and how they left (`Kept`).
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions, TryLockError};
@@ -17,6 +19,9 @@ use terrain::craft::Kit;
 use terrain::{Key, Vec3, World};
 
 const MAGIC: &[u8; 8] = b"VOXELS2\n";
+/// Kept by region: the trees that are down here, the ground in `<file>.d/<rx>_<ry>`.
+const MAGIC_3: &[u8; 8] = b"VOXELS3\n";
+const REGION_MAGIC: &[u8; 8] = b"VOXREGN1";
 const MAGIC_1: &[u8; 8] = b"VOXELS1\n";
 
 /// A tree that is down: its number, the column it stood in, and 1 for a stump left or 2 for none.
@@ -28,43 +33,92 @@ pub struct Moment {
     pub keys: Vec<Key>,
     pub ops: u32,
     pub felled: Vec<Down>,
+    /// For a world kept by region: the regions to write, with the chunks of each that are changed. `keys` is
+    /// then all of those.
+    pub regions: Option<Vec<(Region, Vec<Key>)>>,
 }
 
 fn sum(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
-/// What is in a save made on this ground, or why it cannot be used. `None` if there is none yet.
-pub fn read(file: &Path, untouched: u64) -> Result<Option<(Vec<Down>, Vec<u8>)>, String> {
-    let all = match std::fs::read(file) {
-        Ok(v) => v,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("cannot read {}: {e}", file.display())),
-    };
+/// A region of a country's save: this many columns of chunks each way (256 units), in a file of its own.
+pub const REGION: i32 = 16;
+pub type Region = (i32, i32);
+
+pub fn region_of(k: Key) -> Region {
+    (k.0.div_euclid(REGION), k.1.div_euclid(REGION))
+}
+
+fn region_dir(file: &Path) -> PathBuf {
+    beside(file, ".d")
+}
+
+fn region_file(file: &Path, r: Region) -> PathBuf {
+    region_dir(file).join(format!("{}_{}", r.0, r.1))
+}
+
+/// What a save holds.
+pub struct Saved {
+    pub felled: Vec<Down>,
+    pub changes: Vec<u8>,
+    /// Whether it is kept by region: if not, it will be from its next save.
+    pub by_region: bool,
+}
+
+/// A header, a sum of the rest, and the rest: what it holds, if it is whole and of this ground.
+fn opened<'a>(all: &'a [u8], magics: &[&[u8; 8]], untouched: u64, file: &Path) -> Result<(usize, &'a [u8]), String> {
     let number = |at: usize| all.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
-    let old = all.get(..8) == Some(MAGIC_1);
-    match (old || all.get(..8) == Some(MAGIC), number(8), number(16)) {
-        (true, Some(ground), Some(added)) if added == sum(&all[24..]) => {
+    let which = magics.iter().position(|m| all.get(..8) == Some(&m[..]));
+    match (which, number(8), number(16)) {
+        (Some(which), Some(ground), Some(added)) if added == sum(&all[24..]) => {
             if ground != untouched {
                 return Err(format!("{} was dug in other ground than this server makes (terrain::demo has changed since)", file.display()));
             }
-            let damaged = || format!("{} is damaged, or not a voxel world", file.display());
-            let mut felled = Vec::new();
-            let mut at = 24;
-            if !old {
-                let n = all.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).ok_or_else(damaged)? as usize;
-                at += 4;
-                for _ in 0..n {
-                    let b = all.get(at..at + 13).ok_or_else(damaged)?;
-                    let n = |i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
-                    felled.push((n(0), n(1) as i32, n(2) as i32, b[12]));
-                    at += 13;
-                }
-            }
-            Ok(Some((felled, all[at..].to_vec())))
+            Ok((which, &all[24..]))
         }
         _ => Err(format!("{} is damaged, or not a voxel world", file.display())),
     }
+}
+
+/// What is in a save made on this ground, or why it cannot be used. `None` if there is none yet.
+pub fn read(file: &Path, untouched: u64) -> Result<Option<Saved>, String> {
+    let cannot = |f: &Path, e: io::Error| format!("cannot read {}: {e}", f.display());
+    let all = match std::fs::read(file) {
+        Ok(v) => v,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(cannot(file, e)),
+    };
+    let (which, body) = opened(&all, &[MAGIC_3, MAGIC, MAGIC_1], untouched, file)?;
+    let damaged = || format!("{} is damaged, or not a voxel world", file.display());
+    let mut felled = Vec::new();
+    let mut at = 0;
+    if which != 2 {
+        let n = body.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).ok_or_else(damaged)? as usize;
+        at = 4;
+        for _ in 0..n {
+            let b = body.get(at..at + 13).ok_or_else(damaged)?;
+            let n = |i: usize| u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap());
+            felled.push((n(0), n(1) as i32, n(2) as i32, b[12]));
+            at += 13;
+        }
+    }
+    let mut changes = body[at..].to_vec();
+    if which == 0 {
+        // The ground is in the regions beside it: each whole, or the save is not to be used.
+        let dir = region_dir(file);
+        let mut files: Vec<PathBuf> = match std::fs::read_dir(&dir) {
+            Ok(d) => d.filter_map(|e| Some(e.ok()?.path())).filter(|p| p.extension().is_none()).collect(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(cannot(&dir, e)),
+        };
+        files.sort();
+        for f in files {
+            let all = std::fs::read(&f).map_err(|e| cannot(&f, e))?;
+            changes.extend_from_slice(opened(&all, &[REGION_MAGIC], untouched, &f)?.1);
+        }
+    }
+    Ok(Some(Saved { felled, changes, by_region: which == 0 }))
 }
 
 /// What is remembered of somebody between visits: where they stood, what they carried, what they had made and
@@ -169,7 +223,18 @@ fn beside(file: &Path, more: &str) -> PathBuf {
     name.into()
 }
 
-fn write(file: &Path, untouched: u64, felled: &[Down], changes: &[u8]) -> io::Result<()> {
+fn put(file: &Path, magic: &[u8; 8], untouched: u64, body: &[u8]) -> io::Result<()> {
+    let new = beside(file, ".new");
+    let mut f = File::create(&new)?;
+    f.write_all(magic)?;
+    f.write_all(&untouched.to_le_bytes())?;
+    f.write_all(&sum(body).to_le_bytes())?;
+    f.write_all(body)?;
+    f.sync_all()?;
+    std::fs::rename(&new, file)
+}
+
+fn felled_bytes(felled: &[Down]) -> Vec<u8> {
     let mut body = (felled.len() as u32).to_le_bytes().to_vec();
     for (id, cx, cy, how) in felled {
         body.extend_from_slice(&id.to_le_bytes());
@@ -177,15 +242,37 @@ fn write(file: &Path, untouched: u64, felled: &[Down], changes: &[u8]) -> io::Re
         body.extend_from_slice(&cy.to_le_bytes());
         body.push(*how);
     }
+    body
+}
+
+/// A world in one file: all of it written each time.
+fn write(file: &Path, untouched: u64, felled: &[Down], changes: &[u8]) -> io::Result<()> {
+    let mut body = felled_bytes(felled);
     body.extend_from_slice(changes);
-    let new = beside(file, ".new");
-    let mut f = File::create(&new)?;
-    f.write_all(MAGIC)?;
-    f.write_all(&untouched.to_le_bytes())?;
-    f.write_all(&sum(&body).to_le_bytes())?;
-    f.write_all(&body)?;
-    f.sync_all()?;
-    std::fs::rename(&new, file)
+    put(file, MAGIC, untouched, &body)
+}
+
+/// A world by region: each region that has changed in a file of its own (none, if nothing in it is changed any
+/// more), then the file that says it is such a world and which trees are down. Returns the bytes written.
+fn write_regions(file: &Path, untouched: u64, m: &Moment, base: &World, regions: &[(Region, Vec<Key>)]) -> io::Result<usize> {
+    std::fs::create_dir_all(region_dir(file))?;
+    let mut bytes = 0;
+    for (r, keys) in regions {
+        let changes = m.world.changes_from(base, keys.iter().copied());
+        let to = region_file(file, *r);
+        if changes.is_empty() {
+            match std::fs::remove_file(&to) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        } else {
+            put(&to, REGION_MAGIC, untouched, &changes)?;
+            bytes += changes.len();
+        }
+    }
+    let felled = felled_bytes(&m.felled);
+    put(file, MAGIC_3, untouched, &felled)?;
+    Ok(bytes + felled.len())
 }
 
 /// Writes saves, one at a time, off the world's thread.
@@ -232,8 +319,14 @@ impl Keeper {
                         continue;
                     }
                 };
-                let changes = m.world.changes_from(&base, m.keys);
-                let how = write(&file, untouched, &m.felled, &changes).map(|()| changes.len()).map_err(|e| format!("cannot save to {}: {e}", file.display()));
+                let how = match &m.regions {
+                    Some(regions) => write_regions(&file, untouched, &m, &base, regions),
+                    None => {
+                        let changes = m.world.changes_from(&base, m.keys.iter().copied());
+                        write(&file, untouched, &m.felled, &changes).map(|()| changes.len())
+                    }
+                }
+                .map_err(|e| format!("cannot save to {}: {e}", file.display()));
                 if say.send((m.ops, how)).is_err() {
                     break;
                 }

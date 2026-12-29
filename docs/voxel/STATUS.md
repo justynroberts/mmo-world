@@ -266,6 +266,14 @@ make flat walls and floors along the grid; the block laid is the empty place of 
 With one in hand the edges of the block a click would lay are drawn (`_block_ghost`; red with none to lay). They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
 A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
 
+**A country is saved by region** (2026-12-29). `<world>` names it and lists the trees that are down; the ground is in
+`<world>.d/<rx>_<ry>`, a file for each 256 units square with anything changed in it (`keep::REGION`, 16 columns).
+A save writes only the regions changed since the last (`Server::unsaved`), so it costs what was dug lately, not
+all that ever was; a region that fails to write is tried again. A country saved in one file before is taken up
+and goes into regions at its next save. A damaged region is said so and nothing is taken up. The square is still
+one file. Not done: the server still takes every region into memory when it starts; reading a region when
+somebody first comes near it is the next step for a country much dug.
+
 **The trader** (2026-12-29). A figure stands at `Land::post`: gentle dry ground back from any shore, about ninety
 units from where everybody begins, the same place for all because it comes from the land; gold on the compass.
 Within `craft::TRADE_REACH` (6), Y opens what they offer in the making panel (`craft::TRADES`): coal, bronze,

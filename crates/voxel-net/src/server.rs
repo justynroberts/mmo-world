@@ -152,6 +152,9 @@ pub struct Server {
     /// Everybody who has been here as somebody, and how they left; and whether that is yet to be written.
     people: People,
     people_new: bool,
+    /// The regions of a country changed since they were last written, and those being written now.
+    unsaved: HashSet<keep::Region>,
+    sending: HashSet<keep::Region>,
     pub world: World,
     pool: Option<Pool>,
     /// Every chunk that is not as it was made; by column; and each as it is sent, until it changes again.
@@ -212,6 +215,8 @@ impl Server {
             keeper: None,
             people: People::new(),
             people_new: false,
+            unsaved: HashSet::new(),
+            sending: HashSet::new(),
             changed: BTreeSet::new(),
             by_col: HashMap::new(),
             sent_as: HashMap::new(),
@@ -299,10 +304,15 @@ impl Server {
         // Its lock first: nobody else is to write what is about to be read.
         let keeper = Keeper::new(file, self.base.clone(), untouched)?;
         let saved = keep::read(file, untouched)?;
+        self.unsaved.clear();
         self.people = keep::read_people(file)?;
-        if let Some((felled, changes)) = &saved {
+        if let Some(keep::Saved { felled, changes, by_region }) = &saved {
             let dirty = self.world.take_changes(changes).ok_or(format!("{} makes no sense", file.display()))?;
             self.note(dirty);
+            // What was read from its regions is in them already; a country in one file goes into regions whole.
+            if *by_region {
+                self.unsaved.clear();
+            }
             for &(id, cx, cy, how) in felled {
                 self.felled.insert(id, ((cx, cy), how));
                 self.felled_in.entry((cx, cy)).or_default().push(id);
@@ -343,9 +353,37 @@ impl Server {
         let ops = self.made;
         let Some(k) = &mut self.keeper else { return };
         if k.ready() && k.kept != ops {
-            let keys: Vec<Key> = self.changed.iter().copied().collect();
             let felled: Vec<Down> = self.felled.iter().map(|(id, (c, how))| (*id, c.0, c.1, *how)).collect();
-            k.save(Moment { world: self.world.only(&keys), keys, ops, felled });
+            // A country by region, and only the regions changed since they were last written; a square whole.
+            let regions = self.country.is_some().then(|| {
+                self.sending = std::mem::take(&mut self.unsaved);
+                let mut all: Vec<_> = self.sending.iter().copied().collect();
+                all.sort();
+                let edge = keep::REGION;
+                all.into_iter()
+                    .map(|r| {
+                        let mut keys = Vec::new();
+                        for x in r.0 * edge..(r.0 + 1) * edge {
+                            keys.extend(self.changed.range((x, r.1 * edge, i32::MIN)..(x, (r.1 + 1) * edge, i32::MIN)).copied());
+                        }
+                        (r, keys)
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let keys: Vec<Key> = match &regions {
+                Some(r) => r.iter().flat_map(|(_, keys)| keys.iter().copied()).collect(),
+                None => self.changed.iter().copied().collect(),
+            };
+            k.save(Moment { world: self.world.only(&keys), keys, ops, felled, regions });
+        }
+    }
+
+    /// A save has been heard of: the regions it was to write are written, or still to write.
+    fn written(&mut self, how: &Option<Result<usize, String>>) {
+        match how {
+            Some(Ok(_)) => self.sending.clear(),
+            Some(Err(_)) => self.unsaved.extend(self.sending.drain()),
+            None => {}
         }
     }
 
@@ -353,12 +391,12 @@ impl Server {
     pub fn save_now(&mut self) -> Result<(), String> {
         // One may be on its way, of the ground as it was a moment ago.
         for _ in 0..2 {
-            if let Some(k) = &mut self.keeper {
-                k.wait();
-            }
+            let how = self.keeper.as_mut().and_then(Keeper::wait);
+            self.written(&how);
             self.save();
         }
         let how = self.keeper.as_mut().and_then(Keeper::wait);
+        self.written(&how);
         if let Some(k) = &mut self.keeper {
             k.settle();
         }
@@ -374,6 +412,7 @@ impl Server {
         // when it is sent, so a chunk only looked at costs a look.
         let touched: Vec<Key> = if self.country.is_some() { dirty.into_iter().filter(|k| self.world.is_edited(*k)).collect() } else { dirty };
         for k in &touched {
+            self.unsaved.insert(keep::region_of(*k));
             self.changed.insert(*k);
             self.by_col.entry((k.0, k.1)).or_default().insert(*k);
             self.sent_as.remove(k);
@@ -466,8 +505,15 @@ impl Server {
         }
         self.slump();
         match self.keeper.as_mut().and_then(Keeper::news) {
-            Some(Ok(bytes)) => self.news.push(format!("saved, {bytes} bytes")),
-            Some(Err(e)) => self.news.push(e),
+            Some(Ok(bytes)) => {
+                self.sending.clear();
+                self.news.push(format!("saved, {bytes} bytes"));
+            }
+            Some(Err(e)) => {
+                // What was not written is still to write.
+                self.unsaved.extend(self.sending.drain());
+                self.news.push(e);
+            }
             None => {}
         }
         if self.tick % SAVE_EVERY == 0 {
