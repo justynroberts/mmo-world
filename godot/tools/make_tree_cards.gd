@@ -66,12 +66,141 @@ func _stamp(out: Image, corner: Vector2, scan: Image, spray: Array, at: Vector2,
 				out.set_pixel(x, y, Color(c.r * light, c.g * light, c.b * light, 1.0))
 
 
+# ---- boughs of whole leaves ----
+
+const CELL := 1024
+# The two single leaves of ambientCG's LeafSet005 at 1K: the box each lies in, and its stalk's foot and its tip.
+const LEAVES := [[Rect2(448, 40, 250, 380), Vector2(586, 404), Vector2(566, 52)], [Rect2(764, 28, 250, 410), Vector2(893, 428), Vector2(906, 40)]]
+const LEAF_LONG := 128.0 # dots from stalk to tip as set down, before each leaf's own size
+
+func _leafy_boughs(colour: Image, cut: Image) -> Image:
+	# Four boughs, each a twig with lesser twigs off it either side and leaves all along those: every leaf whole
+	# and apart from the next, so that a crown seen from a way off is still leaves and not a smear of green.
+	var small: Array[Image] = []
+	var feet: Array[Vector2] = []
+	var ups: Array[Vector2] = []
+	for leaf in LEAVES:
+		var box: Rect2 = leaf[0]
+		var one := Image.create(int(box.size.x), int(box.size.y), false, Image.FORMAT_RGBA8)
+		for y in one.get_height():
+			for x in one.get_width():
+				var c := colour.get_pixel(int(box.position.x) + x, int(box.position.y) + y)
+				var a := smoothstep(0.35, 0.65, cut.get_pixel(int(box.position.x) + x, int(box.position.y) + y).r)
+				one.set_pixel(x, y, Color(c.r * a, c.g * a, c.b * a, a))
+		var long: float = (leaf[2] - leaf[1]).length()
+		var by := LEAF_LONG / long
+		one.resize(maxi(int(one.get_width() * by), 1), maxi(int(one.get_height() * by), 1), Image.INTERPOLATE_LANCZOS)
+		small.append(one)
+		feet.append((leaf[1] - box.position) * by)
+		ups.append((leaf[2] - leaf[1]).normalized())
+	var out := Image.create(CELL * 2, CELL * 2, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261230
+	for cell in 4:
+		var corner := Vector2(cell % 2, cell / 2) * float(CELL)
+		var foot := corner + Vector2(CELL * 0.5 + rng.randf_range(-40, 40), CELL - 10.0)
+		var head := corner + Vector2(CELL * 0.5 + rng.randf_range(-90, 90), CELL * 0.27)
+		var bow := rng.randf_range(-80.0, 80.0)
+		var set_down := [] # [light, which, at, way, size, hue]
+		var twigs := []    # [from, to, thick]
+		var main := func(t: float) -> Vector2: return foot.lerp(head, t) + Vector2(bow * sin(t * PI), 0.0)
+		twigs.append([main.call(0.0), main.call(0.34), 6.0])
+		twigs.append([main.call(0.34), main.call(0.67), 4.5])
+		twigs.append([main.call(0.67), main.call(1.0), 3.0])
+		var n := 9
+		for k in n + 1:
+			var last := k == n
+			var t := 1.0 if last else lerpf(0.14, 0.9, float(k) / (n - 1))
+			var from: Vector2 = main.call(t)
+			var up: Vector2 = (main.call(minf(t + 0.05, 1.0)) - main.call(t - 0.05)).normalized()
+			var side := 1.0 if k % 2 == 0 else -1.0
+			var lean := 0.0 if last else side * deg_to_rad(lerpf(66.0, 34.0, t) + rng.randf_range(-9, 9))
+			var way := up.rotated(lean)
+			var long := 150.0 if last else lerpf(430.0, 190.0, pow(t, 1.3)) * rng.randf_range(0.82, 1.05)
+			# Not out of its quarter of the picture.
+			for dim in 2:
+				if absf(way[dim]) > 0.01:
+					var wall := (corner[dim] + (CELL - 60.0 if way[dim] > 0.0 else 60.0) - from[dim]) / way[dim]
+					long = minf(long, maxf(wall, 40.0))
+			var droop := side * rng.randf_range(0.05, 0.3)
+			var to := from + way.rotated(droop * 0.5) * long
+			twigs.append([from, to, 2.4])
+			var each := 43.0
+			var many := maxi(int(long / each), 1)
+			for i in many + 1:
+				var s := (i + 0.5) / (many + 0.5)
+				var at := from.lerp(to, minf(s, 1.0)) + way.orthogonal() * droop * sin(s * PI) * 14.0
+				var tip := i == many
+				var hand := 1.0 if i % 2 == 0 else -1.0
+				var turn := 0.0 if tip else hand * deg_to_rad(rng.randf_range(38.0, 64.0))
+				var depth := rng.randf()
+				set_down.append([lerpf(0.6, 1.06, depth) * lerpf(0.9, 1.0, t), rng.randi() % small.size(), at, way.rotated(turn + rng.randf_range(-0.14, 0.14)), rng.randf_range(0.78, 1.14) * lerpf(1.0, 0.86, s), rng.randf()])
+		# The twigs under the leaves, then the leaves, those most in the light last and so on top.
+		for twig in twigs:
+			_line(out, twig[0], twig[1], twig[2])
+		set_down.sort_custom(func(a, b): return a[0] < b[0])
+		for leaf in set_down:
+			var which: int = leaf[1]
+			_leaf(out, corner, small[which], feet[which], ups[which], leaf[2], leaf[3], leaf[4], leaf[0], leaf[5])
+	return out
+
+func _line(out: Image, from: Vector2, to: Vector2, thick: float) -> void:
+	var steps := int(from.distance_to(to)) + 1
+	for i in steps + 1:
+		var at := from.lerp(to, float(i) / steps)
+		var r := int(ceilf(thick * 0.5))
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if Vector2(dx, dy).length() <= thick * 0.5 + 0.3:
+					var x := int(at.x) + dx
+					var y := int(at.y) + dy
+					if x >= 0 and y >= 0 and x < out.get_width() and y < out.get_height():
+						out.set_pixel(x, y, Color(0.2, 0.15, 0.1, 1.0))
+
+func _leaf(out: Image, corner: Vector2, scan: Image, foot: Vector2, scan_up: Vector2, at: Vector2, way: Vector2, size: float, light: float, hue: float) -> void:
+	# One leaf set down with its stalk's foot at `at`, pointing `way`.
+	var turn := way.angle() - scan_up.angle()
+	var reach := LEAF_LONG * size * 1.15
+	var mid := at + way * LEAF_LONG * size * 0.5
+	var w := scan.get_width()
+	var h := scan.get_height()
+	var warm := Color(lerpf(0.94, 1.16, hue), lerpf(0.97, 1.05, hue), lerpf(1.04, 0.84, hue))
+	for y in range(maxi(int(mid.y - reach), int(corner.y) + 2), mini(int(mid.y + reach), int(corner.y) + CELL - 2)):
+		for x in range(maxi(int(mid.x - reach), int(corner.x) + 2), mini(int(mid.x + reach), int(corner.x) + CELL - 2)):
+			var from := (Vector2(x, y) - at).rotated(-turn) / size + foot
+			var fx := int(floorf(from.x))
+			var fy := int(floorf(from.y))
+			if fx < 0 or fy < 0 or fx >= w - 1 or fy >= h - 1:
+				continue
+			var u := from.x - fx
+			var v := from.y - fy
+			var c: Color = scan.get_pixel(fx, fy).lerp(scan.get_pixel(fx + 1, fy), u).lerp(scan.get_pixel(fx, fy + 1).lerp(scan.get_pixel(fx + 1, fy + 1), u), v)
+			if c.a < 0.03:
+				continue
+			var under := out.get_pixel(x, y)
+			var over := Color(c.r / c.a * light * warm.r, c.g / c.a * light * warm.g, c.b / c.a * light * warm.b)
+			var keep := under.a * (1.0 - c.a)
+			var a := c.a + keep
+			out.set_pixel(x, y, Color((over.r * c.a + under.r * keep) / a, (over.g * c.a + under.g * keep) / a, (over.b * c.a + under.b * keep) / a, a))
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "--leaves" in args:
+		# DIR holds LeafSet005_1K-JPG_Color.jpg and LeafSet005_1K-JPG_Opacity.jpg (ambientCG, CC0).
+		var dir: String = args[args.find("--leaves") + 1]
+		var colour := Image.load_from_file(dir.path_join("LeafSet005_1K-JPG_Color.jpg"))
+		colour.convert(Image.FORMAT_RGBA8)
+		var cut := Image.load_from_file(dir.path_join("LeafSet005_1K-JPG_Opacity.jpg"))
+		cut.convert(Image.FORMAT_RGBA8)
+		_save(_leafy_boughs(colour, cut), "res://textures/trees/broadleaf_cards.png")
+	if not "--from" in args:
+		quit()
+		return
 	var from: String = args[args.find("--from") + 1]
-	var leaves := Image.load_from_file(from.path_join("jacaranda_tree__leaves_diff.png"))
-	leaves.convert(Image.FORMAT_RGBA8)
-	_save(_boughs(leaves), "res://textures/trees/broadleaf_cards.png")
+	if not "--leaves" in args:
+		var leaves := Image.load_from_file(from.path_join("jacaranda_tree__leaves_diff.png"))
+		leaves.convert(Image.FORMAT_RGBA8)
+		_save(_boughs(leaves), "res://textures/trees/broadleaf_cards.png")
 	var twigs := Image.load_from_file(from.path_join("fir_tree_01__twig_diff.png"))
 	twigs.convert(Image.FORMAT_RGBA8)
 	var cut := Image.load_from_file(from.path_join("fir_tree_01__twig_alpha.png"))
@@ -98,7 +227,7 @@ func _save(picture: Image, to: String) -> void:
 				n += 1
 	mean /= maxf(n, 1)
 	var small: Image = picture.duplicate()
-	for step in 5:
+	for step in (5 if w <= 1024 else 6):
 		small.resize(maxi(small.get_width() / 2, 1), maxi(small.get_height() / 2, 1), Image.INTERPOLATE_BILINEAR)
 	for y in h:
 		for x in w:
@@ -108,4 +237,4 @@ func _save(picture: Image, to: String) -> void:
 				var fill: Color = Color(near.r, near.g, near.b) / near.a if near.a > 0.08 else mean
 				picture.set_pixel(x, y, Color(fill.r, fill.g, fill.b, 0.0))
 	picture.save_png(to)
-	print("wrote ", to, ": ", n * 100 / (w * h), "% leaf")
+	print("wrote ", to, ": ", n * 100 / (w * h), "% leaf, of colour ", mean)

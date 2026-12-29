@@ -267,6 +267,11 @@ laps where it meets the shore. Water is heard too (`_water_heard`, from the same
 crickets and an owl (`night.ogg`); both recordings were in the repository unplayed, both CC0. `river.ogg` is
 CC-BY and waits for a credits screen.
 
+**Broad leaves that are leaves.** The broadleaf trees' boughs are now made of whole scanned leaves (ambientCG
+`LeafSet005`, CC0, by `tools/make_tree_cards.gd --leaves DIR`), each apart from the next, where the old
+pictures' feathery sprays blurred into flat strokes of green; the leaf shader's `richer` (how much greener
+than the scan) is 1.1 for them and their tint warmer. No change to the trees' shapes or what they cost.
+
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
 and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.

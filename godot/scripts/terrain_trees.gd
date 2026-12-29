@@ -66,7 +66,7 @@ func _init() -> void:
 	var far_leaves := []
 	for far in [false, true]:
 		(far_leaves if far else leaves).append_array([
-			_leaves(far, "res://textures/trees/broadleaf_cards.png", Vector3(0.42, 0.56, 0.3), Vector3(0.55, 0.7, 0.2), Vector3(0.024, 0.017, 0.012), 0.05),
+			_leaves(far, "res://textures/trees/broadleaf_cards.png", Vector3(0.56, 0.50, 0.30), Vector3(0.55, 0.7, 0.2), Vector3(0.024, 0.017, 0.012), 0.05),
 			_leaves(far, "res://textures/trees/fir_cards.png", Vector3(0.42, 0.56, 0.44), Vector3(0.3, 0.42, 0.16), Vector3(0.02, 0.014, 0.01), 0.025)])
 	for kind in 2:
 		for shape in SHAPES[kind]:
@@ -130,6 +130,7 @@ func _leaves(far: bool, cards: String, tint: Vector3, through: Vector3, bark: Ve
 	var m := ShaderMaterial.new()
 	m.shader = load("res://scripts/terrain_tree_leaves_far.gdshader" if far else "res://scripts/terrain_tree_leaves.gdshader")
 	m.set_shader_parameter("cards", load(cards))
+	m.set_shader_parameter("richer", 1.1 if "broadleaf" in cards else 1.45) # the broad leaves' scan is green enough
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("through", through)
 	m.set_shader_parameter("bark", bark)

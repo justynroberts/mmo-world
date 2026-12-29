@@ -7,6 +7,7 @@ uniform vec3 tint = vec3(1.0);
 uniform vec3 bark = vec3(0.16, 0.12, 0.09);
 uniform vec3 through : source_color = vec3(0.42, 0.50, 0.10);
 uniform float flutter = 0.05;
+uniform float richer = 1.45; // how much greener than its scan, which was of leaves laid flat under a lamp
 global uniform float weather_wet;
 varying float leaf;
 varying float shade;
@@ -43,7 +44,7 @@ void fragment() {
 		}
 		// Darker in the heart of the crown, where less light gets.
 		// The scans are of leaves laid flat under a lamp: greener than that on the tree.
-		vec3 green = mix(vec3(dot(c.rgb, vec3(0.3333))), c.rgb, 1.45);
+		vec3 green = mix(vec3(dot(c.rgb, vec3(0.3333))), c.rgb, richer);
 		ALBEDO = green * tint * hue * mix(0.3, 1.0, shade) * mix(1.0, 0.8, weather_wet);
 		ROUGHNESS = mix(0.8, 0.4, weather_wet);
 		SPECULAR = mix(0.03, 0.25, weather_wet); // dry leaves seen edge on do not mirror the sky
