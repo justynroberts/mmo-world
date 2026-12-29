@@ -10,12 +10,14 @@
 use crate::bag::Bag;
 use crate::demo::{BRICK, BRONZE, COAL, ROCK, TIMBER, WOOD};
 
-/// The tools that are made. A kit holds a count of each.
+/// The tools that are made. A kit holds how many blows each has left in it: tools wear, and are made again.
 pub const THINGS: usize = 3;
 pub const STONE_AXE: usize = 0;
 pub const BRONZE_PICK: usize = 1;
 pub const BRONZE_AXE: usize = 2;
 pub const THING_NAMES: [&str; THINGS] = ["stone axe", "bronze pick", "bronze axe"];
+/// How many blows a new one is good for: stone some eight trees, bronze many times that.
+pub const LASTS: [u16; THINGS] = [150, 900, 500];
 
 /// What can be known.
 pub const KNOWN: usize = 4;
@@ -109,8 +111,8 @@ impl Kit {
         if !self.knows(r.knows) {
             return Err(Why::NotKnown);
         }
-        // One of a tool is enough: it does not wear out yet.
-        if matches!(r.makes, Makes::Tool(t) if self.made[t] > 0) {
+        // One of a tool is enough, until it is three parts worn: then the next can be made ready.
+        if matches!(r.makes, Makes::Tool(t) if self.made[t] > LASTS[t] / 4) {
             return Err(Why::HasOne);
         }
         match r.needs.iter().find(|(m, n)| bag[*m as usize] < *n) {
@@ -128,7 +130,7 @@ impl Kit {
         }
         match r.makes {
             Makes::Stuff(m, n) => bag[m as usize] = (bag[m as usize] + n).min(60000.0),
-            Makes::Tool(t) => self.made[t] = self.made[t].saturating_add(1),
+            Makes::Tool(t) => self.made[t] = self.made[t].saturating_add(LASTS[t]),
         }
         self.ever |= 1 << recipe;
         Ok(())
@@ -140,6 +142,23 @@ impl Kit {
         let news = !self.knows(r.knows);
         self.known |= 1 << r.knows;
         news
+    }
+
+    /// A blow of the pick has been struck: the bronze one, if there is one, is the worse for it. Whether the
+    /// kit is changed by it.
+    pub fn struck(&mut self) -> bool {
+        self.wear(BRONZE_PICK)
+    }
+
+    /// A blow at a tree: of the best axe there is.
+    pub fn chopped(&mut self) -> bool {
+        self.wear(if self.made[BRONZE_AXE] > 0 { BRONZE_AXE } else { STONE_AXE })
+    }
+
+    fn wear(&mut self, tool: usize) -> bool {
+        let had = self.made[tool] > 0;
+        self.made[tool] = self.made[tool].saturating_sub(1);
+        had
     }
 
     /// How long a blow of the pick takes, against the pick everybody starts with.
@@ -159,7 +178,7 @@ impl Kit {
         ((blows as f32 * share).ceil() as u32).max(2)
     }
 
-    /// As it is kept and sent: the counts, then what is known and what was ever made.
+    /// As it is kept and sent: what is left of each tool, then what is known and what was ever made.
     pub fn bytes(&self) -> [u8; THINGS * 2 + 2] {
         let mut b = [0u8; THINGS * 2 + 2];
         for (k, n) in self.made.iter().enumerate() {
@@ -220,6 +239,27 @@ mod tests {
         assert_eq!(kit.make(&mut bag, 4), Ok(()));
         assert!(kit.pick() < 0.6 && kit.blows(8) == 3 && kit.blows(3) == 2);
         assert!(bag.iter().all(|n| *n >= 0.0), "{bag:?}");
+        // Tools wear: the bronze axe goes blow by blow, then the stone one, then it is the first pick again,
+        // and another can be made once the one in hand is three parts gone.
+        assert_eq!(kit.made, [LASTS[STONE_AXE], LASTS[BRONZE_PICK], LASTS[BRONZE_AXE]]);
+        bag[WOOD as usize] = 9.0;
+        bag[ROCK as usize] = 9.0;
+        for _ in 0..LASTS[BRONZE_AXE] {
+            assert!(kit.blows(9) == 4 && kit.chopped());
+        }
+        assert_eq!((kit.made[BRONZE_AXE], kit.blows(8)), (0, 6));
+        for left in (1..=LASTS[STONE_AXE]).rev() {
+            assert_eq!(kit.can(&bag, 2), if left > LASTS[STONE_AXE] / 4 { Err(Why::HasOne) } else { Ok(()) }, "{left} left");
+            assert!(kit.chopped());
+        }
+        assert!(!kit.chopped() && kit.blows(8) == 8, "an axe that is gone still cuts");
+        assert_eq!(kit.make(&mut bag, 2), Ok(()));
+        assert_eq!(kit.made[STONE_AXE], LASTS[STONE_AXE]);
+        for _ in 0..LASTS[BRONZE_PICK] {
+            assert!(kit.pick() < 0.6 && kit.struck());
+        }
+        assert!(kit.pick() == 1.0 && !kit.struck());
+        kit.made[BRONZE_AXE] = 7;
         // It comes back from its bytes as it was, and somebody who watched knows without having done.
         assert_eq!(Kit::from_bytes(&kit.bytes()), Some(kit));
         let mut other = Kit::default();

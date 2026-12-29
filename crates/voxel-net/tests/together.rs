@@ -272,7 +272,7 @@ fn what_is_made_is_known_and_taught() {
     make(&mut s, &mut all, 2);
     let kit = s.kit_of(a).unwrap();
     let bag = s.bag_of(a).unwrap();
-    assert_eq!((bag[TIMBER as usize], bag[BRICK as usize], kit.made[STONE_AXE]), (6.0, 4.0, 1), "{kit:?} {bag:?}");
+    assert_eq!((bag[TIMBER as usize], bag[BRICK as usize], kit.made[STONE_AXE]), (6.0, 4.0, terrain::craft::LASTS[STONE_AXE]), "{kit:?} {bag:?}");
     assert_eq!(all[0].client.kit, kit);
     assert_eq!(bag[WOOD as usize], 2.0);
     assert_eq!(all[0].client.bag[WOOD as usize], 2);

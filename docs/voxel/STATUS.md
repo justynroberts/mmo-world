@@ -266,7 +266,13 @@ make flat walls and floors along the grid; the block laid is the empty place of 
 With one in hand the edges of the block a click would lay are drawn (`_block_ghost`; red with none to lay). They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
 A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
 
-Not done: tools do not wear; nothing is learned from things found; a server forgets a player's kit when they leave.
+**Tools wear** (2026-12-29). `Kit::made` is the blows left in each tool (`craft::LASTS`: stone axe 150, bronze
+pick 900, bronze axe 500), spent by `struck` (a dig that took ground) and `chopped` (a blow at a tree, of the best
+axe), on the server and alone alike. A worn-out tool is said, and the work goes on with what is left (the stone
+axe, the first pick). Another can be made once the one in hand is three parts gone. The bag row shows each as a
+percentage.
+
+Not done: nothing is learned from things found; a server forgets a player's kit when they leave.
 
 ## A country too big to hold (2026-12-29)
 

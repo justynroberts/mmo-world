@@ -635,6 +635,9 @@ impl TerrainWorld {
         self.w.realise(e.center, reach);
         let before = self.w.tally(e.center, reach);
         let keys = self.w.apply(&e);
+        if e.kind == terrain::Kind::Dig && !keys.is_empty() {
+            self.kit.struck();
+        }
         terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, reach));
         Self::changed(keys)
     }
@@ -670,6 +673,12 @@ impl TerrainWorld {
         (terrain::bag::effort(&self.w.tally(to_engine(center), radius as f32)) * self.kit_now().pick()) as f64
     }
 
+    /// A blow has been struck at a tree, alone: the axe in hand is the worse for it.
+    #[func]
+    fn chopped(&mut self) {
+        self.kit.chopped();
+    }
+
     /// How many blows fell a tree that takes `blows` with nothing better than the first pick.
     #[func]
     fn tree_blows(&self, blows: i64) -> i64 {
@@ -689,6 +698,7 @@ impl TerrainWorld {
         };
         let mut d = VarDictionary::new();
         d.set("made", &PackedInt32Array::from_iter(kit.made.iter().map(|n| *n as i32)));
+        d.set("lasts", &PackedInt32Array::from_iter(terrain::craft::LASTS.iter().map(|n| *n as i32)));
         d.set("things", &PackedStringArray::from_iter(THING_NAMES.iter().map(|n| GString::from(*n))));
         let mut known = VarArray::new();
         for (k, name) in KNOWN_NAMES.iter().enumerate() {

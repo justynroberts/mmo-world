@@ -231,6 +231,7 @@ const BREATH_SECS := 22.0         # how long a breath lasts
 
 var made := PackedInt32Array()    # what has been made, a count for each of `made_names`
 var made_names := PackedStringArray()
+var made_lasts := PackedInt32Array() # how many blows a new one of each is good for
 var know_wait := 0.0
 var chop_key := false             # a blow at a tree goes to the server this step
 var online := false               # in a world a voxel-server keeps, and not one of our own
@@ -2467,8 +2468,15 @@ func _knowing() -> void:
 		hud.learned = ", ".join(news)
 		hud.learned_for = 5.0
 	var kit: Dictionary = terrain.kit()
-	made = kit["made"]
+	var now: PackedInt32Array = kit["made"]
 	made_names = kit["things"]
+	made_lasts = kit["lasts"]
+	# Tools wear with every blow, and the last blow of one is said.
+	for k in mini(made.size(), now.size()):
+		if made[k] > 0 and now[k] == 0:
+			dig_note = "Your %s has worn out" % made_names[k]
+			dig_note_for = 4.0
+	made = now
 	if not hud.making_open:
 		return
 	hud.making.clear()
@@ -2479,6 +2487,7 @@ func _knowing() -> void:
 func _chop(tree: Dictionary, at: Vector3) -> void:
 	# Felling: blow after blow at the trunk, and then it goes.
 	var need: int = terrain.tree_blows(trees.blows(tree))
+	terrain.chopped()
 	var done: int = int(chopped.get(tree["id"], 0)) + 1
 	chopped[tree["id"]] = done
 	act_wait = 0.62
@@ -3027,7 +3036,7 @@ func _wellbeing(delta: float) -> void:
 			hud.bag.append({"name": ("%s %s" % [MATERIAL_KEYS[k], MATERIALS[k]]).strip_edges(), "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
 	for k in made.size():
 		if made[k] > 0:
-			hud.bag.append({"name": made_names[k], "count": made[k], "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
+			hud.bag.append({"name": "%s %%" % made_names[k], "count": ceili(minf(made[k] * 100.0 / made_lasts[k], 100.0)), "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
 	hud.worth = int(worth)
 	know_wait -= delta
 	if know_wait <= 0.0:

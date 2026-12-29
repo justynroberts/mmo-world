@@ -829,6 +829,10 @@ impl Server {
                 if ground.map_or(true, |t| far < t) {
                     let p = self.players.get_mut(&sid).unwrap();
                     p.chop = (tree.id, if p.chop.0 == tree.id { p.chop.1 + 1 } else { 1 });
+                    if p.kit.chopped() {
+                        let kit = Frame::Kit(p.kit);
+                        p.push(&kit);
+                    }
                     if p.chop.1 >= p.kit.blows(tree.blows()) {
                         // Away from whoever cut it.
                         self.fell(&tree, dir[1].atan2(dir[0]), false, sid);
@@ -895,6 +899,11 @@ impl Server {
         }
         // A blow of the pick takes as long as what it struck is hard.
         if i.has(key::DIG) {
+            let p = self.players.get_mut(&sid).unwrap();
+            if changed && p.kit.struck() {
+                let kit = Frame::Kit(p.kit);
+                p.push(&kit);
+            }
             ((terrain::bag::effort(&before) * self.players[&sid].kit.pick() / DT).round() as u32).max(TOOL_EVERY)
         } else {
             TOOL_EVERY
