@@ -252,6 +252,10 @@ var voices: Array[AudioStreamPlayer] = []
 var next_voice := 0
 var wind: AudioStreamPlayer
 var birds: AudioStreamPlayer
+var crickets: AudioStreamPlayer   # the night: crickets and an owl
+var lapping: AudioStreamPlayer    # water on a shore near by
+var water_near := 0.0             # how near water is, 1 at its edge, and how loud that water is
+var water_loud := 0.0
 var dig_sound: AudioStream
 var fill_sound: AudioStream
 var stride := 0.0
@@ -1359,6 +1363,33 @@ func _make_sound() -> void:
 		add_child(v)
 		thunders.append(v)
 	birds = _loop("res://sounds/ambience/forest.ogg")
+	crickets = _loop("res://sounds/ambience/night.ogg")
+	lapping = _loop("res://sounds/ambience/shore.ogg")
+
+func _water_heard() -> Vector2:
+	# How near the nearest water is (1 at its edge, 0 past earshot) and whether it is the sea (1) or a lake or
+	# river (0), from the shore map: looked for along sixteen ways out from the player.
+	if not country or shore_dots.is_empty():
+		return Vector2.ZERO
+	var best := Vector2.ZERO
+	for ring in 12:
+		var far := 3.0 + ring * 7.0
+		for k in 16:
+			var a := TAU * (k + 0.5 * (ring % 2)) / 16.0
+			var i := int((pos.x + cos(a) * far - shore_corner.x) / SHORE_STEP)
+			var j := int((pos.z + sin(a) * far - shore_corner.y) / SHORE_STEP)
+			if i < 0 or j < 0 or i >= SHORE or j >= SHORE:
+				continue
+			var level := shore_dots[j * SHORE + i]
+			if level < -1000.0 or absf(level - pos.y) > 30.0:
+				continue
+			var sea := 1.0 if level < water_y + 0.05 else 0.0
+			var near := 1.0 - far / (86.0 if sea > 0.5 else 40.0)
+			if near > best.x:
+				best = Vector2(near, sea)
+		if best.x > 0.0:
+			break
+	return best
 
 func _loop(path: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -1421,6 +1452,14 @@ func _listen(delta: float) -> void:
 	var raining: float = sky_now["rain"]
 	wind.volume_db = lerpf(-14.0, -46.0, shut) + lerpf(-7.0, 9.0, blowing) if sound_on else -80.0
 	birds.volume_db = lerpf(-20.0, -70.0, maxf(maxf(shut, night), smoothstep(0.0, 0.3, raining))) if sound_on else -80.0
+	# By night the crickets, and an owl; not in rain, and not far under ground.
+	crickets.volume_db = lerpf(-70.0, -19.0, night * (1.0 - shut) * (1.0 - smoothstep(0.0, 0.4, raining))) if sound_on else -80.0
+	# Water near by is heard before it is seen: the sea breaking from a long way, a lake's edge only close to.
+	var heard := _water_heard()
+	water_near = lerpf(water_near, heard.x, 0.25)
+	water_loud = lerpf(water_loud, heard.y, 0.25)
+	lapping.volume_db = linear_to_db(maxf(water_near * water_near * (1.0 - shut * 0.9), 0.0001)) + lerpf(-27.0, -11.0, water_loud) + blowing * 3.0 if sound_on else -80.0
+	lapping.pitch_scale = lerpf(0.82, 1.0, water_loud)
 	# Rain is heard less under a roof, and from further in hardly at all; light rain gives way to the downpour.
 	var roofed := lerpf(0.0, -22.0, shut)
 	rain_sound.volume_db = linear_to_db(maxf(smoothstep(0.0, 0.35, raining) * (1.0 - smoothstep(0.55, 1.0, raining) * 0.7), 0.0001)) - 9.0 + roofed if sound_on else -80.0

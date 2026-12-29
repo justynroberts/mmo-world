@@ -262,7 +262,10 @@ uniforms `shore_map`, `shore_at`, `terrain_shore.gdshaderinc`). The ground is we
 the water's edge, grass and plants are not set out under a lake or river or at its very edge (jobs on other
 threads take the map with them, `_with_shore`; before, only ground below the sea counted and bushes grew on
 lake beds), stones still lie in the shallows, and the water's shader draws a thin broken line of froth that
-laps where it meets the shore.
+laps where it meets the shore. Water is heard too (`_water_heard`, from the same map): the sea breaking from
+86 units off, a lake's edge quietly from 40 (`shore.ogg`, slowed a little for a lake), and by night the
+crickets and an owl (`night.ogg`); both recordings were in the repository unplayed, both CC0. `river.ogg` is
+CC-BY and waits for a credits screen.
 
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
