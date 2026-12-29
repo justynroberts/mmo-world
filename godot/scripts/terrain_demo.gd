@@ -344,7 +344,7 @@ func _ready() -> void:
 		material.shader = load("res://scripts/terrain_demo.gdshader")
 	grass_material = ShaderMaterial.new()
 	grass_material.shader = load("res://scripts/terrain_grass.gdshader")
-	tufts = [_make_tuft(30, 3), _make_tuft(11, 2), _make_tuft(6, 1)]
+	tufts = [_make_tuft(22, 3), _make_tuft(9, 2), _make_tuft(5, 1)] # blades are wide enough now that fewer make the same meadow
 	rock_material = StandardMaterial3D.new()
 	rock_material.albedo_color = Color(0.36, 0.35, 0.33)
 	rock_material.roughness = 0.9
