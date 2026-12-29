@@ -447,6 +447,10 @@ void fragment() {
 	}
 	// Little of the sky's light finds its way under a roof.
 	AO = o.r * mix(1.0, 0.6 + 0.4 * o.b, 0.7) * mix(1.0, roof_dark, cover) * mix(1.0, wood_dark, shaded);
+	// A stone keeps the light off the ground at its foot.
+	float stone_shade = smoothstep(0.0, 0.75, by_stone(world_pos.xz));
+	AO *= mix(1.0, 0.35, stone_shade);
+	ALBEDO *= mix(1.0, 0.62, stone_shade);
 	AO_LIGHT_AFFECT = 0.4;
 	// Turf is all small shadows, and does not shine however low the sun.
 	// Under a roof there is no sky to shine back off the rock, wet or dry.

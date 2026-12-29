@@ -290,6 +290,10 @@ than the scan) is 1.1 for them and their tint warmer. No change to the trees' sh
 colour mixed in), and the short blades of a near tuft are 1.7 times as broad: a meadow looked down on is no
 longer blades standing on green felt. Grass under a high sun is less bleached (less straw, less shine).
 
+**Stones sit on the ground.** A third map (`_tend_stones`, global uniforms `stone_map`, `stone_at`, 128 units
+across at four dots a unit, made by the canopy map's own function) says where stones lie; the ground and the
+grass are darker at their feet.
+
 **Small life.** `scripts/terrain_life.gd`: sixteen butterflies low over the ground within 34 units of the
 player and seven birds wheeling 46 units up, on a fair day only (not by night, in rain or much wind, in
 strange weather, under ground or under water). Two draws, moved from the game's own script; for the eye

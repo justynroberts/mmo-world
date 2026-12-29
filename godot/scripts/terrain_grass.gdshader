@@ -24,6 +24,7 @@ varying float side;
 varying float far;
 varying vec4 kind;
 varying float shaded;
+varying float by_rock;
 
 void vertex() {
 	up = UV.y;
@@ -39,6 +40,7 @@ void vertex() {
 	}
 	// Little grows in the shade of trees: under a crown most tufts are gone and the rest are short.
 	shaded = canopy(root.xz);
+	by_rock = smoothstep(0.0, 0.75, by_stone(root.xz));
 	shrink *= 1.0 - smoothstep(0.15, 0.6, shaded - COLOR.r * 0.35) * mix(0.55, 1.0, step(0.3, COLOR.r));
 	VERTEX = mix(root - vec3(0.0, 0.1, 0.0), VERTEX, shrink);
 	// A blade is thinner than a pixel a few strides off: it is drawn wider the further it is, or it would sparkle.
@@ -80,7 +82,8 @@ void fragment() {
 	// Down among the roots little light gets in.
 	float open = mix(0.72, 1.0, smoothstep(0.0, 0.5, up));
 	ALBEDO = c * open * mix(vec3(1.0), vec3(0.74, 0.86, 0.72), shaded);
-	AO = open * mix(1.0, 0.6, shaded);
+	AO = open * mix(1.0, 0.6, shaded) * mix(1.0, 0.4, by_rock);
+	ALBEDO *= mix(1.0, 0.7, by_rock);
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = mix(0.85, 0.5, weather_wet);
 	SPECULAR = mix(0.04, 0.3, weather_wet); // dry blades under a high sun do not shine white

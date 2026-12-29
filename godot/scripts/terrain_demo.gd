@@ -2347,13 +2347,15 @@ func _set_plants(c: Vector3i, found: Array) -> void:
 	plants[c] = nodes
 	if not rocks.is_empty():
 		stones_at[c] = rocks
+	stones_changed += 1
 
 func _uproot(c: Vector3i) -> void:
 	for g in plants.get(c, []):
 		g.queue_free()
 	plants.erase(c)
 	plants_old.erase(c)
-	stones_at.erase(c)
+	if stones_at.erase(c):
+		stones_changed += 1
 
 const CANOPY := 384               # how far across the canopy map is, in units of ground and in dots
 var canopy_map: ImageTexture
@@ -2383,6 +2385,42 @@ func _tend_canopy(delta: float) -> void:
 	else:
 		canopy_map.update(picture)
 	RenderingServer.global_shader_parameter_set("canopy_at", Vector3(corner.x, corner.y, CANOPY))
+
+const STONES := 512               # dots across the stone map, four to a unit of ground
+var stone_map: ImageTexture
+var stones_changed := 0
+var stones_seen := -1
+var stones_mid := Vector2(INF, INF)
+var stones_wait := 0.0
+
+func _tend_stones(delta: float) -> void:
+	# Where stones lie near the player, for the ground and the grass to be dark at their feet: made again when
+	# stones come or go and when the player has walked a way.
+	stones_wait -= delta
+	if stones_wait > 0.0:
+		return
+	stones_wait = 1.0
+	var here := Vector2(pos.x, pos.z)
+	if stones_changed == stones_seen and here.distance_to(stones_mid) < 24.0:
+		return
+	stones_seen = stones_changed
+	stones_mid = here
+	var span := STONES / 4.0
+	var corner := (here - Vector2.ONE * span * 0.5).floor()
+	# The map is the canopy's kind, made four times as fine: so everything is given it four times its size.
+	var blobs := PackedVector4Array()
+	for rocks: Array in stones_at.values():
+		for rock: Vector4 in rocks:
+			if absf(rock.x - here.x) < span * 0.5 + 4.0 and absf(rock.z - here.y) < span * 0.5 + 4.0 and absf(rock.y - pos.y) < 40.0:
+				blobs.append(Vector4(rock.x * 4.0, rock.z * 4.0, (rock.w * 2.3 + 0.3) * 4.0, 1.0))
+	var dots: PackedByteArray = terrain.canopy(blobs, corner.x * 4.0, corner.y * 4.0, STONES)
+	var picture := Image.create_from_data(STONES, STONES, false, Image.FORMAT_R8, dots)
+	if stone_map == null:
+		stone_map = ImageTexture.create_from_image(picture)
+		RenderingServer.global_shader_parameter_set("stone_map", stone_map)
+	else:
+		stone_map.update(picture)
+	RenderingServer.global_shader_parameter_set("stone_at", Vector3(corner.x, corner.y, span))
 
 func _tend_plants(delta: float) -> void:
 	# The nearest chunk that has none yet, or whose ground has changed.
@@ -3326,6 +3364,7 @@ func _process(delta: float) -> void:
 	_tend_plants(delta)
 	_tend_canopy(delta)
 	_tend_shore(delta)
+	_tend_stones(delta)
 	t = _took("plants", t)
 	_weather(delta)
 	_light_air()
