@@ -2462,6 +2462,7 @@ func _tools(delta: float) -> void:
 # ---- the trader ----
 
 var trader: Node3D
+var stall: Node3D
 var trading := false             # the panel shows what the trader offers, not what can be made
 
 func _stand_trader() -> void:
@@ -2483,6 +2484,60 @@ func _stand_trader() -> void:
 	trader.add_child(tag)
 	trader.position = Vector3(post.x, post.y, post.z)
 	add_child(trader)
+	# A stall to stand at: a counter of boards on trestles, four posts and a cloth over it, a lantern for the
+	# dark. It keeps its place and its level; only the trader turns to whoever comes.
+	stall = Node3D.new()
+	stall.position = trader.position
+	var wood := StandardMaterial3D.new()
+	wood.albedo_texture = load("res://textures/terrain/timber_colour.jpg")
+	wood.normal_enabled = true
+	wood.normal_texture = load("res://textures/terrain/timber_normal.jpg")
+	wood.albedo_color = Color(0.62, 0.58, 0.54)
+	wood.roughness = 0.85
+	wood.uv1_triplanar = true
+	wood.uv1_scale = Vector3(0.6, 0.6, 0.6)
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.30, 0.12, 0.10)
+	cloth.roughness = 0.95
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var piece := func(size: Vector3, at: Vector3, look: Material, tilt := 0.0) -> void:
+		var box := BoxMesh.new()
+		box.size = size
+		var m := MeshInstance3D.new()
+		m.mesh = box
+		m.material_override = look
+		m.position = at
+		m.rotation.x = tilt
+		stall.add_child(m)
+	piece.call(Vector3(2.6, 0.08, 0.8), Vector3(0.0, 0.95, -1.0), wood)
+	for x: float in [-1.15, 1.15]:
+		piece.call(Vector3(0.1, 0.95, 0.7), Vector3(x, 0.47, -1.0), wood)
+		for z: float in [-1.45, 0.9]:
+			piece.call(Vector3(0.1, 2.5 if z < 0.0 else 2.9, 0.1), Vector3(x * 1.13, 1.25 if z < 0.0 else 1.45, z), wood)
+	piece.call(Vector3(3.0, 0.04, 2.7), Vector3(0.0, 2.72, -0.28), cloth, -0.17)
+	# What is traded, laid out: a few lumps of ore on the counter.
+	for k in 5:
+		var lump := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.09 + 0.02 * (k % 3)
+		ball.height = ball.radius * 1.6
+		ball.radial_segments = 8
+		ball.rings = 4
+		lump.mesh = ball
+		var shine := StandardMaterial3D.new()
+		shine.albedo_color = [Color(0.08, 0.08, 0.09), Color(0.72, 0.45, 0.2), Color(0.8, 0.8, 0.84), Color(0.95, 0.75, 0.25), Color(0.75, 0.9, 1.0)][k]
+		shine.metallic = 0.0 if k == 0 else 0.9
+		shine.roughness = 0.75 if k == 0 else 0.35
+		lump.material_override = shine
+		lump.position = Vector3(-0.9 + k * 0.45, 1.05, -1.0 + 0.1 * (k % 2))
+		stall.add_child(lump)
+	var lantern := OmniLight3D.new()
+	lantern.light_color = Color(1.0, 0.72, 0.42)
+	lantern.light_energy = 1.6
+	lantern.omni_range = 9.0
+	lantern.position = Vector3(1.0, 2.2, -0.9)
+	stall.add_child(lantern)
+	add_child(stall)
 
 func _by_trader() -> bool:
 	return trader != null and pos.distance_to(trader.position) <= 6.0

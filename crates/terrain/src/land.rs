@@ -240,16 +240,19 @@ impl Land {
     /// Where the trader stands (`craft::TRADES`): gentle dry ground a short walk from where everybody begins.
     pub fn post(&self) -> [f32; 3] {
         let s = self.start();
-        for ring in 0..12 {
+        for ring in 0..90 {
             for k in 0..8 {
-                let far = 26.0 + ring as f32 * 6.0;
+                let far = 26.0 + ring as f32 * 3.0;
                 let (x, y) = (s[0] + WAYS[k][0] * far, s[1] + WAYS[k][1] * far);
                 let h = self.height(x, y);
                 let tilt = (self.height(x + 3.0, y) - h).abs().max((self.height(x, y + 3.0) - h).abs());
                 // Well back from any shore: a stall is not set up on a beach.
                 let wet = |x: f32, y: f32| self.water(x, y).is_some() || self.water.river(x, y).is_some();
                 let shore = WAYS.iter().any(|w| wet(x + w[0] * 12.0, y + w[1] * 12.0));
-                if h > SEA + 3.0 && tilt < 0.6 && !wet(x, y) && !shore {
+                // And in the open: no tree stands through a stall.
+                // No lower than where everybody begins, either: a hollow beside a lake lies under its water
+                // though the lake's own bed does not reach it.
+                if h > SEA + 3.0 && h > s[2] - 0.3 && tilt < 0.6 && !wet(x, y) && !shore && self.trees_rooted([x, y, h], 3.6).is_empty() {
                     return [x, y, h];
                 }
             }
@@ -545,5 +548,24 @@ impl Land {
         }
         c.compact();
         c
+    }
+}
+
+#[cfg(test)]
+mod post_tests {
+    use super::*;
+
+    /// The trader's stall is on dry, open, gentle ground a walk from where everybody begins, in more
+    /// countries than one.
+    #[test]
+    fn the_post_is_dry_open_and_near() {
+        for seed in [7, 8, 21] {
+            let l = Land::new(seed);
+            let (s, p) = (l.start(), l.post());
+            let far = ((p[0] - s[0]).powi(2) + (p[1] - s[1]).powi(2)).sqrt();
+            assert!(far > 20.0 && far < 300.0, "seed {seed}: {far} from the start");
+            assert!(l.water(p[0], p[1]).is_none(), "seed {seed}: the post is under water");
+            assert!(l.trees_rooted(p, 3.0).is_empty(), "seed {seed}: a tree stands in the stall");
+        }
     }
 }

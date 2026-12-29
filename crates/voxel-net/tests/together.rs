@@ -136,7 +136,7 @@ fn ore_is_sold_to_the_trader_and_nowhere_else() {
     };
     // Where everybody begins is a short walk from the trader: too far to trade.
     let from = s.people()[0].1.pos;
-    assert!(apart(from, post) > terrain::craft::TRADE_REACH && apart(from, post) < 120.0, "{from:?} and the trader at {post:?}");
+    assert!(apart(from, post) > terrain::craft::TRADE_REACH && apart(from, post) < 300.0, "{from:?} and the trader at {post:?}");
     ask(&mut s, &mut all, 3);
     assert_eq!(s.bag_of(id).unwrap()[COIN as usize], 0.0, "sold with nobody to sell to");
     s.put(id, [post[0] + 2.0, post[1], post[2] + 0.3]);
@@ -1099,7 +1099,8 @@ fn a_country_is_kept() {
     let stamp = |f: &std::path::PathBuf| (std::fs::read(f).unwrap(), std::fs::metadata(f).unwrap().modified().unwrap());
     let before: Vec<_> = first.iter().map(stamp).collect();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let far = [back.post().unwrap()[0] + 900.0, back.post().unwrap()[1] + 900.0];
+    // The middle of a region four on, so the hole is in one region whatever the land.
+    let far = back.post().unwrap().map(|c| ((c / 256.0).floor() + 4.5) * 256.0);
     let high = terrain::land::Land::new(7).height(far[0], far[1]);
     assert!(back.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, [far[0], far[1], high], 2.0, 0, 1.0)));
     back.save_now().unwrap();

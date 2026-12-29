@@ -289,14 +289,15 @@ is let go of again (`sleep`, each second). So what a country much dug costs in m
 players, not all of it. `wake_all` takes everything up, for tests. Not done: a region is read on the world's own
 thread, a hitch if it is big; fallen trees are all held.
 
-**The trader** (2026-12-29). A figure stands at `Land::post`: gentle dry ground back from any shore, about ninety
-units from where everybody begins, the same place for all because it comes from the land; gold on the compass.
+**The trader** (2026-12-29). A figure stands at a stall at `Land::post`: gentle dry ground back from any shore
+and clear of trees, a walk from where everybody begins (160 units in the country of seed 7), the same place for all because it comes from the land; gold on the compass.
 Within `craft::TRADE_REACH` (6), Y opens what they offer in the making panel (`craft::TRADES`): coal, bronze,
 silver, gold and diamond sold for coin at `demo::WORTH`, and timber, bricks, coal and bronze bought for more than
 they are worth. Coin is material 12 (`demo::COIN`), carried like wood and never ground, so the bag, the save and
 the wire carry it with no more said. Together the server makes the trade (`key::TRADE`, the trade in
-`Input::material`) and only for somebody standing there. Not done: the trader is one, never moves, has no stall
-and no end of coin or goods.
+`Input::material`) and only for somebody standing there. The stall (a counter, posts, a cloth, ore laid out, a lantern) is the
+game's own dressing, not ground: it cannot be dug or walked into. Not done: the trader is one, never moves, and
+has no end of coin or goods.
 
 **Tools wear** (2026-12-29). `Kit::made` is the blows left in each tool (`craft::LASTS`: stone axe 150, bronze
 pick 900, bronze axe 500), spent by `struck` (a dig that took ground) and `chopped` (a blow at a tree, of the best
