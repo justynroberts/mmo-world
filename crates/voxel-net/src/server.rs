@@ -145,6 +145,8 @@ pub struct Server {
     country: Option<Arc<terrain::land::Land>>,
     top: f32,
     start: [f32; 2],
+    /// Where the trader stands, in a country.
+    post: Option<Vec3>,
     base: Arc<World>,
     keeper: Option<Keeper>,
     /// Everybody who has been here as somebody, and how they left; and whether that is yet to be written.
@@ -200,6 +202,7 @@ impl Server {
             keys,
             hash: content_hash(&base),
             land,
+            post: country.as_ref().map(|c| c.post()),
             country,
             top,
             start,
@@ -276,6 +279,10 @@ impl Server {
         if let Some(p) = self.players.values_mut().find(|p| p.id == id) {
             p.bag[material as usize] = (p.bag[material as usize] + much).clamp(0.0, 60000.0);
         }
+    }
+    /// Where the trader stands, in a country.
+    pub fn post(&self) -> Option<Vec3> {
+        self.post
     }
     /// Puts somebody elsewhere: for trying things, and for whoever runs the world.
     pub fn put(&mut self, id: u16, at: Vec3) {
@@ -781,6 +788,7 @@ impl Server {
             p.allowed -= 1.0;
             p.done = n;
             let make = i.has(key::MAKE) && !p.last.has(key::MAKE);
+            let trade = i.has(key::TRADE) && !p.last.has(key::TRADE);
             p.last = i;
             p.tool_wait = p.tool_wait.saturating_sub(1);
             p.body.step(&place, &i.wish(), DT);
@@ -791,6 +799,14 @@ impl Server {
             }
             if make {
                 self.make(sid, i.material as usize);
+            } else if trade {
+                // Only standing by the trader, who is where the land says.
+                let p = self.players.get_mut(&sid).unwrap();
+                let near = self.post.is_some_and(|at| (0..3).map(|k| (p.body.pos[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= terrain::craft::TRADE_REACH);
+                if near && terrain::craft::trade(&mut p.bag, i.material as usize).is_ok() {
+                    let id = p.id;
+                    self.news.push(format!("player {id} trades: {}", terrain::craft::TRADES[i.material as usize].name));
+                }
             }
             // What they carry may have shown them something.
             let p = self.players.get_mut(&sid).unwrap();

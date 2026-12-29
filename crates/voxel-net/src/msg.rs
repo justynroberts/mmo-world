@@ -27,6 +27,8 @@ pub mod key {
     pub const LAMP: u16 = 2048;
     /// Makes a thing, the step this goes down: `Input::material` is then which recipe (`terrain::craft::RECIPES`).
     pub const MAKE: u16 = 4096;
+    /// Trade with the trader, standing by: which trade (`terrain::craft::TRADES`) is in `material`.
+    pub const TRADE: u16 = 8192;
 }
 
 /// One step's keys and looking, in the few bytes they travel in.

@@ -118,6 +118,37 @@ fn server() -> Server {
     s
 }
 
+/// Ore is sold to the trader for coin and coin buys what is built with: standing by them, and nowhere else.
+#[test]
+fn ore_is_sold_to_the_trader_and_nowhere_else() {
+    use terrain::demo::{COIN, GOLD, TIMBER};
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    let post = s.post().unwrap();
+    let mut all = vec![Settler::new(&s, 5, 0.0)];
+    rest(&mut s, &mut all);
+    let id = all[0].client.id;
+    s.give(id, GOLD, 2.0);
+    let ask = |s: &mut Server, all: &mut Vec<Settler>, which: u8| {
+        all[0].input = Input { keys: key::TRADE, material: which, ..all[0].input };
+        live(s, all, 2);
+        all[0].input = Input { keys: 0, material: 1, ..all[0].input };
+        live(s, all, 30);
+    };
+    // Where everybody begins is a short walk from the trader: too far to trade.
+    let from = s.people()[0].1.pos;
+    assert!(apart(from, post) > terrain::craft::TRADE_REACH && apart(from, post) < 120.0, "{from:?} and the trader at {post:?}");
+    ask(&mut s, &mut all, 3);
+    assert_eq!(s.bag_of(id).unwrap()[COIN as usize], 0.0, "sold with nobody to sell to");
+    s.put(id, [post[0] + 2.0, post[1], post[2] + 0.3]);
+    rest(&mut s, &mut all);
+    ask(&mut s, &mut all, 3);
+    ask(&mut s, &mut all, 5);
+    ask(&mut s, &mut all, 99);
+    let bag = s.bag_of(id).unwrap();
+    assert_eq!((bag[GOLD as usize], bag[COIN as usize], bag[TIMBER as usize]), (1.0, 12.0, 6.0));
+    assert_eq!(all[0].client.bag[COIN as usize], 12, "not told what is in the purse");
+}
+
 /// Somebody who comes back is where they left, carrying what they carried and knowing what they knew: after
 /// leaving, after the server is started again, and whoever else has come and gone meanwhile. A guest is nobody.
 #[test]

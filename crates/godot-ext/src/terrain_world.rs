@@ -29,6 +29,7 @@ struct TerrainWorld {
     /// be known since `learned` was last asked.
     kit: terrain::craft::Kit,
     make_next: Option<u8>,
+    trade_next: Option<u8>,
     news_known: u8,
     /// The country's ground coming in round the player: see `stream`.
     stream: Option<Stream>,
@@ -119,7 +120,7 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, news_known: 0, stream: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, stream: None }
     }
 }
 
@@ -506,12 +507,14 @@ impl TerrainWorld {
             return d;
         };
         let make = self.make_next.take();
+        // One thing asked at a time: a trade waits a step for a thing being made.
+        let trade = if make.is_none() { self.trade_next.take() } else { None };
         let input = Input {
-            keys: keys as u16 | if make.is_some() { voxel_net::msg::key::MAKE } else { 0 },
+            keys: keys as u16 | if make.is_some() { voxel_net::msg::key::MAKE } else { 0 } | if trade.is_some() { voxel_net::msg::key::TRADE } else { 0 },
             yaw: pack_yaw(yaw as f32),
             pitch: pack_pitch(pitch as f32),
             brush: (brush * 4.0).round().clamp(0.0, 255.0) as u8,
-            material: make.unwrap_or(material.clamp(0, 255) as u8),
+            material: make.or(trade).unwrap_or(material.clamp(0, 255) as u8),
         };
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1]));
@@ -753,6 +756,56 @@ impl TerrainWorld {
             self.make_next = Some(recipe as u8);
         } else {
             let _ = self.kit.make(&mut self.bag, recipe);
+        }
+        "".into()
+    }
+
+    /// Where the trader stands in a country, and whether there is one (`w` is 1).
+    #[func]
+    fn post(&self) -> Vector4 {
+        self.w.land().map_or(Vector4::ZERO, |l| {
+            let p = to_godot(l.post());
+            Vector4::new(p.x, p.y, p.z, 1.0)
+        })
+    }
+
+    /// What the trader will do (`terrain::craft::TRADES`), each {name, takes, gives: as text, what, can: whether
+    /// the bag holds what it takes}.
+    #[func]
+    fn trades(&self) -> Array<VarDictionary> {
+        let bag = self.bag();
+        let said = |(m, n): (u8, f32)| format!("{} {}", n as i32, terrain::demo::NAMES[m as usize]);
+        let mut out = Array::new();
+        for t in &terrain::craft::TRADES {
+            let mut e = VarDictionary::new();
+            e.set("name", t.name);
+            e.set("takes", &GString::from(&said(t.takes)));
+            e.set("gives", &GString::from(&said(t.gives)));
+            e.set("what", t.what);
+            e.set("can", bag.get(t.takes.0 as usize).unwrap_or(0.0) >= t.takes.1);
+            out.push(&e);
+        }
+        out
+    }
+
+    /// Makes a trade (its place in `trades`), by somebody standing at `at`: by the trader, with what it takes
+    /// in the bag. In a joined world the server is asked, and `bag` shows it when it has. Returns why not, or "".
+    #[func]
+    fn trade(&mut self, which: i64, at: Vector3) -> GString {
+        use terrain::craft::{TRADES, TRADE_REACH};
+        let which = which.clamp(0, 255) as usize;
+        let Some(t) = TRADES.get(which) else { return "no such trade".into() };
+        let post = self.post();
+        if post.w == 0.0 || at.distance_to(Vector3::new(post.x, post.y, post.z)) > TRADE_REACH {
+            return "the trader is not here".into();
+        }
+        if self.bag().get(t.takes.0 as usize).unwrap_or(0.0) < t.takes.1 {
+            return GString::from(&format!("not enough {}", terrain::demo::NAMES[t.takes.0 as usize]));
+        }
+        if self.net.is_some() {
+            self.trade_next = Some(which as u8);
+        } else {
+            let _ = terrain::craft::trade(&mut self.bag, which);
         }
         "".into()
     }

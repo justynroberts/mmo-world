@@ -21,11 +21,13 @@ pub const WOOD: u8 = 9;
 /// as they are laid.
 pub const BRICK: u8 = 10;
 pub const TIMBER: u8 = 11;
+/// What ore is sold for and goods are bought with (`craft::TRADES`): carried, never ground.
+pub const COIN: u8 = 12;
 /// How many materials there are.
-pub const MATERIALS: usize = 12;
-pub const NAMES: [&str; MATERIALS] = ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber"];
+pub const MATERIALS: usize = 13;
+pub const NAMES: [&str; MATERIALS] = ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber", "coin"];
 /// What a unit of each is worth, in coin: the plain ground nothing.
-pub const WORTH: [u32; MATERIALS] = [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1];
+pub const WORTH: [u32; MATERIALS] = [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1, 1];
 
 /// Whether the ground can be made of it by building.
 pub fn buildable(material: u8) -> bool {

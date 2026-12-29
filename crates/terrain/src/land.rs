@@ -237,6 +237,26 @@ impl Land {
         [mid, mid, self.height(mid, mid)]
     }
 
+    /// Where the trader stands (`craft::TRADES`): gentle dry ground a short walk from where everybody begins.
+    pub fn post(&self) -> [f32; 3] {
+        let s = self.start();
+        for ring in 0..12 {
+            for k in 0..8 {
+                let far = 26.0 + ring as f32 * 6.0;
+                let (x, y) = (s[0] + WAYS[k][0] * far, s[1] + WAYS[k][1] * far);
+                let h = self.height(x, y);
+                let tilt = (self.height(x + 3.0, y) - h).abs().max((self.height(x, y + 3.0) - h).abs());
+                // Well back from any shore: a stall is not set up on a beach.
+                let wet = |x: f32, y: f32| self.water(x, y).is_some() || self.water.river(x, y).is_some();
+                let shore = WAYS.iter().any(|w| wet(x + w[0] * 12.0, y + w[1] * 12.0));
+                if h > SEA + 3.0 && tilt < 0.6 && !wet(x, y) && !shore {
+                    return [x, y, h];
+                }
+            }
+        }
+        [s[0] + 26.0, s[1], self.height(s[0] + 26.0, s[1])]
+    }
+
     /// The caves that come near a column of chunks. Each runs in from a hillside, down through a chamber and
     /// out again somewhere else.
     fn caves(&self, cx: i32, cy: i32) -> Vec<[[f32; 3]; 4]> {

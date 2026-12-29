@@ -8,7 +8,7 @@
 //! The server and a player alone use these same rules.
 
 use crate::bag::Bag;
-use crate::demo::{BRICK, BRONZE, COAL, ROCK, TIMBER, WOOD};
+use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SILVER, TIMBER, WOOD};
 
 /// The tools that are made. A kit holds how many blows each has left in it: tools wear, and are made again.
 pub const THINGS: usize = 3;
@@ -59,6 +59,41 @@ pub const RECIPES: [Recipe; 5] = [
     Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast" },
     Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows" },
 ];
+
+/// What the trader at the post (`Land::post`) will do: so much of one thing for so much of another. Ore is sold
+/// for coin at what it is worth (`demo::WORTH`); what is bought costs more than the making of it would.
+pub struct Trade {
+    pub name: &'static str,
+    pub takes: (u8, f32),
+    pub gives: (u8, f32),
+    pub what: &'static str,
+}
+
+/// How near the trader a trade is made.
+pub const TRADE_REACH: f32 = 6.0;
+
+pub const TRADES: [Trade; 9] = [
+    Trade { name: "sell coal", takes: (COAL, 1.0), gives: (COIN, 1.0), what: "burns in every forge" },
+    Trade { name: "sell bronze", takes: (BRONZE, 1.0), gives: (COIN, 3.0), what: "ore for tools" },
+    Trade { name: "sell silver", takes: (SILVER, 1.0), gives: (COIN, 8.0), what: "worth carrying out of the hill" },
+    Trade { name: "sell gold", takes: (GOLD, 1.0), gives: (COIN, 20.0), what: "what the deep seams are dug for" },
+    Trade { name: "sell diamond", takes: (DIAMOND, 1.0), gives: (COIN, 60.0), what: "rarest of all" },
+    Trade { name: "buy timber", takes: (COIN, 8.0), gives: (TIMBER, 6.0), what: "sawn and ready to lay" },
+    Trade { name: "buy bricks", takes: (COIN, 6.0), gives: (BRICK, 4.0), what: "cut and ready to lay" },
+    Trade { name: "buy coal", takes: (COIN, 3.0), gives: (COAL, 1.0), what: "to smelt with, if none is found" },
+    Trade { name: "buy bronze", takes: (COIN, 8.0), gives: (BRONZE, 1.0), what: "dear: better dug" },
+];
+
+/// Makes a trade out of a bag, if it holds what the trade takes.
+pub fn trade(bag: &mut Bag, which: usize) -> Result<(), Why> {
+    let t = TRADES.get(which).ok_or(Why::NoSuchThing)?;
+    if bag[t.takes.0 as usize] < t.takes.1 {
+        return Err(Why::Lacks(t.takes.0));
+    }
+    bag[t.takes.0 as usize] -= t.takes.1;
+    bag[t.gives.0 as usize] = (bag[t.gives.0 as usize] + t.gives.1).min(60000.0);
+    Ok(())
+}
 
 /// What somebody has made and knows.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -260,6 +295,22 @@ mod tests {
         }
         assert!(kit.pick() == 1.0 && !kit.struck());
         kit.made[BRONZE_AXE] = 7;
+        // Ore is sold for coin and coin buys what is built with; nothing is had for nothing.
+        let mut purse: Bag = [0.0; MATERIALS];
+        assert_eq!(trade(&mut purse, 3), Err(Why::Lacks(GOLD)));
+        purse[GOLD as usize] = 1.5;
+        assert_eq!((trade(&mut purse, 3), trade(&mut purse, 3)), (Ok(()), Err(Why::Lacks(GOLD))));
+        assert_eq!((trade(&mut purse, 5), trade(&mut purse, 6)), (Ok(()), Ok(())));
+        assert_eq!((purse[COIN as usize], purse[TIMBER as usize], purse[BRICK as usize], purse[GOLD as usize]), (6.0, 6.0, 4.0, 0.5));
+        assert_eq!(trade(&mut purse, 99), Err(Why::NoSuchThing));
+        // Nothing sells for less than it is worth, and nothing bought sells back for more than it cost.
+        for t in &TRADES {
+            if t.gives.0 == COIN {
+                assert_eq!(t.gives.1 / t.takes.1, crate::demo::WORTH[t.takes.0 as usize] as f32, "{}", t.name);
+            } else {
+                assert!(t.takes.1 / t.gives.1 >= crate::demo::WORTH[t.gives.0 as usize] as f32, "{}", t.name);
+            }
+        }
         // It comes back from its bytes as it was, and somebody who watched knows without having done.
         assert_eq!(Kit::from_bytes(&kit.bytes()), Some(kit));
         let mut other = Kit::default();

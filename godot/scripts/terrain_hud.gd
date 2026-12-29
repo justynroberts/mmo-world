@@ -28,6 +28,8 @@ var warning := ""
 var bag: Array = []         # what is carried: {name, count, colour, held}
 var worth := 0              # and what it would all fetch, in coin
 var making_open := false    # the list of what can be made is up
+var making_title := "Making" # or what the trader offers, in the same rows
+var making_close := "Tab closes"
 var making: Array = []      # its rows: {name, needs, what, why, can, known}
 var knows: Array = []       # what there is to know: {name, known, how}
 var learned := ""           # what has just come to be known, said large for a while
@@ -103,13 +105,13 @@ func _making(s: Vector2) -> void:
 	# What can be made, down the left: a row for each thing, its number the key that makes it.
 	var wide := 372.0
 	var row := 44.0
-	var tall := 34.0 + row * making.size() + 38.0
+	var tall := 34.0 + row * making.size() + (38.0 if not knows.is_empty() else 8.0)
 	for k: Dictionary in knows:
 		tall += 22.0 if k["known"] else 36.0
 	var at := Vector2(18.0, maxf((s.y - tall) * 0.5, 96.0))
 	draw_rect(Rect2(at, Vector2(wide, tall)), Color(BACK, 0.82))
-	_text(at + Vector2(12.0, 21.0), "Making", 14, INK)
-	_text(at + Vector2(12.0, 21.0), "Tab closes", 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
+	_text(at + Vector2(12.0, 21.0), making_title, 14, INK)
+	_text(at + Vector2(12.0, 21.0), making_close, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
 	var y := at.y + 34.0
 	for i in making.size():
 		var m: Dictionary = making[i]
@@ -120,6 +122,8 @@ func _making(s: Vector2) -> void:
 		_text(Vector2(at.x + 42.0, y + 15.0), m["needs"], 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 54.0)
 		_text(Vector2(at.x + 42.0, y + 32.0), m["why"] if m["why"] != "" else m["what"], 11, Color(1.0, 0.82, 0.45, 0.8) if m["why"] != "" and m["known"] else DIM)
 		y += row
+	if knows.is_empty():
+		return
 	y += 10.0
 	_text(Vector2(at.x + 12.0, y + 8.0), "Known", 12, DIM)
 	y += 18.0

@@ -266,6 +266,15 @@ make flat walls and floors along the grid; the block laid is the empty place of 
 With one in hand the edges of the block a click would lay are drawn (`_block_ghost`; red with none to lay). They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
 A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
 
+**The trader** (2026-12-29). A figure stands at `Land::post`: gentle dry ground back from any shore, about ninety
+units from where everybody begins, the same place for all because it comes from the land; gold on the compass.
+Within `craft::TRADE_REACH` (6), Y opens what they offer in the making panel (`craft::TRADES`): coal, bronze,
+silver, gold and diamond sold for coin at `demo::WORTH`, and timber, bricks, coal and bronze bought for more than
+they are worth. Coin is material 12 (`demo::COIN`), carried like wood and never ground, so the bag, the save and
+the wire carry it with no more said. Together the server makes the trade (`key::TRADE`, the trade in
+`Input::material`) and only for somebody standing there. Not done: the trader is one, never moves, has no stall
+and no end of coin or goods.
+
 **Tools wear** (2026-12-29). `Kit::made` is the blows left in each tool (`craft::LASTS`: stone axe 150, bronze
 pick 900, bronze axe 500), spent by `struck` (a dig that took ground) and `chopped` (a blow at a tree, of the best
 axe), on the server and alone alike. A worn-out tool is said, and the work goes on with what is left (the stone

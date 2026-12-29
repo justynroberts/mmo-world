@@ -91,11 +91,11 @@ const SETTLE_EVERY := 3   # physics ticks between rounds of slumping at a site
 const SETTLE_ROUNDS := 3
 const SETTLE_MS := 2.0    # how long a tick may spend on slumping
 
-const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber"] # as `terrain::demo::NAMES`
-const MATERIAL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "-"] # the key that takes each in hand to build with
-const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone", "road", "stone", "road"] # which recorded footsteps each material uses
-const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1] # a unit of each in coin, as `terrain::demo::WORTH`
-const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0), Color(0.62, 0.44, 0.24), Color(0.58, 0.54, 0.46), Color(0.50, 0.36, 0.24)]
+const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber", "coin"] # as `terrain::demo::NAMES`
+const MATERIAL_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "-", ""] # the key that takes each in hand to build with
+const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone", "road", "stone", "road", "stone"] # which recorded footsteps each material uses
+const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60, 1, 1, 1, 1] # a unit of each in coin, as `terrain::demo::WORTH`
+const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0), Color(0.62, 0.44, 0.24), Color(0.58, 0.54, 0.46), Color(0.50, 0.36, 0.24), Color(0.92, 0.78, 0.36)]
 const ORE_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT # how much of coal, bronze, silver and gold each vertex is
 
 var terrain                       # TerrainWorld, from the extension
@@ -319,6 +319,7 @@ func _ready() -> void:
 		trees = TerrainTrees.new()
 		trees.chunk = float(terrain.chunk_size())
 		add_child(trees)
+		_stand_trader()
 		if not "--join" in OS.get_cmdline_user_args():
 			_take_up() # a country of our own; one a server keeps is as the server has it
 		first_ground = terrain.stream(pos, RING, true)
@@ -2303,6 +2304,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				help.visible = not help.visible
 			KEY_TAB:
 				hud.making_open = not hud.making_open
+				trading = false
+			KEY_Y when _by_trader():
+				trading = not trading
+				hud.making_open = trading
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open and trading:
+				_trade(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open:
 				_make(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
@@ -2446,6 +2453,67 @@ func _tools(delta: float) -> void:
 	else:
 		_edited(terrain.smooth(hit, brush * 1.5, 0.8))
 
+# ---- the trader ----
+
+var trader: Node3D
+var trading := false             # the panel shows what the trader offers, not what can be made
+
+func _stand_trader() -> void:
+	# Somebody to sell ore to, a short walk from where everybody begins: the same place for all, from the land.
+	var post: Vector4 = terrain.post()
+	if post.w == 0.0:
+		return
+	trader = Node3D.new()
+	var figure := TerrainFigure.new(STAND, Color(0.16, 0.22, 0.18))
+	figure.name = "Body"
+	trader.add_child(figure)
+	var tag := Label3D.new()
+	tag.text = "Trader"
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.pixel_size = 0.004
+	tag.font_size = 48
+	tag.outline_size = 10
+	tag.position.y = 2.05
+	trader.add_child(tag)
+	trader.position = Vector3(post.x, post.y, post.z)
+	add_child(trader)
+
+func _by_trader() -> bool:
+	return trader != null and pos.distance_to(trader.position) <= 6.0
+
+func _trading() -> void:
+	if trader == null:
+		return
+	# They stand on the ground as it now is, turn to whoever comes, and the list goes when they are left.
+	var down: float = terrain.raycast(Vector3(trader.position.x, trader.position.y + 6.0, trader.position.z), Vector3.DOWN, 40.0)
+	if down >= 0.0:
+		trader.position.y = lerpf(trader.position.y, trader.position.y + 6.0 - down, 0.2)
+	var to := pos - trader.position
+	var near := _by_trader()
+	if to.length() < 14.0:
+		trader.rotation.y = lerp_angle(trader.rotation.y, atan2(to.x, to.z) + PI, 0.08)
+	if trading and not near:
+		trading = false
+		hud.making_open = false
+	if near and not trading and dig_note_for <= 0.0:
+		dig_note = "Y: trade"
+		dig_note_for = 0.4
+	hud.making_title = "The trader" if trading else "Making"
+	hud.making_close = "Y closes" if trading else "Tab closes"
+	if trading:
+		hud.making.clear()
+		hud.knows = []
+		for t: Dictionary in terrain.trades():
+			hud.making.append({"name": (t["name"] as String).capitalize(), "needs": "%s for %s" % [t["takes"], t["gives"]], "what": t["what"], "why": "", "can": t["can"], "known": true})
+
+func _trade(which: int) -> void:
+	var all: Array = terrain.trades()
+	if which >= all.size():
+		return
+	var wrong: String = terrain.trade(which, pos)
+	dig_note = ("%s: %s for %s" % [(all[which]["name"] as String).capitalize(), all[which]["takes"], all[which]["gives"]]) if wrong == "" else wrong.capitalize()
+	dig_note_for = 2.0
+
 func _make(recipe: int) -> void:
 	# Makes a thing out of what is carried, if it is known how and there is enough.
 	var kit: Dictionary = terrain.kit()
@@ -2477,7 +2545,8 @@ func _knowing() -> void:
 			dig_note = "Your %s has worn out" % made_names[k]
 			dig_note_for = 4.0
 	made = now
-	if not hud.making_open:
+	_trading()
+	if not hud.making_open or trading:
 		return
 	hud.making.clear()
 	for r: Dictionary in kit["recipes"]:
@@ -3046,6 +3115,10 @@ func _wellbeing(delta: float) -> void:
 	for id in people:
 		var to: Vector3 = people[id].position - pos
 		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.z)), "colour": Color(0.55, 0.85, 1.0)})
+	if trader != null:
+		# The trader is on the compass in gold, wherever in the country one is.
+		var to: Vector3 = trader.position - pos
+		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.z)), "colour": Color(0.95, 0.78, 0.35)})
 
 func weather_words() -> String:
 	var raining: float = sky_now["rain"]
@@ -3104,7 +3177,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber  [ ] brush  Tab make things\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
