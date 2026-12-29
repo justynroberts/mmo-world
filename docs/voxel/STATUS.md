@@ -277,8 +277,9 @@ threads take the map with them, `_with_shore`; before, only ground below the sea
 lake beds), stones still lie in the shallows, and the water's shader draws a thin broken line of froth that
 laps where it meets the shore. Water is heard too (`_water_heard`, from the same map): the sea breaking from
 86 units off, a lake's edge quietly from 40 (`shore.ogg`, slowed a little for a lake), and by night the
-crickets and an owl (`night.ogg`); both recordings were in the repository unplayed, both CC0. `river.ogg` is
-CC-BY and waits for a credits screen.
+crickets and an owl (`night.ogg`); both recordings were in the repository unplayed, both CC0. A river is
+heard as a river (`river.ogg`, where the water found runs: `water_way`). That recording and the rain's are
+CC-BY, and the help (F1) now begins with the credit they are owed (`CREDITS` in `terrain_demo.gd`).
 
 **Broad leaves that are leaves.** The broadleaf trees' boughs are now made of whole scanned leaves (ambientCG
 `LeafSet005`, CC0, by `tools/make_tree_cards.gd --leaves DIR`), each apart from the next, where the old

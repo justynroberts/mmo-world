@@ -256,6 +256,8 @@ var birds: AudioStreamPlayer
 var life: Node3D                  # butterflies and birds (`terrain_life.gd`)
 var crickets: AudioStreamPlayer   # the night: crickets and an owl
 var lapping: AudioStreamPlayer    # water on a shore near by
+var running: AudioStreamPlayer    # and a river's
+var river_near := 0.0
 var water_near := 0.0             # how near water is, 1 at its edge, and how loud that water is
 var water_loud := 0.0
 var dig_sound: AudioStream
@@ -1379,13 +1381,15 @@ func _make_sound() -> void:
 	birds = _loop("res://sounds/ambience/forest.ogg")
 	crickets = _loop("res://sounds/ambience/night.ogg")
 	lapping = _loop("res://sounds/ambience/shore.ogg")
+	running = _loop("res://sounds/ambience/river.ogg")
 
-func _water_heard() -> Vector2:
-	# How near the nearest water is (1 at its edge, 0 past earshot) and whether it is the sea (1) or a lake or
-	# river (0), from the shore map: looked for along sixteen ways out from the player.
+func _water_heard() -> Vector3:
+	# How near the nearest water is (1 at its edge, 0 past earshot), whether it is the sea (1) or a lake or
+	# river (0), and whether it runs (1 for a river), from the shore map: looked for along sixteen ways out
+	# from the player.
 	if not country or shore_dots.is_empty():
-		return Vector2.ZERO
-	var best := Vector2.ZERO
+		return Vector3.ZERO
+	var best := Vector3.ZERO
 	for ring in 12:
 		var far := 3.0 + ring * 7.0
 		for k in 16:
@@ -1400,8 +1404,16 @@ func _water_heard() -> Vector2:
 			var sea := 1.0 if level < water_y + 0.05 else 0.0
 			var near := 1.0 - far / (86.0 if sea > 0.5 else 40.0)
 			if near > best.x:
-				best = Vector2(near, sea)
+				best = Vector3(near, sea, 0.0)
 		if best.x > 0.0:
+			# Whether it runs: asked all round at this distance and a little further, since the dot found may
+			# be the bank beside the water.
+			if best.y < 0.5:
+				for k in 16:
+					for more: float in [0.0, 5.0, 10.0]:
+						var a := TAU * k / 16.0
+						if Vector2(terrain.water_way(pos.x + cos(a) * (far + more), pos.z + sin(a) * (far + more))).length() > 0.05:
+							best.z = 1.0
 			break
 	return best
 
@@ -1470,8 +1482,11 @@ func _listen(delta: float) -> void:
 	crickets.volume_db = lerpf(-70.0, -19.0, night * (1.0 - shut) * (1.0 - smoothstep(0.0, 0.4, raining))) if sound_on else -80.0
 	# Water near by is heard before it is seen: the sea breaking from a long way, a lake's edge only close to.
 	var heard := _water_heard()
-	water_near = lerpf(water_near, heard.x, 0.25)
+	var river := heard.z > 0.5
+	water_near = lerpf(water_near, 0.0 if river else heard.x, 0.25)
 	water_loud = lerpf(water_loud, heard.y, 0.25)
+	river_near = lerpf(river_near, heard.x if river else 0.0, 0.25)
+	running.volume_db = linear_to_db(maxf(river_near * river_near * (1.0 - shut * 0.9), 0.0001)) - 13.0 if sound_on else -80.0
 	lapping.volume_db = linear_to_db(maxf(water_near * water_near * (1.0 - shut * 0.9), 0.0001)) + lerpf(-27.0, -11.0, water_loud) + blowing * 3.0 if sound_on else -80.0
 	lapping.pitch_scale = lerpf(0.82, 1.0, water_loud)
 	# Rain is heard less under a roof, and from further in hardly at all; light rain gives way to the downpour.
@@ -3510,13 +3525,17 @@ func _under_water() -> void:
 	if muffle >= 0:
 		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("World"), muffle, now)
 
+# Who is owed a word for what is heard (the CC-BY recordings this game plays; `sounds/ambience/CREDITS.md` has
+# every source). Shown with the help.
+const CREDITS := "Sounds: \"riviere-river\" by Glaneur de sons and \"light forest rain\" by tim.kahn (freesound.org), CC BY 4.0, excerpted, looped and levelled. All else heard and every picture: public domain (CC0).\n"
+
 func _help_line() -> void:
 	if not help.visible:
 		return
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
