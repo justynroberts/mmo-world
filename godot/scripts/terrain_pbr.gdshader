@@ -29,7 +29,7 @@ uniform sampler2D stones_orh : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D litter_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D litter_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D litter_orh : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform vec3 litter_tint = vec3(0.50, 0.43, 0.34);
+uniform vec3 litter_tint = vec3(0.42, 0.355, 0.275);
 uniform float wood_dark = 0.6; // how much of the sky's light is left under the crowns of trees
 uniform sampler2D brick_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_normal : repeat_enable, filter_linear_mipmap_anisotropic;
