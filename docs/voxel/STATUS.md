@@ -272,6 +272,11 @@ CC-BY and waits for a credits screen.
 pictures' feathery sprays blurred into flat strokes of green; the leaf shader's `richer` (how much greener
 than the scan) is 1.1 for them and their tint warmer. No change to the trees' shapes or what they cost.
 
+**Turf with depth.** Within 30 units the ground under the grass is a mat of blades and the dark between them
+(the grass photograph's own relief taken to near black in its hollows, and less of the flat far-off meadow
+colour mixed in), and the short blades of a near tuft are 1.7 times as broad: a meadow looked down on is no
+longer blades standing on green felt.
+
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
 and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.

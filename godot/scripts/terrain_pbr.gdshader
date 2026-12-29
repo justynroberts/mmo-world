@@ -243,7 +243,10 @@ void fragment() {
 	if (stones > LEAST) { both(stones_colour, stones_normal, stones_orh, stones_span, world_pos, px, py, side, n, off, c4, b4, o4); c4 *= stones_tint; }
 	// Standing grass seen from far off is a colour of its own, lusher and drier in patches, and the blades near to match it.
 	vec3 field = mix(meadow, meadow_dry, smoothstep(0.35, 0.7, noise(world_pos.xz * 0.045 + 5.0) * 0.6 + m * 0.4));
-	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.62, 0.88, smoothstep(8.0, 60.0, away)));
+	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.3, 0.88, smoothstep(6.0, 60.0, away)));
+	// Underfoot it is a mat of blades and the dark between them, not a green felt: the photograph's own relief
+	// taken further, its hollows near black.
+	c0 *= mix(vec3(1.0), mix(0.26, 1.0, smoothstep(0.25, 0.8, o0.b)) * vec3(0.8, 0.95, 0.72), 1.0 - smoothstep(4.0, 30.0, away));
 	// Close to, the turf is seen between the blades that stand on it, and they keep the sun off it.
 	c0 *= mix(vec3(0.5, 0.64, 0.46), vec3(1.0), smoothstep(5.0, 45.0, away));
 	// Under trees the turf gives way to what falls from them: last year's leaves, twigs and bare earth, thickest

@@ -1906,13 +1906,15 @@ func _make_tuft(count: int, joints: int) -> ArrayMesh:
 		var face := _pick(i, 2) * TAU
 		var out := Vector3(cos(face), 0.0, sin(face))
 		var across := Vector3(-sin(face), 0.0, cos(face))
-		var tall := 0.72 if stalk else (lerpf(0.09, 0.22, _pick(i, 3)) if low else lerpf(0.22, 0.5, _pick(i, 3)))
+		var tall := 0.72 if stalk else (lerpf(0.1, 0.25, _pick(i, 3)) if low else lerpf(0.22, 0.5, _pick(i, 3)))
 		var lean := 0.06 if stalk else tall * lerpf(0.1, 0.75, _pick(i, 4))
 		var droop := 0.03 if stalk else lean * lerpf(0.15, 0.6, _pick(i, 5))
 		# Fewer blades and joints stand for the same grass, so each is a little wider.
 		# Wider than a real blade, each standing for the many there is no drawing: at a true 5 mm the turf showed
 		# between them and a meadow looked sown thin.
 		var wide := (0.0035 if stalk else lerpf(0.0072, 0.0135, _pick(i, 6))) * (1.0 + (3 - joints) * 0.3)
+		if low and not stalk:
+			wide *= 1.7 # the short ones are the mat between the tall: broad, to hide the ground
 		var number := 1.0 if stalk else _pick(i, 7) * 0.98
 		var base := verts.size()
 		for j in joints + 1:
