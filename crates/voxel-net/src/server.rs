@@ -435,7 +435,7 @@ impl Server {
         let on = |k: f32| [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k];
         let hit = on(t);
         let brush = (i.brush as f32 * 0.25).clamp(BRUSH.0, BRUSH.1);
-        let material = i.material.min(terrain::demo::MATERIALS as u8 - 1);
+        let material = i.material.min(terrain::demo::DIAMOND); // wood is carried, and not yet built with
         let has = self.players[&sid].bag[material as usize];
         let (op, loose) = if i.has(key::DIG) {
             (Op::edit(Kind::Dig, hit, brush, 0, 1.0), true)

@@ -38,6 +38,17 @@ fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     b + (a - b) * t - k * t * (1.0 - t)
 }
 
+/// A tree: where its foot is, which kind (0 broad-leaved, 1 pine), how big against the ordinary, which way it
+/// is turned (0 to 1 of a turn), and a number that is its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Tree {
+    pub at: [f32; 3],
+    pub kind: u8,
+    pub size: f32,
+    pub turn: f32,
+    pub id: u32,
+}
+
 /// What every chunk of one column is made from: the height of the ground at each of its samples and one past
 /// them, and the caves that come near.
 struct Column {
@@ -228,6 +239,47 @@ impl Land {
                     [mid[0] + way[0] * half * 0.25 - side[0] * half * 0.08, mid[1] + way[1] * half * 0.25 - side[1] * half * 0.08, floor - 1.5],
                     [east[0], east[1], he + 1.0],
                 ]);
+            }
+        }
+        out
+    }
+
+    /// How wooded somewhere is, 0 to 1: woods lie in stretches of the low country and thin out up the hills, and
+    /// there are none on bare rock, sand or the high tops.
+    pub fn wooded(&self, x: f32, y: f32) -> f32 {
+        let s = self.seed + 800;
+        let stretch = smooth(0.42, 0.62, noise(x / 620.0, y / 620.0, s) * 0.7 + noise(x / 150.0, y / 150.0, s + 1) * 0.3);
+        let h = self.shape().height(x, y);
+        stretch * (1.0 - smooth(SEA + 120.0, SEA + 190.0, h))
+    }
+
+    /// The trees that stand in a column of chunks, each the same every time it is asked for.
+    pub fn trees(&self, cx: i32, cy: i32) -> Vec<Tree> {
+        let edge = CHUNK as f32 * self.voxel;
+        const PLOT: f32 = 4.0;
+        let n = (edge / PLOT) as i32;
+        let s = self.seed + 810;
+        let mut out = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let (gx, gy) = (cx * n + i, cy * n + j);
+                let (x, y) = ((gx as f32 + hash(gx, gy, s)) * PLOT, (gy as f32 + hash(gx, gy, s + 1)) * PLOT);
+                // Thickets and clearings inside a wood, and a few trees alone in open country.
+                let thick = self.wooded(x, y) * (0.14 + 0.6 * smooth(0.3, 0.72, noise(x / 27.0, y / 27.0, s + 7)));
+                if hash(gx, gy, s + 2) > thick + 0.004 {
+                    continue;
+                }
+                let h = self.height(x, y);
+                let slope = (self.height(x + 1.0, y) - h).abs().max((self.height(x, y + 1.0) - h).abs());
+                if slope > 0.7 || self.cover(x, y, h, slope) != GRASS || self.water(x, y).is_some() || self.water.river(x, y).is_some_and(|r| r.far < r.wide * 0.5 + 2.0) {
+                    continue;
+                }
+                // Pines on the higher and the colder ground, broad leaves below, mixed where they meet.
+                let cold = smooth(SEA + 45.0, SEA + 95.0, h + (noise(x / 240.0, y / 240.0, s + 3) - 0.5) * 50.0);
+                let kind = (hash(gx, gy, s + 4) < cold) as u8;
+                // Most of a wood is middling trees; a few are old and great, and there are always young ones.
+                let size = 0.55 + 0.9 * hash(gx, gy, s + 5).powf(1.6);
+                out.push(Tree { at: [x, y, h], kind, size, turn: hash(gx, gy, s + 6), id: (gx as u32).wrapping_mul(0x9E37_79B1) ^ (gy as u32).wrapping_mul(0x85EB_CA77) });
             }
         }
         out

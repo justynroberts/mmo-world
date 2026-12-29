@@ -187,6 +187,30 @@ shared world swing when a change is made within their reach. E fills and Z smoot
 
 `voxel-server --most N` lets more than 32 in (each is shown the nearest 31).
 
+## Trees and wood (2026-12-29)
+
+The country has woods. Where every tree stands is the land's own (`Land::trees`, by column, the same on every
+machine: `Land::wooded` lays woods in stretches of the low country with thickets and clearings in them, thinning
+up the hills, none on rock, sand or in water; firs on the higher and colder ground, broad-leaved trees below,
+mixed where they meet; sizes from saplings to a few great ones). `TerrainWorld.stream` gives a column's trees
+with its ground and `scripts/terrain_trees.gd` draws them: three shapes of broad-leaved tree and two of fir are
+grown in code (trunk, limbs and boughs as bent tubes of photographed bark; leaves as sprays cut from Poly Haven's
+scans, `tools/make_tree_cards.gd`), about 1,500-1,700 triangles each, turned and sized tree by tree. Within 48
+units a tree is whole; beyond, a post and a few dozen sprays (80-260 triangles); past the ring of held ground
+the far country is tinted where the woods are. Shadows are thrown by plain flakes (`_flakes`), not by the leaves:
+cut-out leaves in the shadow pass cost 60 ms a frame in a wood, the flakes under 1. Leaves are lit by their own
+`light()`: lit in front, glowing with what comes through from behind, green under the canopy.
+
+**Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
+great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
+and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.
+Trunks and stumps are walked round. A tree whose ground is dug away goes over too, roots and all. What is felled
+is kept with the country (`felled` in `user://country.save`). `tools/tree_lineup.gd` stands every shape in a row
+to look at.
+
+Not done: wood cannot be built with or made into anything yet; trees do not grow back; only the country has
+them (not the old square, nor the server); nothing shows a blow landing on the trunk (no chips, no shake).
+
 ## A country too big to hold (2026-12-29)
 
 The plan for a map bigger than any one machine should hold, and its first stage, which is built.

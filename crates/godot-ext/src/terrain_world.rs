@@ -32,7 +32,7 @@ struct TerrainWorld {
 /// Columns of a country being made on other threads, nearest first, and which have been handed over for meshing.
 struct Stream {
     jobs: std::sync::Arc<std::sync::Mutex<Vec<(i32, i32)>>>,
-    done: std::sync::mpsc::Receiver<(i32, i32, Vec<(i32, terrain::Chunk)>, i32, Vec<f32>)>,
+    done: std::sync::mpsc::Receiver<(i32, i32, Vec<(i32, terrain::Chunk)>, i32, Vec<f32>, Vec<terrain::land::Tree>)>,
     asked: std::collections::HashSet<(i32, i32)>,
     offered: std::collections::HashSet<(i32, i32)>,
 }
@@ -82,7 +82,7 @@ impl Stream {
                 match job {
                     Some((cx, cy)) => {
                         let (made, top) = land.column_chunks(cx, cy);
-                        if tx.send((cx, cy, made, top, water_of(&land, cx, cy))).is_err() {
+                        if tx.send((cx, cy, made, top, water_of(&land, cx, cy), land.trees(cx, cy))).is_err() {
                             return; // the world it was for is gone
                         }
                     }
@@ -239,7 +239,7 @@ impl TerrainWorld {
                 // Water wide enough to be seen from where this square is seen from.
                 let wet = l.water(x, y).is_some_and(|w| w.0 > terrain::land::SEA + 0.01)
                     || l.hydro().river(x, y).is_some_and(|r| r.far < (r.wide * 0.5).max(step * 0.45));
-                wets.push(Vector2::new(wet as u8 as f32, 0.0));
+                wets.push(Vector2::new(wet as u8 as f32, if m == GRASS { l.wooded(x, y) } else { 0.0 }));
                 colors.push(Color::from_rgba((m == GRASS) as u8 as f32, (m == SOIL) as u8 as f32, (m == ROCK) as u8 as f32, (m == SAND) as u8 as f32));
             }
         }
@@ -309,6 +309,7 @@ impl TerrainWorld {
         let mut d = VarDictionary::new();
         let (mut mesh, mut gone) = (Array::<Vector3i>::new(), Array::<Vector2i>::new());
         let mut waters = Array::<VarDictionary>::new();
+        let mut trees = Array::<VarDictionary>::new();
         let Some(s) = self.stream.as_mut() else { return d };
         let edge = self.w.voxel * terrain::CHUNK as f32;
         let mid = ((at.x / edge).floor() as i32, (at.z / edge).floor() as i32);
@@ -329,11 +330,20 @@ impl TerrainWorld {
         }
         let mut came = Vec::new();
         loop {
-            while let Ok((cx, cy, made, top, wet)) = s.done.try_recv() {
+            while let Ok((cx, cy, made, top, wet, wood)) = s.done.try_recv() {
                 s.asked.remove(&(cx, cy));
                 // Walked away from while it was being made: not wanted now.
                 if far((cx, cy)) <= (reach + 3).pow(2) {
                     self.w.put_column(cx, cy, made, top);
+                    if !wood.is_empty() {
+                        let mut one = VarDictionary::new();
+                        one.set("column", Vector2i::new(cx, cy));
+                        // Each: where its foot is (x, up, z) and how big; then which way turned, its kind, its own number.
+                        one.set("at", &PackedVector4Array::from_iter(wood.iter().map(|t| Vector4::new(t.at[0], t.at[2], t.at[1], t.size))));
+                        one.set("more", &PackedVector3Array::from_iter(wood.iter().map(|t| Vector3::new(t.turn, t.kind as f32, 0.0))));
+                        one.set("ids", &PackedInt64Array::from_iter(wood.iter().map(|t| t.id as i64)));
+                        trees.push(&one);
+                    }
                     if !wet.is_empty() {
                         let mut one = VarDictionary::new();
                         one.set("column", Vector2i::new(cx, cy));
@@ -378,6 +388,7 @@ impl TerrainWorld {
         d.set("mesh", &mesh);
         d.set("gone", &gone);
         d.set("waters", &waters);
+        d.set("trees", &trees);
         d.set("waiting", s.asked.len() as i64);
         d
     }

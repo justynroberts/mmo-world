@@ -18,7 +18,7 @@ ambience/  seamless loops the client blends by what is round the player, or a pl
 sfx/       short one-shots (several takes of the common ones: name_1, name_2, ...). Only the spell sounds (cast_*,
            impact_*, heal, held) are still made here. The rest are real recordings (CC0 or CC-BY, see
            godot/sounds/sfx/CREDITS.md), in RECORDED and never written, not even with --force: step_grass_1-6,
-           step_road_1-4, step_stone_1-6, step_water_1-6, swing_1-3, hit_1-4, hurt, pickup, drop, place, break,
+           step_road_1-4, step_stone_1-6, step_water_1-6, swing_1-3, hit_1-4, chop_1-6, tree_fall, hurt, pickup, drop, place, break,
            horn, chime, splash and click (and the amb_* incidentals, which this script never made).
 music/     seamless pieces in the old Irish modes, one per mood, chosen by place `music` or the moment
 """
@@ -40,7 +40,8 @@ RECORDED = {f'ambience/{n}.ogg' for n in ('sea', 'shore', 'river', 'forest', 'ni
 RECORDED |= {f'sfx/{n}.ogg' for n in ('hurt', 'pickup', 'drop', 'place', 'break', 'horn', 'chime', 'splash', 'click', 'bell')}
 RECORDED |= {f'sfx/{n}.ogg' for n in ('thunder_1', 'thunder_2', 'thunder_3', 'thunder_far_1', 'thunder_far_2')}
 RECORDED |= {f'sfx/{n}_{i}.ogg' for n, k in (('step_grass', 6), ('step_road', 4), ('step_stone', 6), ('step_water', 6),
-                                             ('swing', 3), ('hit', 4)) for i in range(1, k + 1)}
+                                             ('swing', 3), ('hit', 4), ('chop', 6)) for i in range(1, k + 1)}
+RECORDED |= {'sfx/tree_fall.ogg'}
 # Music made for the game by its owner (godot/sounds/music/CREDITS.md): never written either.
 RECORDED |= {f'music/{n}.ogg' for n in ('battle', 'night', 'explore', 'eerie', 'holy', 'town')}
 SR = 32000  # ambience and effects

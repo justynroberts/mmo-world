@@ -47,7 +47,7 @@ impl World {
 
 /// How long a blow of the pick takes on each material, in seconds: earth comes away easily, rock is work, and
 /// the metals and the stones set in it are harder than the rock they lie in.
-pub const BLOW: [f32; MATERIALS] = [0.28, 0.30, 0.55, 0.24, 0.80, 1.50, 2.40, 3.20, 5.00];
+pub const BLOW: [f32; MATERIALS] = [0.28, 0.30, 0.55, 0.24, 0.80, 1.50, 2.40, 3.20, 5.00, 0.50];
 
 /// How long one blow takes on ground with this in it: as long as the hardest thing that is a fair part of it.
 pub fn effort(tally: &Bag) -> f32 {

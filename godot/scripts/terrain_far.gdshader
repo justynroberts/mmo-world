@@ -11,11 +11,13 @@ uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
 varying vec3 world_pos;
 varying float away;
 varying float wet;
+varying float wooded;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	away = distance(world_pos.xz, centre.xz);
 	wet = UV.x;
+	wooded = UV.y;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
 	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away));
 }
@@ -33,6 +35,10 @@ void fragment() {
 	vec3 soil = vec3(0.13, 0.09, 0.05);
 	vec4 w = COLOR / max(COLOR.r + COLOR.g + COLOR.b + COLOR.a, 0.001);
 	vec3 colour = grass * w.r + soil * w.g + rock * w.b + sand * w.a;
+	// Woods, from far off: darker, and broken into crowns.
+	float crowns = texture(mottle, world_pos.xz / 23.0).r;
+	float wood = smoothstep(0.25, 0.6, wooded + (crowns - 0.5) * 0.5) * w.r;
+	colour = mix(colour, mix(vec3(0.022, 0.05, 0.016), vec3(0.05, 0.085, 0.02), crowns), wood * 0.9);
 	// The highest ground is bare and pale.
 	colour = mix(colour, vec3(0.30, 0.29, 0.27), smoothstep(sea + 250.0, sea + 330.0, world_pos.y + (small - 0.5) * 40.0) * 0.7);
 	// Under the sea the bed darkens with depth.

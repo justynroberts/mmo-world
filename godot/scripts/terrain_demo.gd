@@ -91,10 +91,10 @@ const SETTLE_EVERY := 3   # physics ticks between rounds of slumping at a site
 const SETTLE_ROUNDS := 3
 const SETTLE_MS := 2.0    # how long a tick may spend on slumping
 
-const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond"] # as `terrain::demo::NAMES`
-const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone"] # which recorded footsteps each material uses
-const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60] # a unit of each in coin, as `terrain::demo::WORTH`
-const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0)]
+const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood"] # as `terrain::demo::NAMES`
+const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone", "road"] # which recorded footsteps each material uses
+const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60, 1] # a unit of each in coin, as `terrain::demo::WORTH`
+const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0), Color(0.62, 0.44, 0.24)]
 const ORE_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT # how much of coal, bronze, silver and gold each vertex is
 
 var terrain                       # TerrainWorld, from the extension
@@ -161,10 +161,15 @@ var far_wait := 0.0
 const KEEP := "user://country.save" # what was dug, where the player is and what they carry (`-- --fresh`: neither read nor written)
 var keep_wait := 60.0
 var kept := {}
+var trees: TerrainTrees            # the country's woods
+var chopped := {}                 # a tree's number -> the blows it has had
+var chop_sounds: Array = []
+var fall_sound: AudioStream
 var waters := {}                  # column (Vector2i) -> the MeshInstance3D of its lakes and rivers
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
+var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
 
 var climbing := false
 var climb_from := Vector3.ZERO
@@ -302,6 +307,9 @@ func _ready() -> void:
 	if country:
 		terrain.country(SEED)
 		pos = terrain.country_start()
+		trees = TerrainTrees.new()
+		trees.chunk = float(terrain.chunk_size())
+		add_child(trees)
 		_take_up()
 		first_ground = terrain.stream(pos, RING, true)
 	else:
@@ -371,6 +379,8 @@ func _ready() -> void:
 		_want(c)
 	for one: Dictionary in first_ground.get("waters", []):
 		_water_sheet(one)
+	for one: Dictionary in first_ground.get("trees", []):
+		trees.add(one)
 	for c in ([] if country else terrain.chunks()):
 		for dx in [-1, 0]:
 			for dy in [-1, 0]:
@@ -1214,6 +1224,13 @@ func _make_sound() -> void:
 	AudioServer.set_bus_effect_enabled(bus, muffle, false)
 	dig_sound = _sound_file("res://sounds/sfx/break.ogg")
 	fill_sound = _sound_file("res://sounds/sfx/place.ogg")
+	fall_sound = _sound_file("res://sounds/sfx/tree_fall.ogg")
+	for kind in ["chop", "hit"]:
+		for k in range(1, 7):
+			if chop_sounds.size() < 6 and ResourceLoader.exists("res://sounds/sfx/%s_%d.ogg" % [kind, k]):
+				chop_sounds.append(_sound_file("res://sounds/sfx/%s_%d.ogg" % [kind, k]))
+		if not chop_sounds.is_empty():
+			break
 	for i in 6:
 		var v := AudioStreamPlayer.new()
 		v.bus = "World"
@@ -1320,9 +1337,12 @@ func _stream(delta: float) -> void:
 		_sort_queue()
 	for one: Dictionary in d["waters"]:
 		_water_sheet(one)
+	for one: Dictionary in d["trees"]:
+		trees.add(one)
 	var gone := {}
 	for c: Vector2i in d["gone"]:
 		gone[c] = true
+		trees.remove(c)
 		if waters.has(c):
 			waters[c].queue_free()
 			waters.erase(c)
@@ -1417,6 +1437,7 @@ func _take_up() -> void:
 		return
 	kept = head
 	pos = head["pos"]
+	trees.felled = head.get("felled", {})
 	print("country taken up: %d chunks changed" % back)
 
 func _keep_now() -> void:
@@ -1426,7 +1447,7 @@ func _keep_now() -> void:
 	var f := FileAccess.open(KEEP + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock})
+	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled})
 	f.store_32(raw.size())
 	if raw.size() > 0:
 		f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
@@ -2179,6 +2200,8 @@ func _rocks_near() -> PackedVector4Array:
 				for rock: Vector4 in stones_at.get(c + Vector3i(dx, dy, dz), []):
 					if Vector2(pos.x - rock.x, pos.z - rock.z).length() < rock.w + 2.0:
 						near.append(rock)
+	if trees != null:
+		trees.trunks_near(pos, near)
 	return near
 
 # ---- holding the frame rate ----
@@ -2224,6 +2247,8 @@ func _draw_at(share: float) -> void:
 # ---- input ----
 
 func _unhandled_input(event: InputEvent) -> void:
+	if hands_off:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * 0.0024
 		pitch = clampf(pitch - event.relative.y * 0.0024, -1.5, 1.5)
@@ -2288,7 +2313,7 @@ func _tools(delta: float) -> void:
 	act_wait -= delta
 	if online:
 		return # the server digs: _keys tells it to
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or act_wait > 0.0:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or act_wait > 0.0 or hands_off:
 		return
 	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	# E and Z as well: a trackpad has a two-finger click for the right button and nothing for the middle one.
@@ -2300,6 +2325,11 @@ func _tools(delta: float) -> void:
 	var from := _eye()
 	var dir := _look()
 	var t: float = terrain.raycast(from, dir, REACH)
+	if dig and trees != null:
+		var tree: Dictionary = trees.struck(from, dir, minf(REACH, 3.2))
+		if not tree.is_empty() and (t < 0.0 or tree["t"] < t):
+			_chop(tree, from + dir * tree["t"])
+			return
 	if t < 0.0:
 		return
 	var hit := from + dir * t
@@ -2324,6 +2354,10 @@ func _tools(delta: float) -> void:
 		dig_at = Vector3.INF
 		_edited(terrain.dig(hit, brush))
 		_disturb(hit, brush + 5.0)
+		if trees != null:
+			# A tree with the ground gone from under it does not stand.
+			for tree: Dictionary in trees.rooted(hit, brush):
+				_fell(tree, true)
 		# Rock rings higher than soil.
 		_play(dig_sound, -9.0, 0.8 if under == 3 else (0.95 if under < 2 else 1.25 + (under - 2) * 0.06))
 		body.act(TerrainFigure.DIG)
@@ -2340,6 +2374,33 @@ func _tools(delta: float) -> void:
 		_edited(terrain.flatten(Vector3(hit.x, pos.y, hit.z), brush * 1.6, fill_with, 0.6))
 	else:
 		_edited(terrain.smooth(hit, brush * 1.5, 0.8))
+
+func _chop(tree: Dictionary, at: Vector3) -> void:
+	# Felling: blow after blow at the trunk, and then it goes.
+	var need: int = trees.blows(tree)
+	var done: int = int(chopped.get(tree["id"], 0)) + 1
+	chopped[tree["id"]] = done
+	act_wait = 0.62
+	body.act(TerrainFigure.DIG)
+	if not chop_sounds.is_empty():
+		_play(chop_sounds[randi() % chop_sounds.size()], -7.0, randf_range(0.92, 1.08))
+	if done < need:
+		dig_note = "Felling: %d%%" % int(done * 100.0 / need)
+		dig_note_for = 1.0
+		return
+	chopped.erase(tree["id"])
+	_fell(tree)
+
+func _fell(tree: Dictionary, roots := false) -> void:
+	var wood: float = trees.fell(tree, tree["at"] - pos, roots)
+	if wood <= 0.0:
+		return
+	var bag: PackedFloat32Array = terrain.bag()
+	bag[9] += wood
+	terrain.bag_set(bag)
+	dig_note = "Timber! %d wood" % int(wood)
+	dig_note_for = 2.5
+	_play(fall_sound, -4.0, clampf(1.0 / sqrt(tree["size"]), 0.8, 1.25))
 
 # ---- the body ----
 
@@ -2706,6 +2767,8 @@ func _process(delta: float) -> void:
 	_tools(delta)
 	t = _took("camera and tools", t)
 	_stream(delta)
+	if trees != null:
+		trees.tick(delta)
 	_far(delta)
 	_mesh_some(MESH_MS)
 	t = _took("meshing", t)

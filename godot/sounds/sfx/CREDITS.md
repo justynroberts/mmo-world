@@ -25,6 +25,8 @@ Downloaded 2026-10-25.
 | `swing_2.ogg` | whole | Sword Swing 1 | Nomagician | <https://freesound.org/people/Nomagician/sounds/840716/> | CC0 1.0 |
 | `swing_3.ogg` | whole | Sword Swing 3 | Nomagician | <https://freesound.org/people/Nomagician/sounds/840717/> | CC0 1.0 |
 | `hit_1..4.ogg` | whole | `impactPunch_heavy_000`, `_001`, `_003`, `_004` from Impact Sounds | Kenney | <https://kenney.nl/assets/impact-sounds> | CC0 1.0 |
+| `chop_1..6.ogg` | six blows, 0.90, 3.46, 6.72, 9.78, 11.86, 15.04 s (0.75 s each), peaks at -3 dBFS | Wood chopping.WAV | DDT197 | <https://freesound.org/people/DDT197/sounds/445782/> | CC0 1.0 |
+| `tree_fall.ogg` | 0.38-7.88 s, peak at -2 dBFS | Big Tree Fall in Forest | Kinoton | <https://freesound.org/people/Kinoton/sounds/494071/> | CC0 1.0 |
 | `hurt.ogg` | whole | Voice_AdultMale_PainGrunts_03.wav | MrFossy | <https://freesound.org/people/MrFossy/sounds/547201/> | CC0 1.0 |
 | `pickup.ogg` | whole | `handleSmallLeather` from RPG Audio | Kenney | <https://kenney.nl/assets/rpg-audio> | CC0 1.0 |
 | `drop.ogg` | whole | `dropLeather` from RPG Audio | Kenney | <https://kenney.nl/assets/rpg-audio> | CC0 1.0 |
