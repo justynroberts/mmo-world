@@ -13,8 +13,8 @@ func _initialize() -> void:
 	var u := OS.get_cmdline_user_args()
 	for i in range(0, u.size() - 1, 2):
 		a[u[i].trim_prefix("--")] = u[i + 1]
-	create_timer(150.0).timeout.connect(func():
-		print("BENCH gave up after 150 s")
+	create_timer(240.0).timeout.connect(func():
+		print("BENCH gave up after 240 s")
 		quit(1))
 	_run.call_deferred()
 
@@ -85,6 +85,10 @@ func _run() -> void:
 		demo.grass_wait = 0.0
 		await process_frame
 	print("BENCH grass and coarser ground after %d ms" % (Time.get_ticks_msec() - t0))
+	# And what grows on it, which goes on being set out for half a minute: timed before that, every number is
+	# several milliseconds too high.
+	while Time.get_ticks_msec() - t0 < 45000:
+		await process_frame
 	if demo.governed:
 		for i in 2400: # long enough for it to find its level again after the world has come in
 			await process_frame
@@ -97,8 +101,10 @@ func _run() -> void:
 	for prop in ["sdfgi_enabled", "ssil_enabled", "ssao_enabled", "volumetric_fog_enabled", "glow_enabled"]:
 		var was = env.get(prop)
 		env.set(prop, false)
+		demo.mist_on = prop != "volumetric_fog_enabled" # the game puts the mist back itself otherwise
 		await _time("no " + prop.trim_suffix("_enabled").left(10))
 		env.set(prop, was)
+		demo.mist_on = true
 	demo.sun.shadow_enabled = false
 	await _time("no shadow")
 	demo.sun.shadow_enabled = true
@@ -119,5 +125,6 @@ func _run() -> void:
 	root.scaling_3d_scale = s
 	for prop in ["sdfgi_enabled", "ssil_enabled", "ssao_enabled", "volumetric_fog_enabled", "glow_enabled"]:
 		env.set(prop, false)
+	demo.mist_on = false
 	await _time("no effects")
 	quit()

@@ -117,6 +117,8 @@ var coarse_due := {}              # chunk -> when (ms) to make its coarser versi
 var growing := {}                 # chunk -> true while its grass is being worked out
 
 var plant_kinds: Array = []       # for each of PLANTS, its meshes
+var plant_plain: Array = []       # and, for the leafy ones seen a long way, the same with a third of the leaves
+const PLANT_NEAR := 18.0          # nearer than this a plant has all its leaves
 var plants := {}                  # chunk -> the nodes that hold its plants and rocks
 var plants_old := {}              # chunks whose ground has changed since
 var planting := {}
@@ -126,6 +128,8 @@ var rays: MeshInstance3D          # light streaming past what stands before the 
 var motes: GPUParticles3D         # pollen and dust on the air
 var leaf_fall: GPUParticles3D     # leaves coming down in a wood
 var finish: ColorRect             # the finish on the picture
+var mist_on := true               # the mist's volume may be drawn (F): it is, whenever there is any to see
+var sun_high := 0.0               # how high the sun stands, 1 overhead, below 0 at night
 var glare := 0.0                  # how much the low sun makes of them: most near either end of the day
 
 var governed := true              # resolution follows the frame rate
@@ -578,6 +582,7 @@ func _set_day() -> void:
 			sees_sky.set_shader_parameter("moon", moon_way)
 			sees_sky.set_shader_parameter("moon_phase", moon)
 			sees_sky.set_shader_parameter("photo", smoothstep(0.0, 0.05, height) * (1.0 - smoothstep(0.34, 0.6, height)) if photo_sky else 0.0)
+	sun_high = height
 	glare = smoothstep(0.0, 0.06, height) * lerpf(1.0, 0.12, smoothstep(0.2, 0.7, height))
 	for lit: ShaderMaterial in [rays.material_override, motes.material_override]:
 		lit.set_shader_parameter("toward", sun_way)
@@ -591,7 +596,9 @@ func _set_day() -> void:
 	var grey := smoothstep(0.4, 1.0, float(sky_now["cloud"]))
 	haze = (Color(0.78, 0.56, 0.42).lerp(Color(0.62, 0.72, 0.84), low)).lerp(Color(0.56, 0.59, 0.62) * lerpf(1.0, 0.6, float(sky_now["rain"])), grey) * light
 	haze = haze.lerp(Color(0.46, 0.56, 0.22) * (0.2 + light * 0.8), fallout * 0.8) + Color(0.02, 0.06, 0.08) * ether
-	mist.set_shader_parameter("thickness", lerpf(0.013, 0.003, smoothstep(0.1, 0.7, height)) * (1.0 + float(sky_now["mist"]) * 4.0 + float(sky_now["rain"]) * 1.5 + fallout * 3.0 + ether * 2.0))
+	# It is gone altogether by the time the sun is high, when the volume it is drawn in is put away (`_light_air`).
+	var strange_air: float = float(sky_now["mist"]) * 4.0 + float(sky_now["rain"]) * 1.5 + fallout * 3.0 + ether * 2.0
+	mist.set_shader_parameter("thickness", lerpf(0.013, 0.0, smoothstep(0.1, 0.58, height)) * (1.0 + strange_air) + 0.003 * strange_air)
 	_air()
 
 func _sun_out() -> void:
@@ -603,7 +610,7 @@ func _sun_out() -> void:
 
 func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
-	env.fog_enabled = underwater or env.volumetric_fog_enabled
+	env.fog_enabled = underwater or mist_on
 	env.fog_light_color = Color(0.05, 0.16, 0.15) if underwater else haze
 	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
@@ -1047,7 +1054,14 @@ func _light_air() -> void:
 	leaf_fall.position = pos
 	leaf_fall.visible = not underwater and trees != null
 	leaf_fall.process_material.set_shader_parameter("thick", clampf(0.22 + float(sky_now["wind"]) * 0.9, 0.0, 1.0))
-	var much := glare * (1.0 - shut) * (0.0 if underwater or not env.volumetric_fog_enabled or flashing else 1.0)
+	# The mist's volume costs 3 to 4 ms a frame at full size whatever is in it, so it is there only when there
+	# is mist to see: toward either end of the day and at night, in weather, under ground and under water. In
+	# the clear air of the middle of a fair day the haze over distance is all there is, and that is plain fog.
+	var airs: float = float(sky_now["rain"]) + float(sky_now["mist"]) + float(sky_now["fallout"]) + float(sky_now["ether"])
+	var misty := mist_on and (underwater or inside > 0.02 or sun_high < 0.6 or airs > 0.02)
+	if env.volumetric_fog_enabled != misty:
+		env.volumetric_fog_enabled = misty
+	var much := glare * (1.0 - shut) * (0.0 if underwater or not mist_on or flashing else 1.0)
 	much *= 1.0 - smoothstep(0.35, 0.9, float(sky_now["cloud"]))
 	rays.visible = much > 0.02 and camera.basis.z.dot(sun_way) < -0.3
 	motes.visible = much > 0.02 and float(sky_now["rain"]) < 0.05
@@ -2008,6 +2022,7 @@ func _make_plants() -> void:
 	var leaf := load("res://scripts/terrain_leaf.gdshader")
 	for kind in PLANTS:
 		var meshes_of: Array[ArrayMesh] = []
+		var plainer: Array[ArrayMesh] = []
 		var path := "%s%s/%s.gltf" % [MODELS, kind[0], kind[0]]
 		if ResourceLoader.exists(path):
 			var set_of: Node = load(path).instantiate()
@@ -2017,8 +2032,11 @@ func _make_plants() -> void:
 					wanted = wanted or word in String(part.name)
 				if wanted:
 					meshes_of.append(_lighter(part.mesh, kind[10], null if kind[11] else leaf))
+					if not kind[11] and kind[8] >= 40.0:
+						plainer.append(_lighter(part.mesh, kind[10] / 3, leaf))
 			set_of.free()
 		plant_kinds.append(meshes_of)
+		plant_plain.append(plainer)
 
 func _lighter(from: Mesh, most: int, leaf: Shader) -> ArrayMesh:
 	# A scanned model with no more triangles than it needs, and plainer ones still for further off.
@@ -2191,6 +2209,26 @@ func _set_plants(c: Vector3i, found: Array) -> void:
 			g.visibility_range_end_margin = 4.0
 			add_child(g)
 			nodes.append(g)
+			# Seen a long way, a leafy plant is drawn with a third of its leaves past the first few strides.
+			var plainer: Array = plant_plain[k]
+			if which < plainer.size():
+				var far_mm := MultiMesh.new()
+				far_mm.transform_format = MultiMesh.TRANSFORM_3D
+				far_mm.mesh = plainer[which]
+				far_mm.instance_count = mm.instance_count
+				far_mm.buffer = halves[h]
+				var far_g := MultiMeshInstance3D.new()
+				far_g.multimesh = far_mm
+				far_g.cast_shadow = g.cast_shadow
+				far_g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+				far_g.visibility_range_begin = PLANT_NEAR
+				far_g.visibility_range_begin_margin = 3.0
+				far_g.visibility_range_end = float(kind[8])
+				far_g.visibility_range_end_margin = 4.0
+				g.visibility_range_end = PLANT_NEAR
+				g.visibility_range_end_margin = 3.0
+				add_child(far_g)
+				nodes.append(far_g)
 			if kind[11]:
 				var box: AABB = mm.mesh.get_aabb()
 				for i in mm.instance_count:
@@ -2353,7 +2391,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				env.sdfgi_enabled = not env.sdfgi_enabled
 			KEY_F:
-				env.volumetric_fog_enabled = not env.volumetric_fog_enabled
+				mist_on = not mist_on
 				_air()
 			KEY_C:
 				finish.visible = not finish.visible

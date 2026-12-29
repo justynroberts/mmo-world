@@ -246,6 +246,15 @@ running across country, 99 in 100 frames under 21 ms). No one thing is left that
 sun's shadows (2048 now, 0.6 ms less than 3072), the mist's volume, grass, ground. The sun's rays read the
 depth 9 times a dot, near the sun only, where they read it 16 times all the way.
 
+Later the same day: the mist's volume (Godot's volumetric fog) costs 3-4 ms a frame at that size whatever is in
+it or how coarse it is (not in any material's use of it: leaving it off grass, leaves or ground saves nothing),
+so the game has it only when there is mist to see (`_light_air`: toward either end of the day and at night, in
+weather, under ground, under water; `mist_on` is the F key's say) and the hollows' mist is gone by the time the
+sun is high. Leafy plants seen a long way (ferns, bushes) have a third of their leaves past 18 units
+(`plant_plain`). With those: 24.4 ms at noon and 25.7 in the evening drawn in full at 2880x1620; drawn at
+1920x1080 and sharpened up to that window (0.667), 16.4 ms at noon and 17.5 in the evening. `bench_terrain.gd`
+now waits 45 s for the world to settle before timing.
+
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
 and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.
