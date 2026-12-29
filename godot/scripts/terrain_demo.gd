@@ -382,7 +382,8 @@ func _ready() -> void:
 		day = kept["day"]
 		clock = kept["clock"]
 		terrain.bag_set(kept["bag"])
-		terrain.kit_set(kept.get("kit", PackedByteArray()))
+		# A save from before tools wore holds a count of each, not the blows left in it: those are new tools.
+		terrain.kit_set(kept.get("kit", PackedByteArray()), not kept.get("wears", false))
 		_set_day()
 
 	# Every chunk with ground in it, and the ones just below and west and north of them, which carry
@@ -1459,7 +1460,7 @@ func _keep_now() -> void:
 	var f := FileAccess.open(KEEP + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled, "kit": terrain.kit_bytes()})
+	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled, "kit": terrain.kit_bytes(), "wears": true})
 	f.store_32(raw.size())
 	if raw.size() > 0:
 		f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
@@ -2700,11 +2701,16 @@ const IDENTITY_FILE := "user://voxel.identity"
 func _identity(args: PackedStringArray) -> String:
 	# Who we are to a server: a secret made the first time and kept on this computer, by which it puts us back
 	# where we left with what we carried and knew. `--guest` is nobody, `--identity HEX` somebody for this run.
+	# `--name NAME --passphrase WORDS` is the same somebody from any computer: the secret is made from the two.
 	if "--guest" in args:
 		return ""
 	var given := args.find("--identity")
 	if given >= 0 and given + 1 < args.size():
 		return args[given + 1]
+	var named := args.find("--name")
+	var words := args.find("--passphrase")
+	if named >= 0 and words >= 0 and named + 1 < args.size() and words + 1 < args.size():
+		return terrain.identity_of(args[named + 1], args[words + 1])
 	var kept := FileAccess.get_file_as_string(IDENTITY_FILE).strip_edges()
 	if kept.length() == 64 and kept.is_valid_hex_number():
 		return kept

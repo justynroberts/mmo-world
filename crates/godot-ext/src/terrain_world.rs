@@ -481,6 +481,13 @@ impl TerrainWorld {
         GString::from(&proto::secure::to_hex(&proto::secure::new_identity()))
     }
 
+    /// The secret an account name and a passphrase give (`proto::secure::identity_from_passphrase`, slow by
+    /// design): the same from any computer, and as hard to guess as the passphrase is.
+    #[func]
+    fn identity_of(&self, name: GString, passphrase: GString) -> GString {
+        GString::from(&proto::secure::to_hex(&proto::secure::identity_from_passphrase(name.to_string().trim(), &passphrase.to_string())))
+    }
+
     /// Leaves it, and says so to the server.
     #[func]
     fn leave(&mut self) {
@@ -827,8 +834,14 @@ impl TerrainWorld {
         PackedByteArray::from(&self.kit_now().bytes()[..])
     }
     #[func]
-    fn kit_set(&mut self, bytes: PackedByteArray) {
-        if let Some(kit) = terrain::craft::Kit::from_bytes(bytes.as_slice()) {
+    fn kit_set(&mut self, bytes: PackedByteArray, counts: bool) {
+        if let Some(mut kit) = terrain::craft::Kit::from_bytes(bytes.as_slice()) {
+            // `counts`: from before tools wore, when it held how many of each had been made. Each is a new one.
+            if counts {
+                for (left, lasts) in kit.made.iter_mut().zip(terrain::craft::LASTS) {
+                    *left = if *left > 0 { lasts } else { 0 };
+                }
+            }
             self.kit = kit;
         }
     }

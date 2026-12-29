@@ -17,7 +17,8 @@ key="$(sed -n 's/.*key //p' "$out/server" | head -1)"
 # The digger is somebody (an identity of their own for this run); the others are guests.
 me="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 play() {
-  local who="--guest"; [ "$1" = digger ] || [ "$1" = back ] && who="--identity $me"
+  # The digger comes back by name and passphrase alone, as from another computer.
+  local who="--guest"; [ "$1" = digger ] || [ "$1" = back ] && who="--name digger --passphrase $me"
   godot --path godot $how --script res://tools/check_country.gd -- --country --join "127.0.0.1:$port" --server-key "$key" $who --role "$1" --left "${left:-}" > "$out/$2" 2>&1
 }
 play digger digger & a=$!

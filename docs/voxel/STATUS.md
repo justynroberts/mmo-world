@@ -254,9 +254,10 @@ its public half and remembers where they stood, what they carried and what they 
 `<world>.people` by the save thread. Coming back, they are as they left; the session's keys need the secret, so
 whoever only claims an identity can neither hear nor say anything, and nothing is remembered until the first
 packet proves it. The same identity coming in a second time lets the first go. `--guest` joins as nobody (the
-checks do), `--identity HEX` as somebody for one run. Not done: a name, a passphrase or recovery code to be the
-same person on another computer (the engine's `identity_from_passphrase` is there to use), and health, which
-the server does not keep at all yet.
+checks do), `--identity HEX` as somebody for one run. `--name NAME --passphrase WORDS` is the
+same person from any computer (the engine's `identity_from_passphrase`: the secret is made from the two, so it is
+as hard to guess as the passphrase). Not done: a screen to sign in on, a recovery code, and health, which the
+server does not keep at all yet.
 
 **Building with what is made.** Brick (10) and timber (11) are ground materials (`demo::BRICK`, `TIMBER`), drawn
 from photographed cut stone and boards (`terrain_pbr.gdshader`, the mesh's `built`). They are not heaped as a ball
