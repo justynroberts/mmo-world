@@ -233,9 +233,24 @@ func _run() -> void:
 	demo.day = 0.5
 	demo._set_day()
 	var noon: float = demo.sun.light_energy
+	demo.day_runs = false # the hours are this check's to set
 	demo.day = 0.0
+	demo.moon = 0.0
 	demo._set_day()
 	_check(noon > 1.0 and demo.sun.light_energy == 0.0 and not demo.sun.visible, "the sun is up at noon and gone at midnight")
+	demo.moon = 0.5
+	demo._set_day()
+	_check(demo.by_moon and demo.sun.visible and demo.sun.light_energy > 0.05 and demo.sun.light_energy < noon * 0.25 and demo.moon_way.y > 0.5, "and a full moon lights the night, far fainter than the sun")
+	# The hour and the moon come from the clock all share, and the weather with them.
+	var hour: Vector2 = demo.terrain.hour(0.722, 0.0)
+	_check(is_equal_approx(hour.x, 0.722) and is_equal_approx(demo.terrain.hour(0.0, 600.0).x, 0.5), "the clock gives the hour")
+	var kinds_found := 0
+	for kind in demo.WEATHER_KINDS.size():
+		var when: float = demo.terrain.weather_when(7, 0.0, kind)
+		if when >= 0.0:
+			var w: Dictionary = demo.terrain.weather(7, when)
+			kinds_found += int([w["cloud"] < 0.08, w["cloud"] > 0.9, w["rain"] > 0.5, w["storm"], w["fallout"] > 0.9, w["ether"] > 0.9][kind])
+	_check(kinds_found == demo.WEATHER_KINDS.size(), "every kind of weather comes round, the strange ones too")
 	demo.day = 0.35
 	demo._set_day()
 
@@ -294,6 +309,49 @@ func _run() -> void:
 	for i in 6:
 		demo._edited(t.dig(face + demo._look() * (i * 1.5), 2.0))
 	_check(t.distance(face + demo._look() * 4.0) > 0.5, "a tunnel dug on from it is open")
+
+	# What is carried: the tunnel just dug is in the bag, and nothing is built of what is not.
+	var bag: PackedFloat32Array = t.bag()
+	_check(bag.size() == demo.MATERIALS.size() and bag[2] > 20.0, "the rock dug out is carried (%d of it)" % int(bag[2]))
+	_check(demo.hud.bag.size() >= 2, "and shown: %d kinds in the bag" % demo.hud.bag.size())
+	t.bag_add(1, -100000.0)
+	var soil_gone: bool = t.bag()[1] == 0.0
+	var before_fill: PackedFloat32Array = t.bag()
+	t.fill(face, 1.0, 2)
+	_check(soil_gone and t.bag()[2] < before_fill[2] - 1.0, "building with rock spends it (%d left of %d)" % [int(t.bag()[2]), int(before_fill[2])])
+	var seams := 0
+	for c in demo.meshes.keys():
+		for much in t.mesh(c).get("ores", PackedFloat32Array()):
+			if much > 0.5:
+				seams += 1
+				break
+	_check(seams >= 3, "ore shows at the surface somewhere: in %d chunks" % seams)
+
+	# How the body is: a long fall hurts, it mends, and the compass reads the way faced.
+	demo.yaw = -PI / 2.0
+	await _frames(2)
+	await process_frame
+	_check(absf(wrapf(demo.hud.bearing - 90.0, -180.0, 180.0)) < 1.0, "facing east the compass says %d" % int(demo.hud.bearing))
+	demo.health = 100.0
+	demo.harm(30.0)
+	_check(is_equal_approx(demo.health, 70.0) and demo.hurt > 0.5, "harm is felt (health %d)" % int(demo.health))
+	demo.unhurt_for = 10.0
+	await _frames(60)
+	await process_frame
+	_check(demo.health > 70.5, "and mends when left alone (%.1f)" % demo.health)
+	demo.pos = Vector3(size0 * 0.5, top0 + 14.0, size0 * 0.62)
+	demo.vel = Vector3.ZERO
+	demo.health = 100.0
+	guard = 0
+	while guard < 600 and (guard < 30 or not demo.on_ground):
+		await _frames(1)
+		guard += 1
+	_check(demo.health < 95.0, "a long fall hurts (landed at %.1f, health %d)" % [demo.fall_speed, int(demo.health)])
+	demo.harm(1000.0)
+	await _frames(150)
+	for i in 150:
+		await process_frame
+	_check(demo.falls == 1 and demo.health > 99.0 and demo.pos.distance_to(demo.start_pos) < 6.0, "falling for good wakes them where they started (%.1f away)" % demo.pos.distance_to(demo.start_pos))
 
 	print("%d failed" % fails)
 	quit(fails)

@@ -12,6 +12,9 @@ uniform vec3 lush_colour : source_color = vec3(0.19, 0.31, 0.09);
 uniform vec3 straw_colour : source_color = vec3(0.50, 0.47, 0.32);
 uniform vec2 wind = vec2(0.8, 0.6);
 uniform float sway = 0.16;
+global uniform float weather_wind; // how hard it blows, 0 to 1: a breeze is 0.3
+global uniform float weather_wet;
+global uniform vec4 weather_glow; // weather not of this world: the light it puts in things
 uniform float fade_from = 42.0; // blades shrink into the ground from here
 uniform float fade_to = 60.0;   // to here, so the grass has no edge
 
@@ -40,7 +43,11 @@ void vertex() {
 	float along = dot(root.xz, wind);
 	float gust = 0.5 + 0.3 * sin(t * 0.9 - along * 0.13 + root.z * 0.05) + 0.2 * sin(t * 1.7 - along * 0.31 + root.x * 0.17);
 	float flutter = sin(t * (3.0 + COLOR.a * 2.5) + COLOR.a * 40.0 + root.x * 1.7) * (0.25 + gust);
-	float bend = (gust * gust * 1.9 + 0.12) * sway * up * up;
+	float blow = 0.45 + weather_wind * 2.1;
+	// In a wind the gusts come faster over the ground, and each blade shakes in them.
+	gust = mix(gust, 0.5 + 0.5 * sin(t * 2.3 - along * 0.21 + root.z * 0.11), smoothstep(0.5, 1.0, weather_wind) * 0.5);
+	flutter *= 0.7 + weather_wind * 1.6;
+	float bend = (gust * gust * 1.9 + 0.12) * sway * blow * up * up;
 	VERTEX.xz += wind * bend + across.xz * flutter * 0.035 * up * up;
 	VERTEX.y -= bend * bend * 0.9;
 	// Close to, each blade is lit as the bent leaf it is; further off, as the meadow it is part of.
@@ -70,13 +77,16 @@ void fragment() {
 	ALBEDO = c * open;
 	AO = open;
 	AO_LIGHT_AFFECT = 0.5;
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.1;
+	ROUGHNESS = mix(0.85, 0.5, weather_wet);
+	SPECULAR = mix(0.1, 0.3, weather_wet);
+	ALBEDO *= 1.0 - weather_wet * 0.12;
 	// Dew on the tips of some blades, near enough to see.
 	float dew = step(0.86, fract(kind.a * 13.7 + kind.r * 5.1)) * smoothstep(0.62, 0.72, up) * (1.0 - smoothstep(0.80, 0.92, up)) * (1.0 - smoothstep(7.0, 14.0, far));
 	ROUGHNESS = mix(ROUGHNESS, 0.22, dew);
 	SPECULAR = mix(SPECULAR, 0.6, dew);
 	BACKLIGHT = c * vec3(0.95, 1.0, 0.42) * up;
+	// In strange weather the tips of the blades are alight, the ethereal's far more than fallout's dust on them.
+	EMISSION = weather_glow.rgb * up * up * up * (weather_glow.a < 0.5 ? 0.22 : 0.85) * (0.4 + 0.6 * kind.a);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

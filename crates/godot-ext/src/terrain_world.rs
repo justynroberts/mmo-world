@@ -23,6 +23,43 @@ struct TerrainWorld {
     top: f32,
     body: Body,
     net: Option<Client>,
+    /// What is carried, alone: see `bag`.
+    bag: terrain::bag::Bag,
+    /// The country's ground coming in round the player: see `stream`.
+    stream: Option<Stream>,
+}
+
+/// Columns of a country being made on other threads, nearest first, and which have been handed over for meshing.
+struct Stream {
+    jobs: std::sync::Arc<std::sync::Mutex<Vec<(i32, i32)>>>,
+    done: std::sync::mpsc::Receiver<(i32, i32, Vec<(i32, terrain::Chunk)>, i32)>,
+    asked: std::collections::HashSet<(i32, i32)>,
+    offered: std::collections::HashSet<(i32, i32)>,
+}
+
+impl Stream {
+    fn new(land: terrain::land::Land) -> Stream {
+        let jobs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(i32, i32)>::new()));
+        let (tx, done) = std::sync::mpsc::channel();
+        let workers = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2)).clamp(1, 6);
+        for _ in 0..workers {
+            let (jobs, tx) = (jobs.clone(), tx.clone());
+            std::thread::spawn(move || loop {
+                // The nearest is kept last.
+                let job = jobs.lock().unwrap().pop();
+                match job {
+                    Some((cx, cy)) => {
+                        let (made, top) = land.column_chunks(cx, cy);
+                        if tx.send((cx, cy, made, top)).is_err() {
+                            return; // the world it was for is gone
+                        }
+                    }
+                    None => std::thread::sleep(std::time::Duration::from_millis(4)),
+                }
+            });
+        }
+        Stream { jobs, done, asked: Default::default(), offered: Default::default() }
+    }
 }
 
 #[inline]
@@ -45,7 +82,7 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), stream: None }
     }
 }
 
@@ -102,11 +139,126 @@ impl TerrainWorld {
         self.pool = Some(Pool::find(&self.w, l.hollow, l.top));
     }
 
+    /// Makes this world a country sixteen kilometres across (`terrain::land`), none of it held yet: `stream` brings
+    /// in what is near. The sea stands at `sea_level`.
+    #[func]
+    fn country(&mut self, seed: i64) {
+        let land = terrain::land::Land::new(seed as u32);
+        self.w = World::of(land);
+        self.top = terrain::land::TOP;
+        self.pool = None;
+        self.stream = Some(Stream::new(land));
+    }
+
+    #[func]
+    fn is_country(&self) -> bool {
+        self.w.land().is_some()
+    }
+
+    #[func]
+    fn sea_level(&self) -> f64 {
+        terrain::land::SEA as f64
+    }
+
+    /// Gentle ground near the middle of the country, to begin on.
+    #[func]
+    fn country_start(&self) -> Vector3 {
+        self.w.land().map_or(Vector3::ZERO, |l| to_godot(l.start()))
+    }
+
+    /// How high the country's ground is at (x, z) as it was made, whatever has been dug there since.
+    #[func]
+    fn land_height(&self, x: f64, z: f64) -> f64 {
+        self.w.land().map_or(0.0, |l| l.height(x as f32, z as f32) as f64)
+    }
+
+    /// Keeps the country's ground within `reach` columns of chunks of `at` held, and lets go of what is further
+    /// off than that and three more. The making is done on other threads; `wait` holds this one until all that
+    /// was asked for has come (for the start). Gives `mesh`, the chunks that can now be meshed (a chunk's mesh
+    /// reads the columns east and south of it, so it waits for those), `gone`, the columns let go as (x, z), and
+    /// `waiting`, how many columns are still being made.
+    #[func]
+    fn stream(&mut self, at: Vector3, reach: i64, wait: bool) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let (mut mesh, mut gone) = (Array::<Vector3i>::new(), Array::<Vector2i>::new());
+        let Some(s) = self.stream.as_mut() else { return d };
+        let edge = self.w.voxel * terrain::CHUNK as f32;
+        let mid = ((at.x / edge).floor() as i32, (at.z / edge).floor() as i32);
+        let reach = reach.clamp(1, 40) as i32;
+        let far = |c: (i32, i32)| (c.0 - mid.0).pow(2) + (c.1 - mid.1).pow(2);
+        let mut fresh = Vec::new();
+        for cy in mid.1 - reach..=mid.1 + reach {
+            for cx in mid.0 - reach..=mid.0 + reach {
+                if far((cx, cy)) <= reach * reach && !self.w.has_column(cx, cy) && s.asked.insert((cx, cy)) {
+                    fresh.push((cx, cy));
+                }
+            }
+        }
+        if !fresh.is_empty() {
+            let mut jobs = s.jobs.lock().unwrap();
+            jobs.extend(fresh);
+            jobs.sort_unstable_by_key(|c| std::cmp::Reverse(far(*c)));
+        }
+        let mut came = Vec::new();
+        loop {
+            while let Ok((cx, cy, made, top)) = s.done.try_recv() {
+                s.asked.remove(&(cx, cy));
+                // Walked away from while it was being made: not wanted now.
+                if far((cx, cy)) <= (reach + 3).pow(2) {
+                    self.w.put_column(cx, cy, made, top);
+                    came.push((cx, cy));
+                }
+            }
+            if !wait || s.asked.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        for (cx, cy) in came {
+            for (ox, oy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let c = (cx - ox, cy - oy);
+                let four = [c, (c.0 + 1, c.1), (c.0, c.1 + 1), (c.0 + 1, c.1 + 1)];
+                if s.offered.contains(&c) || !four.iter().all(|k| self.w.has_column(k.0, k.1)) {
+                    continue;
+                }
+                s.offered.insert(c);
+                let mut levels: Vec<i32> = four.iter().flat_map(|k| self.w.levels(k.0, k.1)).flat_map(|z| [z - 1, z]).filter(|z| *z >= 0).collect();
+                levels.sort_unstable();
+                levels.dedup();
+                for z in levels {
+                    mesh.push(key_to_godot((c.0, c.1, z)));
+                }
+            }
+        }
+        let held: Vec<(i32, i32)> = s.offered.iter().copied().filter(|c| far(*c) > (reach + 3).pow(2)).collect();
+        for c in held {
+            s.offered.remove(&c);
+            gone.push(Vector2i::new(c.0, c.1));
+        }
+        let edge_i = reach + 4;
+        for cy in mid.1 - edge_i - 3..=mid.1 + edge_i + 3 {
+            for cx in mid.0 - edge_i - 3..=mid.0 + edge_i + 3 {
+                if far((cx, cy)) > (reach + 3).pow(2) && self.w.has_column(cx, cy) {
+                    self.w.drop_column(cx, cy);
+                }
+            }
+        }
+        d.set("mesh", &mesh);
+        d.set("gone", &gone);
+        d.set("waiting", s.asked.len() as i64);
+        d
+    }
+
     /// The pond in the demo's hollow: `at`, its middle at the surface, and `shore`, how far out the shore is along
     /// each of its spokes, the first towards +x and the rest round towards +z.
     #[func]
     fn pond(&self) -> VarDictionary {
         let mut d = VarDictionary::new();
+        if let Some(l) = self.w.land() {
+            let at = l.start();
+            d.set("at", to_godot([at[0], at[1], terrain::land::SEA]));
+            d.set("shore", &PackedFloat32Array::from(vec![900.0f32; terrain::body::SPOKES].as_slice()));
+        }
         if let Some(p) = &self.pool {
             d.set("at", to_godot(p.at));
             d.set("shore", &PackedFloat32Array::from(p.shore.as_slice()));
@@ -129,7 +281,12 @@ impl TerrainWorld {
         }
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let wish = Wish { yaw: yaw as f32, pitch: pitch as f32, ..Input { keys: keys as u16, ..Default::default() }.wish() };
-        let felt = self.body.step(&Place { world: &self.w, pool: self.pool.as_ref(), rocks: &rocks, top: self.top }, &wish, delta as f32);
+        // In a country the sea is wherever the land as it was made lies under it: not in a mine dug below it.
+        let sea = self.w.land().filter(|l| l.height(self.body.pos[0], self.body.pos[1]) < terrain::land::SEA).map(|_| Pool {
+            at: [self.body.pos[0], self.body.pos[1], terrain::land::SEA],
+            shore: vec![1e9; terrain::body::SPOKES],
+        });
+        let felt = self.body.step(&Place { world: &self.w, pool: sea.as_ref().or(self.pool.as_ref()), rocks: &rocks, top: self.top }, &wish, delta as f32);
         Self::told(&self.body, self.body.pos, felt)
     }
 
@@ -209,6 +366,7 @@ impl TerrainWorld {
                 d.set("stage", if c.placed() { "playing" } else { "joining" });
                 d.set("body", &Self::told(&c.body, c.shown(), news.felt));
                 d.set("id", c.id as i64);
+                d.set("tick", c.server_tick() as i64);
                 d.set("round_trip", c.tally.round_trip as i64);
                 d.set("corrected", c.tally.corrected as i64);
                 d.set("worst", c.tally.worst as f64);
@@ -243,7 +401,8 @@ impl TerrainWorld {
 
     /// One chunk's surface, ready for `ArrayMesh.add_surface_from_arrays`: `vertices`, `normals`,
     /// `colors` and `indices`. A colour's four channels are how much of grass, soil, rock and sand
-    /// the vertex is (one of them 1), so the shader blends between neighbours. Empty where there is no surface.
+    /// the vertex is (one of them 1), so the shader blends between neighbours. `covers` is a UV whose x is how
+    /// roofed over the vertex is (0 open sky, 1 in a cave). Empty where there is no surface.
     #[func]
     fn mesh(&self, chunk: Vector3i) -> VarDictionary {
         let m = terrain::mesh_chunk(&self.w, key_to_engine(chunk));
@@ -254,8 +413,13 @@ impl TerrainWorld {
         let mut vertices = PackedVector3Array::new();
         let mut normals = PackedVector3Array::new();
         let mut colors = PackedColorArray::new();
+        let mut covers = PackedVector2Array::new();
+        let mut ores = PackedFloat32Array::new();
         let mut indices = PackedInt32Array::new();
         for i in 0..m.positions.len() {
+            // Diamond rides beside the cover; the four metals and coal go in a channel of their own.
+            covers.push(Vector2::new(m.cover[i], m.ores[i][4]));
+            ores.extend_array(&PackedFloat32Array::from(&m.ores[i][..4]));
             vertices.push(to_godot(m.positions[i]));
             normals.push(to_godot(m.normals[i]));
             let k = m.shares[i];
@@ -267,9 +431,20 @@ impl TerrainWorld {
         d.set("vertices", &vertices);
         d.set("normals", &normals);
         d.set("colors", &colors);
+        d.set("covers", &covers);
+        d.set("ores", &ores);
         d.set("indices", &indices);
         d.set("triangles", m.triangles() as i64);
         d
+    }
+
+    /// Makes a change, and the bag the richer or poorer by what it took out of the ground or put in.
+    fn carried(&mut self, e: Edit) -> Array<Vector3i> {
+        self.w.realise(e.center, e.radius);
+        let before = self.w.tally(e.center, e.radius);
+        let keys = self.w.apply(&e);
+        terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, e.radius));
+        Self::changed(keys)
     }
 
     fn changed(keys: Vec<Key>) -> Array<Vector3i> {
@@ -283,13 +458,47 @@ impl TerrainWorld {
     /// Takes a ball of ground away. Returns the chunks to mesh again.
     #[func]
     fn dig(&mut self, at: Vector3, radius: f64) -> Array<Vector3i> {
-        Self::changed(self.w.apply(&Edit::dig(to_engine(at), radius as f32)))
+        self.carried(Edit::dig(to_engine(at), radius as f32))
+    }
+
+    /// What is carried of each material (`material_names`), in cubic units: what `dig` took out of the ground,
+    /// less what `fill` and `flatten` put into it. In a joined world it is what the server says.
+    #[func]
+    fn bag(&self) -> PackedFloat32Array {
+        match &self.net {
+            Some(c) => PackedFloat32Array::from_iter(c.bag.iter().map(|n| *n as f32)),
+            None => PackedFloat32Array::from(&self.bag[..]),
+        }
+    }
+
+    /// How long a blow of the pick takes on the ground a dig of `radius` at `center` would strike, in seconds.
+    #[func]
+    fn effort(&self, center: Vector3, radius: f64) -> f64 {
+        terrain::bag::effort(&self.w.tally(to_engine(center), radius as f32)) as f64
+    }
+
+    /// Puts so much of a material into the bag (or takes it out, below nothing never). Alone only.
+    #[func]
+    fn bag_add(&mut self, material: i64, much: f64) {
+        if let Some(n) = self.bag.get_mut(material.max(0) as usize) {
+            *n = (*n + much as f32).max(0.0);
+        }
+    }
+
+    /// The materials' names in order, and what a unit of each is worth in coin.
+    #[func]
+    fn material_names(&self) -> PackedStringArray {
+        PackedStringArray::from_iter(terrain::demo::NAMES.iter().map(|n| GString::from(*n)))
+    }
+    #[func]
+    fn material_worth(&self) -> PackedInt32Array {
+        PackedInt32Array::from_iter(terrain::demo::WORTH.iter().map(|n| *n as i32))
     }
 
     /// Adds a ball of ground of a material (0 grass, 1 soil, 2 rock, 3 sand). Returns the chunks to mesh again.
     #[func]
     fn fill(&mut self, at: Vector3, radius: f64, material: i64) -> Array<Vector3i> {
-        Self::changed(self.w.apply(&Edit::fill(to_engine(at), radius as f32, material.clamp(0, 255) as u8)))
+        self.carried(Edit::fill(to_engine(at), radius as f32, material.clamp(0, 255) as u8))
     }
 
     /// Changes what the ground in a ball is made of. Returns the chunks to mesh again.
@@ -308,7 +517,7 @@ impl TerrainWorld {
     /// raised where there was air is `material`. Returns the chunks to mesh again.
     #[func]
     fn flatten(&mut self, at: Vector3, radius: f64, material: i64, strength: f64) -> Array<Vector3i> {
-        Self::changed(self.w.apply(&Edit::flatten(to_engine(at), radius as f32, material.clamp(0, 255) as u8, strength as f32)))
+        self.carried(Edit::flatten(to_engine(at), radius as f32, material.clamp(0, 255) as u8, strength as f32))
     }
 
     /// Lets loose ground within `radius` of a point slump towards its angle of repose for `rounds`
@@ -333,6 +542,57 @@ impl TerrainWorld {
             Some(m) => m as i64,
             None => -1,
         }
+    }
+
+    /// The air `secs` seconds in (`terrain::weather`): cloud, rain, wind and mist from 0 to 1, and whether it is
+    /// a storm. The same for everybody who asks with the same seed.
+    #[func]
+    fn weather(&self, seed: i64, secs: f64) -> VarDictionary {
+        let sky = terrain::weather::at(seed as u32, secs);
+        let mut d = VarDictionary::new();
+        d.set("cloud", sky.cloud as f64);
+        d.set("rain", sky.rain as f64);
+        d.set("wind", sky.wind as f64);
+        d.set("mist", sky.mist as f64);
+        d.set("fallout", sky.fallout as f64);
+        d.set("ether", sky.ether as f64);
+        d.set("storm", terrain::weather::storm(seed as u32, secs));
+        d
+    }
+
+    /// The hour (x: 0 midnight, 0.5 noon) and the moon (y: 0 new, 0.5 full) `secs` in, for a clock begun at `began`.
+    #[func]
+    fn hour(&self, began: f64, secs: f64) -> Vector2 {
+        let (h, m) = terrain::weather::hour(began, secs);
+        Vector2::new(h as f32, m as f32)
+    }
+
+    /// The stroke of lightning in a second, if there is one: when, its bearing as a share of a turn, how far.
+    #[func]
+    fn strike(&self, seed: i64, second: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some(k) = terrain::weather::strike(seed as u32, second) {
+            d.set("when", k.when);
+            d.set("bearing", k.bearing as f64);
+            d.set("far", k.far as f64);
+        }
+        d
+    }
+
+    /// The first moment from `from` on with weather of a kind (0 clear, 1 overcast and dry, 2 rain, 3 storm, 4
+    /// fallout, 5 ethereal), or
+    /// a negative number if a day goes by without.
+    #[func]
+    fn weather_when(&self, seed: i64, from: f64, kind: i64) -> f64 {
+        terrain::weather::find(seed as u32, from, |s, storm| match kind {
+            0 => s.cloud < 0.08 && s.rain == 0.0 && s.fallout == 0.0 && s.ether == 0.0,
+            1 => s.cloud > 0.9 && s.rain == 0.0,
+            2 => s.rain > 0.5 && !storm,
+            3 => storm && s.rain > 0.9,
+            4 => s.fallout > 0.9,
+            _ => s.ether > 0.9,
+        })
+        .unwrap_or(-1.0)
     }
 
     /// How shut in a point is: x is the share of nine ways out (up, the sides and overhead) that meet

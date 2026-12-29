@@ -31,6 +31,13 @@ const SITES_MOST: usize = 24;
 const SLUMP_EVERY: u32 = 3;
 const SLUMP_ROUNDS: u8 = 3;
 const SLUMP_CALLS: u32 = 400;
+/// Changes are sent on ahead of what a player is known to have, this many at most, and a packet of them not
+/// heard of after this many steps is sent again. Waiting for word of each packet before sending the next gave
+/// about 100 changes a second over a slow connection, and a full house digging makes several hundred.
+const AHEAD_MOST: u32 = crate::client::EARLY_MOST as u32;
+const AGAIN_AFTER: u32 = HZ / 3;
+/// States to a player in one telling, when there are that many changes waiting for them.
+const STATES_MOST: usize = 3;
 /// A player this many changes behind is let go: they join again with the ground as it is.
 const BEHIND_MOST: usize = 20_000;
 /// Nobody digs below this, or builds higher than this over the top of the land: the ground kept stays bounded.
@@ -59,6 +66,9 @@ struct Player {
     pieces: u32,
     more: u64,
     ops: u32,
+    /// Changes sent and not yet known to have arrived: where each packet began, how many, and when it went.
+    flown: VecDeque<(u32, u32, u32)>,
+    ahead: u32,
     body: Body,
     waiting: VecDeque<(u32, Input)>,
     /// The last input taken in, and the last stepped by.
@@ -68,6 +78,8 @@ struct Player {
     allowed: f32,
     last: Input,
     tool_wait: u32,
+    /// What they carry of each material: what they have dug, less what they have built with.
+    bag: terrain::bag::Bag,
 }
 
 /// Somewhere loose ground is still slumping.
@@ -98,6 +110,11 @@ pub struct Server {
     sites: Vec<Site>,
     next_sid: u32,
     pub tick: u32,
+    /// How many may be in at once. Each is told of the nearest `PEOPLE_MOST - 1` others, which is everybody until
+    /// this is put past `PEOPLE_MOST`.
+    pub most: usize,
+    /// Building costs nothing: nobody needs to have dug what they build with.
+    pub free: bool,
     /// Lines worth printing.
     pub news: Vec<String>,
 }
@@ -127,6 +144,8 @@ impl Server {
             sites: Vec::new(),
             next_sid: 1,
             tick: 0,
+            most: PEOPLE_MOST,
+            free: false,
             news: Vec::new(),
         })
     }
@@ -144,6 +163,14 @@ impl Server {
     /// Everybody in the world: their number and body.
     pub fn people(&self) -> Vec<(u16, Body)> {
         self.players.values().filter(|p| p.ground.is_none()).map(|p| (p.id, p.body)).collect()
+    }
+    /// What somebody carries of each material, in cubic units.
+    pub fn bag_of(&self, id: u16) -> Option<terrain::bag::Bag> {
+        self.players.values().find(|p| p.id == id).map(|p| p.bag)
+    }
+    /// How many seats are taken, those still being sent the ground among them.
+    pub fn seats(&self) -> usize {
+        self.players.len()
     }
     /// Whether loose ground is still on the move.
     pub fn slumping(&self) -> bool {
@@ -286,7 +313,7 @@ impl Server {
         }
         // Somebody new from the same address and port is the same program started again.
         self.players.retain(|_, p| p.addr != addr);
-        if self.players.len() >= PEOPLE_MOST {
+        if self.players.len() >= self.most {
             return refuse(reject::SERVER_FULL);
         }
         let sid = self.next_sid;
@@ -319,6 +346,8 @@ impl Server {
                 ground: Some(ground),
                 pieces: 0,
                 more: 0,
+                flown: VecDeque::new(),
+                ahead: 0,
                 body: Body::at([x, y, self.top - 1.0 - down + 0.2]),
                 waiting: VecDeque::new(),
                 taken: 0,
@@ -326,6 +355,7 @@ impl Server {
                 allowed: 0.0,
                 last: Input::default(),
                 tool_wait: 0,
+                bag: terrain::bag::starting(),
             },
         );
     }
@@ -390,22 +420,23 @@ impl Server {
             p.tool_wait = p.tool_wait.saturating_sub(1);
             p.body.step(&place, &i.wish(), DT);
             if p.tool_wait == 0 && i.has(key::DIG | key::FILL | key::SMOOTH | key::FLATTEN) {
-                p.tool_wait = TOOL_EVERY;
                 let body = p.body;
-                self.tool(&body, &i);
+                let wait = self.tool(sid, &body, &i);
+                self.players.get_mut(&sid).unwrap().tool_wait = wait;
             }
         }
     }
 
     /// Digs, fills or shapes the ground a player is looking at.
-    fn tool(&mut self, body: &Body, i: &Input) {
+    fn tool(&mut self, sid: u32, body: &Body, i: &Input) -> u32 {
         let dir = look(yaw_of(i.yaw), pitch_of(i.pitch));
         let from = body.eye();
-        let Some(t) = self.world.raycast(from, dir, REACH) else { return };
+        let Some(t) = self.world.raycast(from, dir, REACH) else { return TOOL_EVERY };
         let on = |k: f32| [from[0] + dir[0] * k, from[1] + dir[1] * k, from[2] + dir[2] * k];
         let hit = on(t);
         let brush = (i.brush as f32 * 0.25).clamp(BRUSH.0, BRUSH.1);
-        let material = i.material.min(terrain::demo::SAND);
+        let material = i.material.min(terrain::demo::MATERIALS as u8 - 1);
+        let has = self.players[&sid].bag[material as usize];
         let (op, loose) = if i.has(key::DIG) {
             (Op::edit(Kind::Dig, hit, brush, 0, 1.0), true)
         } else if i.has(key::FILL) {
@@ -415,8 +446,9 @@ impl Server {
                 let mid = [b.pos[0], b.pos[1], b.pos[2] + b.height() * 0.5];
                 (0..3).map(|k| (mid[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= brush + b.height() * 0.5 + RADIUS * 0.3
             };
-            if self.players.values().any(|p| p.ground.is_none() && buried(&p.body)) {
-                return;
+            // Nor out of nothing: it is built with what they carry.
+            if (has < 0.5 && !self.free) || self.players.values().any(|p| p.ground.is_none() && buried(&p.body)) {
+                return TOOL_EVERY;
             }
             (Op::edit(Kind::Fill, at, brush, material, 1.0), true)
         } else if i.has(key::FLATTEN) {
@@ -429,10 +461,23 @@ impl Server {
         let inside = (0..2).all(|k| op.at[k] >= 0.0 && op.at[k] <= size);
         let too_deep = i.has(key::DIG) && op.at[2] - op.radius < FLOOR;
         if !inside || too_deep || op.at[2] + op.radius > self.top + OVER_TOP {
-            return;
+            return TOOL_EVERY;
         }
-        if self.change(op) && loose {
+        // What came out of the ground is theirs, and what went into it was.
+        let before = self.world.tally(op.at, op.radius);
+        let changed = self.change(op);
+        if changed {
+            let after = self.world.tally(op.at, op.radius);
+            terrain::bag::carry(&mut self.players.get_mut(&sid).unwrap().bag, &before, &after);
+        }
+        if changed && loose {
             self.disturb(op.at, brush + 5.0);
+        }
+        // A blow of the pick takes as long as what it struck is hard.
+        if i.has(key::DIG) {
+            ((terrain::bag::effort(&before) / DT).round() as u32).max(TOOL_EVERY)
+        } else {
+            TOOL_EVERY
         }
     }
 
@@ -503,12 +548,44 @@ impl Server {
                 }
                 continue;
             }
-            let others: Vec<Other> = everybody.iter().filter(|o| o.id != p.id).copied().collect();
-            let from = (p.ops - self.forgotten) as usize;
-            let ops = self.ops.iter().skip(from).take(FromServer::ops_room(others.len())).copied().collect();
-            let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, first: p.ops, ops, others });
-            if p.session.seal(&m.encode(), &mut out) {
-                let _ = self.sock.send_to(&out, p.addr);
+            let mut others: Vec<Other> = everybody.iter().filter(|o| o.id != p.id).copied().collect();
+            if others.len() > PEOPLE_MOST - 1 {
+                // More than a packet has room for: the nearest, who are the ones to be seen.
+                let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
+                others.select_nth_unstable_by(PEOPLE_MOST - 1, |a, b| far(a).total_cmp(&far(b)));
+                others.truncate(PEOPLE_MOST - 1);
+            }
+            let room = FromServer::ops_room(others.len()) as u32;
+            let made = self.forgotten + self.ops.len() as u32;
+            p.ahead = p.ahead.max(p.ops);
+            p.flown.retain(|f| f.0 + f.1 > p.ops);
+            for nth in 0..STATES_MOST {
+                // The oldest packet they lack, if it has had time to be heard of and has not been; else what
+                // comes next, on ahead.
+                let tick = self.tick;
+                let first = match p.flown.iter_mut().find(|f| tick - f.2 >= AGAIN_AFTER) {
+                    Some(f) => {
+                        f.2 = tick;
+                        Some((f.0.max(p.ops), f.0 + f.1))
+                    }
+                    _ if p.ahead < made && p.ahead - p.ops < AHEAD_MOST => {
+                        let n = room.min(made - p.ahead);
+                        p.flown.push_back((p.ahead, n, self.tick));
+                        p.ahead += n;
+                        Some((p.ahead - n, p.ahead))
+                    }
+                    _ => None,
+                };
+                let (first, end) = match first {
+                    Some(r) => r,
+                    None if nth == 0 => (p.ops, p.ops), // nothing new of the ground: where they and the others are
+                    None => break,
+                };
+                let ops = self.ops.iter().skip((first - self.forgotten) as usize).take((end - first) as usize).copied().collect();
+                let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, first, ops, others: others.clone(), bag: p.bag.map(|n| n as u16) });
+                if p.session.seal(&m.encode(), &mut out) {
+                    let _ = self.sock.send_to(&out, p.addr);
+                }
             }
         }
     }

@@ -9,6 +9,63 @@ pub const GRASS: u8 = 0;
 pub const SOIL: u8 = 1;
 pub const ROCK: u8 = 2;
 pub const SAND: u8 = 3;
+/// What is mined: seams and pockets in the rock, each lying deeper than the last.
+pub const COAL: u8 = 4;
+pub const BRONZE: u8 = 5;
+pub const SILVER: u8 = 6;
+pub const GOLD: u8 = 7;
+pub const DIAMOND: u8 = 8;
+/// How many materials there are.
+pub const MATERIALS: usize = 9;
+pub const NAMES: [&str; MATERIALS] = ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond"];
+/// What a unit of each is worth, in coin: the plain ground nothing.
+pub const WORTH: [u32; MATERIALS] = [0, 0, 0, 0, 1, 3, 8, 20, 60];
+
+/// Where each seam lies: the material, how far under the surface its middle is, how far that wanders up and
+/// down, half how thick it is, and how much of the country has it (0 everywhere, 1 nowhere).
+const SEAMS: [(u8, f32, f32, f32, f32); 4] = [
+    (COAL, 9.0, 3.5, 0.9, 0.62),
+    (BRONZE, 16.0, 4.5, 0.7, 0.68),
+    (SILVER, 24.0, 5.0, 0.55, 0.71),
+    (GOLD, 32.0, 5.0, 0.42, 0.74),
+];
+
+/// The ore, if any, in rock at `p`, which lies `depth` under the surface. Seams are beds: thin, wide, following
+/// the lie of the land above with a wander of their own, there in some stretches of country and not in others.
+/// Diamonds are small pockets far down, near the bottom of the world.
+pub fn ore(p: [f32; 3], depth: f32, seed: u32) -> Option<u8> {
+    if let Some(m) = seam(p, depth, seed) {
+        return Some(m);
+    }
+    if p[2] < 9.0 && depth > 18.0 && pocket(p, seed) {
+        return Some(DIAMOND);
+    }
+    None
+}
+
+/// Whether there is a pocket of diamonds at `p`, where they are found at all.
+pub(crate) fn pocket(p: [f32; 3], seed: u32) -> bool {
+    let s = seed + 400;
+    noise(p[0] / 3.2 + p[2] * 0.37, p[1] / 3.2 - p[2] * 0.29, s) * noise(p[0] / 17.0, p[1] / 17.0, s + 1) > 0.8
+}
+
+/// The seam, if any, that rock at `p` lies in.
+pub(crate) fn seam(p: [f32; 3], depth: f32, seed: u32) -> Option<u8> {
+    for (k, (material, down, wander, half, rare)) in SEAMS.into_iter().enumerate() {
+        let s = seed + 300 + k as u32 * 11;
+        if (depth - down).abs() > wander + half + 1.0 {
+            continue;
+        }
+        let bed = down + (noise(p[0] / 31.0, p[1] / 31.0, s) - 0.5) * 2.0 * wander;
+        // Thinner toward the edge of where it is, and pinched here and there along it.
+        let there = smooth(rare, rare + 0.12, noise(p[0] / 26.0 + 40.0, p[1] / 26.0, s + 1));
+        let pinch = 0.55 + noise(p[0] / 5.0, p[1] / 5.0, s + 2) * 0.75;
+        if (depth - bed).abs() < half * there * pinch {
+            return Some(material);
+        }
+    }
+    None
+}
 
 /// The steepest each of the demo's materials will stand, as rise over run: sand at 33 degrees, soil
 /// at 40, turf at 50. Rock holds at any angle.
@@ -22,7 +79,7 @@ pub fn repose(material: u8) -> Option<f32> {
 }
 
 /// A repeatable number from 0 to 1 for a grid point.
-fn hash(x: i32, y: i32, seed: u32) -> f32 {
+pub(crate) fn hash(x: i32, y: i32, seed: u32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ seed.wrapping_mul(0xC2B2_AE3D);
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);
@@ -33,7 +90,7 @@ fn hash(x: i32, y: i32, seed: u32) -> f32 {
 }
 
 /// Smooth noise from 0 to 1.
-fn noise(x: f32, y: f32, seed: u32) -> f32 {
+pub(crate) fn noise(x: f32, y: f32, seed: u32) -> f32 {
     let (fx, fy) = (x.floor(), y.floor());
     let (ix, iy) = (fx as i32, fy as i32);
     let (tx, ty) = (x - fx, y - fy);
@@ -44,7 +101,7 @@ fn noise(x: f32, y: f32, seed: u32) -> f32 {
 }
 
 /// Several scales of noise laid over each other, about -1 to 1.
-fn hills(x: f32, y: f32, seed: u32) -> f32 {
+pub(crate) fn hills(x: f32, y: f32, seed: u32) -> f32 {
     let (mut sum, mut amp, mut freq) = (0.0, 1.0, 1.0);
     for octave in 0..5 {
         sum += (noise(x * freq, y * freq, seed + octave) - 0.5) * 2.0 * amp;
@@ -55,7 +112,7 @@ fn hills(x: f32, y: f32, seed: u32) -> f32 {
 }
 
 /// Distance from a point to the line between two others.
-fn to_segment(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn to_segment(p: [f32; 3], a: [f32; 3], b: [f32; 3]) -> f32 {
     let (ab, ap) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [p[0] - a[0], p[1] - a[1], p[2] - a[2]]);
     let t = ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / (ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2])).clamp(0.0, 1.0);
     let d = [ap[0] - ab[0] * t, ap[1] - ab[1] * t, ap[2] - ab[2] * t];
@@ -78,7 +135,7 @@ pub struct Layout {
 
 /// Ridged noise, 0 to 1: sharp crests where the plain kind crosses its middle, each finer layer strongest on
 /// the crests of the one before, so spurs run off ridges and the valleys between stay smooth.
-fn ridges(x: f32, y: f32, seed: u32) -> f32 {
+pub(crate) fn ridges(x: f32, y: f32, seed: u32) -> f32 {
     let (mut sum, mut amp, mut freq, mut on) = (0.0, 0.55, 1.0, 1.0);
     for octave in 0..5 {
         let crest = 1.0 - (noise(x * freq, y * freq, seed + 40 + octave) * 2.0 - 1.0).abs();
@@ -93,7 +150,7 @@ fn ridges(x: f32, y: f32, seed: u32) -> f32 {
 
 /// e to the `x`, for `x` at or below about 1, by arithmetic alone. The system's own differs in its last digits from
 /// one kind of machine to another, and then so would the ground.
-fn exp(x: f32) -> f32 {
+pub(crate) fn exp(x: f32) -> f32 {
     let mut v = (1.0 + x / 1024.0).max(0.0);
     for _ in 0..10 {
         v *= v;
@@ -101,7 +158,7 @@ fn exp(x: f32) -> f32 {
     v
 }
 
-fn smooth(from: f32, to: f32, x: f32) -> f32 {
+pub(crate) fn smooth(from: f32, to: f32, x: f32) -> f32 {
     let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -211,11 +268,22 @@ pub fn fill(w: &mut World, across: i32, up: i32, seed: u32) {
             let wide = if k == 1 { 5.5 } else { 3.2 };
             tunnel = tunnel.min(to_segment(p, l.cave[k], l.cave[k + 1]) - wide);
         }
+        // Not bored: it opens into hollows and draws in again, and its walls are shelved and pitted, so no
+        // stretch of it is like the last. It never draws in further than a person needs to walk through.
+        if tunnel < 6.0 {
+            let hollow = noise(p[0] * 0.19 + p[2] * 0.12, p[1] * 0.19 - p[2] * 0.10, 83);
+            let pitted = noise(p[0] * 0.52 - p[2] * 0.31, p[1] * 0.52 + p[2] * 0.37, 89) - 0.5;
+            let shelf = noise(p[0] * 0.07 + p[1] * 0.05, p[2] * 0.85, 97) - 0.5;
+            tunnel -= hollow * hollow * 3.4 + pitted * 1.1 + shelf * 0.7 - 0.35;
+        }
         if -tunnel > d {
             d = -tunnel;
         }
         if tunnel < 2.0 && depth > 1.5 {
             m = ROCK;
+        }
+        if m == ROCK && depth > 4.0 {
+            m = ore(p, depth, seed).unwrap_or(ROCK);
         }
         (d, m)
     });

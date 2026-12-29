@@ -19,13 +19,16 @@
 //! There are no dependencies and no trigonometry in anything that changes the world, so two
 //! machines that apply the same edits in the same order hold the same bytes (`World::digest`).
 
+pub mod bag;
 pub mod body;
 pub mod changes;
 pub mod chunk;
 pub mod demo;
 pub mod edit;
+pub mod land;
 pub mod mesh;
 pub mod settle;
+pub mod weather;
 pub mod world;
 
 pub use chunk::{dq, q, Chunk, Key, BAND, CHUNK};

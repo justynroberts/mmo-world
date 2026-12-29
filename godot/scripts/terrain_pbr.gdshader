@@ -5,7 +5,9 @@ shader_type spatial;
 // higher one wins, so grass breaks up into soil rather than fading across it.
 // Laid over those: stony earth where grass gives way, moss on the tops of rocks, bare patches in turf, and
 // damp by the water. Each picture is seen again far larger from a distance, so it does not show as tiles.
-// COLOR carries how much of grass, soil, rock and sand a vertex is (r, g, b, a).
+// COLOR carries how much of grass, soil, rock and sand a vertex is (r, g, b, a); UV.x how roofed over it is
+// (0 under open sky, 1 in a cave), where nothing grows, the floor is earth and fallen stone, water comes down
+// the walls and little of the sky's light arrives.
 // terrain_demo.gdshader is the fallback when the pictures are not in the project.
 
 uniform sampler2D grass_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -40,10 +42,14 @@ uniform vec4 pond = vec4(0.0, -1000.0, 0.0, 1.0); // its middle, at its surface,
 uniform float grain = 1.0; // broad light and dark patches that hide the pictures repeating
 uniform float relief = 1.0; // how strongly the normal maps shade; 0 for none
 uniform float glints = 1.0; // the sparkle of single grains in sand, rock and wet ground
+uniform float roof_dark = 0.7; // how much of the sky's light is left under a roof
 uniform float seam = 0.18; // how much height decides a join between materials; small is sharp
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+varying float roofed;
+varying vec4 ore;   // how much of the rock here is coal, bronze, silver, gold
+varying float gem;  // and diamond
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -58,6 +64,16 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// The same through all three directions, for what must not show which way a wall faces.
+float noise3(vec3 p) {
+	float k = floor(p.y);
+	float f = p.y - k;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(noise(p.xz + k * vec2(37.0, 17.0)), noise(p.xz + (k + 1.0) * vec2(37.0, 17.0)), f);
+}
+
+#include "res://scripts/terrain_rain.gdshaderinc"
+
 float mottle(vec2 p) {
 	return noise(p * 0.07) * 0.6 + noise(p * 0.31) * 0.4;
 }
@@ -65,6 +81,9 @@ float mottle(vec2 p) {
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	roofed = UV.x;
+	gem = UV.y;
+	ore = CUSTOM0;
 }
 
 // One material seen from the up to three sides that face this point. The slopes of the position
@@ -154,6 +173,16 @@ void fragment() {
 	float worn = smoothstep(0.66, 0.84, noise(world_pos.xz * 0.23 + 11.0) * 0.6 + fine * 0.4) * 0.55 * w.r;
 	w.r -= worn;
 	w.g += worn;
+	// Under a roof: no turf, and the floor is trodden earth and fallen stone where the walls are bare rock.
+	float cover = smoothstep(0.25, 0.75, roofed + (fine - 0.5) * 0.25);
+	float unlit = w.r * cover;
+	w.r -= unlit;
+	w.g += unlit;
+	float floored = w.b * cover * smoothstep(0.45, 0.75, n.y + (ragged - 0.5) * 0.3) * 0.88;
+	float rubble = smoothstep(0.35, 0.65, noise(world_pos.xz * 0.37 + 23.0) * 0.6 + fine * 0.4);
+	w.b -= floored;
+	w.g += floored * (1.0 - rubble);
+	stones += floored * rubble;
 	float whole = max(w.r + w.g + w.b + w.a + stones, 0.001);
 	w /= whole;
 	stones /= whole;
@@ -163,10 +192,35 @@ void fragment() {
 	vec3 o0 = vec3(0.0); vec3 o1 = vec3(0.0); vec3 o2 = vec3(0.0); vec3 o3 = vec3(0.0); vec3 o4 = vec3(0.0);
 	// Most of the ground is one or two materials, so most of it pays for no more.
 	const float LEAST = 0.08;
-	float mossy = w.b * smoothstep(0.66, 0.86, n.y + (ragged - 0.5) * 0.5) * 0.8;
+	float mossy = w.b * smoothstep(0.66, 0.86, n.y + (ragged - 0.5) * 0.5) * 0.8 * (1.0 - cover);
 	if (max(w.r, mossy) > LEAST) { both(grass_colour, grass_normal, grass_orh, spans.x, world_pos, px, py, side, n, off, c0, b0, o0); c0 *= grass_tint; }
 	if (w.g > LEAST) { both(soil_colour, soil_normal, soil_orh, spans.y, world_pos, px, py, side, n, off, c1, b1, o1); c1 *= soil_tint; }
-	if (w.b > LEAST) { both(rock_colour, rock_normal, rock_orh, spans.z, world_pos, px, py, side, n, smoothstep(45.0, 70.0, away), c2, b2, o2); c2 *= rock_tint; }
+	if (w.b > LEAST) {
+		// Rock is laid two ways, at two sizes, in patches: down a tunnel or along a cliff no stretch is the
+		// one picture over and over. Only where the patches meet are both paid for.
+		float lay = smoothstep(0.40, 0.60, noise3(world_pos * 0.15 + 3.0) * 0.75 + m * 0.25);
+		float rock_off = smoothstep(45.0, 70.0, away);
+		if (rock_off < 0.98) {
+			if (lay < 0.98) {
+				layer(rock_colour, rock_normal, rock_orh, spans.z, world_pos, px, py, side, n, c2, b2, o2);
+			}
+			if (lay > 0.02) {
+				vec3 ca; vec3 ba; vec3 oa;
+				layer(rock_colour, rock_normal, rock_orh, spans.z * 1.73, world_pos.zyx * vec3(1.0, 1.0, -1.0) + vec3(11.3, 5.7, 2.9), px.zyx * vec3(1.0, 1.0, -1.0), py.zyx * vec3(1.0, 1.0, -1.0), side.zyx, n.zyx * vec3(1.0, 1.0, -1.0), ca, ba, oa);
+				c2 = mix(c2, ca, lay);
+				b2 = mix(b2, ba.zyx * vec3(-1.0, 1.0, 1.0), lay);
+				o2 = mix(o2, oa, lay);
+			}
+		}
+		if (rock_off > 0.02) {
+			vec3 ca; vec3 ba; vec3 oa;
+			layer(rock_colour, rock_normal, rock_orh, spans.z * 4.7, world_pos + vec3(3.7, 1.3, 8.1), px, py, side, n, ca, ba, oa);
+			c2 = mix(c2, ca, rock_off);
+			b2 = mix(b2, ba, rock_off);
+			o2 = mix(o2, oa, rock_off);
+		}
+		c2 *= rock_tint;
+	}
 	if (w.a > LEAST) { both(sand_colour, sand_normal, sand_orh, spans.w, world_pos, px, py, side, n, off, c3, b3, o3); c3 *= sand_tint; }
 	if (stones > LEAST) { both(stones_colour, stones_normal, stones_orh, stones_span, world_pos, px, py, side, n, off, c4, b4, o4); c4 *= stones_tint; }
 	// Standing grass seen from far off is a colour of its own, lusher and drier in patches, and the blades near to match it.
@@ -179,6 +233,18 @@ void fragment() {
 
 	// Rock keeps its cracks dark and its edges worn pale, or a low sun makes clay of it.
 	c2 *= mix(0.45, 1.25, smoothstep(0.15, 0.75, o2.b)) * mix(0.8, 1.15, noise(vec2(world_pos.y * 1.7 + m * 3.0, 4.0)));
+	float wet = 0.0;
+	if (w.b > LEAST) {
+		// Its beds: warmer, iron-stained courses and paler, colder ones, lying near level and wandering.
+		float drift = noise3(world_pos * 0.045 + 17.0);
+		float bed = noise(vec2(world_pos.y * 0.55 + drift * 4.0 + m * 1.5, drift * 3.0));
+		c2 *= mix(vec3(1.07, 0.99, 0.89), vec3(0.93, 0.99, 1.06), drift) * mix(0.86, 1.10, bed);
+		c2 = mix(c2, c2 * vec3(1.25, 0.94, 0.70), smoothstep(0.70, 0.86, bed) * 0.35);
+		// Where water comes down a cave's wall the rock is dark, and shines.
+		float streak = smoothstep(0.52, 0.72, noise(vec2(world_pos.x * 0.9 + world_pos.z * 0.6, world_pos.y * 0.07)) * 0.7 + noise3(world_pos * 0.09) * 0.3);
+		wet = streak * cover * max(1.0 - smoothstep(0.3, 0.7, abs(n.y)), 0.35);
+		c2 *= mix(1.0, 0.55, wet);
+	}
 	b3 = mix(normalize(b3 + n * 0.001), n, 0.45);
 	// The join: each material's share plus its height, and only those near the top one show.
 	vec4 lift = vec4(o0.b, o1.b, o2.b, o3.b) * 0.6 + w;
@@ -199,17 +265,118 @@ void fragment() {
 	float damp = (1.0 - smoothstep(0.05, 0.75, world_pos.y - pond.y + (fine - 0.5) * 0.3)) * step(distance(world_pos.xz, pond.xz), pond.w);
 	colour *= mix(vec3(1.0), vec3(0.42, 0.40, 0.38), damp);
 
+	// Rain: what is open to the sky darkens and takes a shine as it soaks, turf least; and water stands in the
+	// hollows of level ground, a few at first and more the longer it rains, each a mirror with rings on it.
+	float soak = 0.0;
+	float pool = 0.0;
+	vec2 rings = vec2(0.0);
+	if (weather_wet > 0.003) {
+		float open = (1.0 - cover) * smoothstep(-0.15, 0.35, n.y);
+		soak = weather_wet * open;
+		float level_ground = smoothstep(0.965, 0.992, n.y);
+		if (level_ground * open > 0.0) {
+			float hollows = noise(world_pos.xz * 0.21 + 31.0) * 0.55 + noise(world_pos.xz * 0.63 + 7.0) * 0.30 + (1.0 - o.b) * 0.15;
+			float brim = mix(0.86, 0.50, weather_wet);
+			pool = smoothstep(brim, brim + 0.035, hollows) * level_ground * open * smoothstep(0.08, 0.3, weather_wet) * (1.0 - share.x * 0.45);
+			if (pool > 0.01 && weather_rain > 0.01 && away < 45.0) {
+				rings = rain_rings(world_pos.xz) * (1.0 - smoothstep(25.0, 45.0, away));
+			}
+		}
+		colour *= mix(1.0, mix(0.58, 0.80, share.x), soak);
+		colour = mix(colour, colour * vec3(0.42, 0.44, 0.46), pool);
+		bent = normalize(mix(bent, vec3(rings.x * 0.35, 1.0, rings.y * 0.35), pool));
+	}
+
 	ALBEDO = colour * mix(1.0, 0.72 + m * 0.56, grain);
+	EMISSION = strange_glow(world_pos, (1.0 - cover) * smoothstep(0.1, 0.7, n.y));
+	// What is mined. A seam is not a painted stripe: coal lies in beds parted by stone, the metals run through
+	// the rock in veins and blebs, and diamonds are single crystals in a dark, bluish ground.
+	float metal = 0.0;
+	float shine = -1.0; // a roughness of its own, where there is ore
+	float any = max(max(max(ore.x, ore.y), max(ore.z, ore.w)), gem);
+	if (any > 0.03) {
+		float coarse = noise3(world_pos * 1.1 + 40.0);
+		float fleck = noise3(world_pos * 9.0);
+		// Thin lines that wander and branch: where two fields of noise cross their middles.
+		float line_a = 1.0 - abs(noise3(world_pos * 2.6 + coarse * 1.2) * 2.0 - 1.0);
+		// Coal: nearly all of the bed, black with a dull gleam on its cleats, thin partings of stone through it.
+		float parting = smoothstep(0.04, 0.12, abs(fract(world_pos.y * 2.1 + coarse * 0.8) - 0.5));
+		float coal = smoothstep(0.22, 0.42, ore.x + (coarse - 0.5) * 0.25) * mix(0.55, 1.0, parting);
+		colour = mix(colour, vec3(0.016, 0.016, 0.02) * (0.5 + fleck * 1.1), coal);
+		shine = mix(shine, mix(0.30, 0.62, fleck), step(0.5, coal));
+		// The metals are native metal in the rock: solid ribs along the veins, swelling into nuggets, each a
+		// crowd of small bright faces that lie their own way and so catch the light one after another.
+		float broad = 1.0 - abs(noise3(world_pos * 1.3 + coarse * 0.8 + 7.0) * 2.0 - 1.0);
+		float rib = smoothstep(0.84, 0.90, broad + (fleck - 0.5) * 0.06);
+		float lump = smoothstep(0.60, 0.66, noise3(world_pos * 3.6 + 55.0) * 0.7 + broad * 0.3);
+		float native = max(rib, lump);
+		// Bronze: its ore stains the rock green where it has weathered, round the brown metal.
+		float in_bronze = smoothstep(0.2, 0.4, ore.y + (coarse - 0.5) * 0.2);
+		float stain = in_bronze * smoothstep(0.48, 0.70, noise3(world_pos * 3.4 + 9.0) * 0.6 + fleck * 0.4) * 0.28;
+		colour = mix(colour, colour * vec3(0.45, 1.05, 0.85) + vec3(0.01, 0.05, 0.04), stain);
+		float bronze = in_bronze * native;
+		float silver = smoothstep(0.2, 0.4, ore.z) * native;
+		float gold = smoothstep(0.2, 0.4, ore.w) * native;
+		// The colours metals reflect, not paint: there is no other colour to a metal.
+		vec3 tint = vec3(0.58, 0.37, 0.13) * bronze + vec3(0.78, 0.80, 0.84) * silver + vec3(1.0, 0.60, 0.12) * gold;
+		float bright = max(bronze, max(silver, gold));
+		if (bright > 0.01) {
+			tint /= bronze + silver + gold;
+			colour = mix(colour, tint, bright);
+			metal = bright * 0.92;
+			// Bronze does not stay bright: verdigris creeps over it in patches and dulls it, the bare metal
+			// showing dark gold between.
+			float patina = bronze * smoothstep(0.56, 0.68, noise3(world_pos * 7.0 + 90.0) * 0.65 + fleck * 0.35);
+			colour = mix(colour, vec3(0.07, 0.20, 0.16) * (0.6 + fleck * 0.7), patina * 0.85);
+			metal *= 1.0 - patina * 0.9; // not quite a mirror: a little of its own colour whatever the sky is doing
+			// A crowd of small crystal faces, each lying its own way, too small and too crooked to read as a grid.
+			vec3 at = (world_pos + (vec3(noise3(world_pos * 6.0), noise3(world_pos.yzx * 6.0 + 9.0), noise3(world_pos.zxy * 6.0 + 4.0)) - 0.5) * 0.35) * 38.0;
+			at = vec3(at.x * 0.8 - at.z * 0.6, at.y + at.x * 0.37, at.z * 0.8 + at.x * 0.6);
+			vec3 cellf = floor(at);
+			vec3 face = vec3(hash(cellf.xy + cellf.z * 7.0), hash(cellf.yz + cellf.x * 13.0), hash(cellf.zx + cellf.y * 5.0)) - 0.5;
+			bent = normalize(bent + face * 0.8 * bright);
+			shine = mix(shine, 0.18 + fleck * 0.16 + bronze * 0.14 + patina * 0.4, step(0.5, bright));
+			// Underground there is no sky for it to mirror, so it is given a little of one: a gleam where a face
+			// looks back along the eye, as a lamp or a far opening would put there.
+			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+			float gleam = pow(max(dot(bent, eye), 0.0), 5.0);
+			EMISSION += tint * bright * (0.015 + gleam * 0.10);
+		}
+		// Diamond: the ground it lies in is dark and blue, the stones themselves few, small and bright.
+		float blue = smoothstep(0.15, 0.4, gem);
+		colour = mix(colour, colour * vec3(0.40, 0.48, 0.64), blue);
+		vec3 cell = floor(world_pos * 16.0);
+		vec3 in_cell = fract(world_pos * 16.0) - 0.5;
+		float chosen = step(0.972, hash(cell.xz + cell.y * 17.0));
+		float stone = chosen * blue * (1.0 - smoothstep(0.22, 0.40, length(in_cell) + hash(cell.zy) * 0.12));
+		float facet = pow(max(dot(normalize(vec3(hash(cell.xy), 1.0, hash(cell.zy)) - vec3(0.5, 0.0, 0.5)), normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz)), 0.0), 6.0);
+		colour = mix(colour, vec3(0.80, 0.95, 1.0), stone);
+		shine = mix(shine, 0.05, stone);
+		ALBEDO = colour * mix(1.0, 0.85 + m * 0.3, grain);
+		EMISSION += vec3(0.55, 0.85, 1.0) * stone * (0.06 + facet * 0.9);
+	}
+	METALLIC = metal;
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
-	ROUGHNESS = mix(max(o.g, 0.7), 0.5, damp);
-	AO = o.r * mix(1.0, 0.6 + 0.4 * o.b, 0.7);
+	wet *= share.z;
+	ROUGHNESS = mix(mix(max(o.g, 0.7), 0.5, damp), 0.4, wet);
+	ROUGHNESS = mix(mix(ROUGHNESS, mix(0.30, 0.62, share.x), soak), 0.03, pool);
+	if (shine >= 0.0) {
+		ROUGHNESS = min(ROUGHNESS, shine);
+	}
+	// Little of the sky's light finds its way under a roof.
+	AO = o.r * mix(1.0, 0.6 + 0.4 * o.b, 0.7) * mix(1.0, roof_dark, cover);
 	AO_LIGHT_AFFECT = 0.4;
 	// Turf is all small shadows, and does not shine however low the sun.
-	SPECULAR = mix(0.3, 0.06, share.x) + damp * 0.2;
+	// Under a roof there is no sky to shine back off the rock, wet or dry.
+	SPECULAR = (mix(0.3, 0.06, share.x) + damp * 0.2 + wet * 0.12 + soak * 0.15) * mix(1.0, 0.22, cover);
+	SPECULAR = mix(SPECULAR, 0.55, pool);
+	if (shine >= 0.0) {
+		SPECULAR = max(SPECULAR, 0.5); // ore shines under a roof as in the open: it is the lamp it answers to
+	}
 	// Glints: here and there a grain lies like a little mirror, its own way up. It is lit as one, so it flashes only
 	// where the sun reaches and at the one angle that suits it. Grains are taken about two pixels across however far
 	// off they are, so they neither swim nor drown.
-	float grainy = (share.w * 0.35 + share.z * 0.05 + share4 * 0.10 + damp * 0.4) * glints * (1.0 - smoothstep(25.0, 60.0, away));
+	float grainy = (share.w * 0.35 + share.z * 0.05 + share4 * 0.10 + damp * 0.4 + wet * 0.25) * (1.0 - pool) * glints * (1.0 - smoothstep(25.0, 60.0, away));
 	if (grainy > 0.05) {
 		vec3 lie = side.y > 0.5 ? world_pos.xzy : (side.x > 0.5 ? world_pos.zyx : world_pos.xyz);
 		vec3 lx = side.y > 0.5 ? px.xzy : (side.x > 0.5 ? px.zyx : px);

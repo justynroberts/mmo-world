@@ -38,6 +38,8 @@ void fog() {
 	float banks = mix(bank(p, map.rg, a), bank(p + 31.0, map.rg, b), abs(a * 2.0 - 1.0));
 	float low = exp(-max(map.b - level, 0.0) / depth);
 	float over = exp(-max(p.y - max(map.b, level), 0.0) / skin);
-	DENSITY = thickness * (low * over * smoothstep(0.32, 0.72, banks) * 2.4 + 0.10 * exp(-max(p.y - level, 0.0) / 14.0));
+	// None under the ground: a cave's air is still and dark, and mist there would be lit by a sky it cannot see.
+	float open = smoothstep(map.b - 4.0, map.b - 1.5, p.y);
+	DENSITY = open * thickness * (low * over * smoothstep(0.32, 0.72, banks) * 2.4 + 0.10 * exp(-max(p.y - level, 0.0) / 14.0));
 	ALBEDO = tint;
 }

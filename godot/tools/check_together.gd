@@ -53,6 +53,8 @@ func _shot(name: String) -> void:
 		root.get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [shots, role, name], 0.9)
 
 func _look_at_other() -> void:
+	if _other() == null:
+		return
 	_face(_other().position)
 	demo.pitch = atan2(_other().position.y + 1.2 - demo._eye().y, _far(_other().position))
 
@@ -83,12 +85,16 @@ func _run() -> void:
 		var roof: float = demo.terrain.raycast(demo._eye(), Vector3.UP, 20.0)
 		_check(roof > 0.0, "with a roof over it (%.1f up)" % roof)
 		_check(await _until(func(): return _other() != null and _other().position.distance_to(demo.pos) < 9.0, 30.0), "and the other comes in after")
+		# Not a stroke until the other has stopped beside us and had a look: on a slow machine they were still
+		# on the way in when the digging was over, and never saw it.
+		await _until(func(): return _other() != null and _other().position.distance_to(demo.pos) < 6.0, 30.0)
+		await _wait(3.0)
 		demo.yaw += PI * 0.5
 		var t := Time.get_ticks_msec()
 		await _until(func():
 			demo.pitch = -0.4 + sin((Time.get_ticks_msec() - t) * 0.004) * 0.5
 			demo.held_keys = 2048 | 128 | 1
-			return false, 6.0)
+			return false, 9.0)
 		demo.held_keys = 2048
 		await _wait(5.0)
 	elif role == "follow":

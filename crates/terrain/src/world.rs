@@ -2,7 +2,9 @@
 
 use crate::chunk::{dq, index, q, Chunk, Key, AIR, CHUNK, SOLID};
 use crate::Vec3;
-use std::collections::HashMap;
+use crate::land::Land;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// A map's ground. A chunk nobody has filled is open air.
 #[derive(Clone)]
@@ -13,6 +15,14 @@ pub struct World {
     /// Chunks lower than this many chunks up that nobody has filled are solid ground of this
     /// material, not air: the world has a floor, and no underside to mesh.
     bedrock: Option<(i32, u8)>,
+    /// A country too big to hold: the ground is made from this a column of chunks at a time, where somebody is,
+    /// and let go of behind them. Only what has been changed is the world's own to keep.
+    land: Option<Arc<Land>>,
+    /// The columns of the country held now, each with the chunk level its open air starts at: a chunk of such a
+    /// column that is not held is solid rock below that and air from there up.
+    columns: HashMap<(i32, i32), i32>,
+    /// Chunks of the country somebody has changed.
+    edited: HashSet<Key>,
 }
 
 /// A sample position split into its chunk and its place inside it.
@@ -24,7 +34,7 @@ fn split(i: i32) -> (i32, usize) {
 impl World {
     pub fn new(voxel: f32) -> World {
         assert!(voxel > 0.0, "voxel size must be positive");
-        World { voxel, chunks: HashMap::new(), bedrock: None }
+        World { voxel, chunks: HashMap::new(), bedrock: None, land: None, columns: HashMap::new(), edited: HashSet::new() }
     }
 
     /// Makes every unfilled chunk below `level` (in whole chunks, up) solid ground of `material`.
@@ -32,8 +42,89 @@ impl World {
         self.bedrock = Some((level, material));
     }
 
+    /// A world that is a country: nothing of it held yet.
+    pub fn of(land: Land) -> World {
+        let mut w = World::new(land.voxel);
+        w.bedrock = Some((0, crate::demo::ROCK));
+        w.land = Some(Arc::new(land));
+        w
+    }
+
+    pub fn land(&self) -> Option<&Land> {
+        self.land.as_deref()
+    }
+
+    /// Makes a column of the country and holds it. Chunks changed before and still held are left as they are.
+    pub fn load_column(&mut self, cx: i32, cy: i32) {
+        let Some(land) = self.land.clone() else { return };
+        if self.columns.contains_key(&(cx, cy)) {
+            return;
+        }
+        let (made, top) = land.column_chunks(cx, cy);
+        self.put_column(cx, cy, made, top);
+    }
+
+    /// Holds a column of the country made elsewhere (`Land::column_chunks`, on another thread).
+    pub fn put_column(&mut self, cx: i32, cy: i32, made: Vec<(i32, Chunk)>, top: i32) {
+        if self.land.is_none() || self.columns.contains_key(&(cx, cy)) {
+            return;
+        }
+        for (cz, c) in made {
+            self.chunks.entry((cx, cy, cz)).or_insert(c);
+        }
+        self.columns.insert((cx, cy), top);
+    }
+
+    pub fn has_column(&self, cx: i32, cy: i32) -> bool {
+        self.columns.contains_key(&(cx, cy))
+    }
+
+    /// The levels of a column that hold anything.
+    pub fn levels(&self, cx: i32, cy: i32) -> Vec<i32> {
+        self.chunks.keys().filter(|k| (k.0, k.1) == (cx, cy)).map(|k| k.2).collect()
+    }
+
+    pub fn columns_held(&self) -> usize {
+        self.columns.len()
+    }
+
+    /// Lets go of a column: all of it but what somebody has changed, which is not to be had again from the seed.
+    pub fn drop_column(&mut self, cx: i32, cy: i32) {
+        if self.columns.remove(&(cx, cy)).is_some() {
+            let edited = &self.edited;
+            self.chunks.retain(|k, _| (k.0, k.1) != (cx, cy) || edited.contains(k));
+        }
+    }
+
+    /// Holds every chunk a change of `radius` at `center` can touch as the country really is there, ore and
+    /// all: deep rock is not made until something is about to be done to it.
+    pub fn realise(&mut self, center: Vec3, radius: f32) {
+        let Some(land) = self.land.clone() else { return };
+        let reach = radius / self.voxel + crate::chunk::BAND + 2.0;
+        let c = [center[0] / self.voxel, center[1] / self.voxel, center[2] / self.voxel];
+        let lo: [i32; 3] = std::array::from_fn(|i| ((c[i] - reach).floor() as i32).div_euclid(CHUNK));
+        let hi: [i32; 3] = std::array::from_fn(|i| ((c[i] + reach).ceil() as i32).div_euclid(CHUNK));
+        for cz in lo[2].max(0)..=hi[2] {
+            for cy in lo[1]..=hi[1] {
+                for cx in lo[0]..=hi[0] {
+                    self.chunks.entry((cx, cy, cz)).or_insert_with(|| land.chunk((cx, cy, cz)));
+                }
+            }
+        }
+    }
+
+    /// The chunks of the country that have been changed, in a fixed order.
+    pub fn edited(&self) -> Vec<Key> {
+        let mut k: Vec<Key> = self.edited.iter().copied().collect();
+        k.sort_unstable();
+        k
+    }
+
     /// What a chunk is before anybody fills or edits it.
     fn untouched(&self, key: Key) -> Chunk {
+        if let (Some(land), true) = (&self.land, key.2 >= 0) {
+            return land.chunk(key);
+        }
         match self.bedrock {
             Some((level, material)) if key.2 < level => Chunk::Uniform { solid: true, material },
             _ => Chunk::AIR,
@@ -54,7 +145,10 @@ impl World {
             Some(c) => c.get(index(lx, ly, lz)),
             None => match self.bedrock {
                 Some((level, material)) if cz < level => (SOLID, material),
-                _ => (AIR, 0),
+                _ => match self.columns.get(&(cx, cy)) {
+                    Some(&top) if cz < top => (SOLID, crate::demo::ROCK),
+                    _ => (AIR, 0),
+                },
             },
         }
     }
@@ -68,8 +162,7 @@ impl World {
     /// Writes one sample.
     pub fn set(&mut self, x: i32, y: i32, z: i32, dist: i16, material: u8) {
         let ((cx, lx), (cy, ly), (cz, lz)) = (split(x), split(y), split(z));
-        let fresh = self.untouched((cx, cy, cz));
-        let (d, m) = self.chunks.entry((cx, cy, cz)).or_insert(fresh).dense_mut();
+        let (d, m) = self.chunk_mut((cx, cy, cz)).dense_mut();
         let i = index(lx, ly, lz);
         d[i] = dist;
         m[i] = material;
@@ -116,7 +209,7 @@ impl World {
     /// A copy of only these chunks, for work on another thread.
     pub fn only(&self, keys: &[Key]) -> World {
         let chunks = keys.iter().filter_map(|k| Some((*k, self.chunks.get(k)?.clone()))).collect();
-        World { voxel: self.voxel, chunks, bedrock: self.bedrock }
+        World { voxel: self.voxel, chunks, bedrock: self.bedrock, land: self.land.clone(), columns: self.columns.clone(), edited: HashSet::new() }
     }
 
     /// A chunk as it stands, whether or not anything has been written there.
@@ -125,8 +218,14 @@ impl World {
     }
 
     pub(crate) fn chunk_mut(&mut self, key: Key) -> &mut Chunk {
-        let fresh = self.untouched(key);
-        self.chunks.entry(key).or_insert(fresh)
+        if !self.chunks.contains_key(&key) {
+            let fresh = self.untouched(key);
+            self.chunks.insert(key, fresh);
+        }
+        if self.land.is_some() {
+            self.edited.insert(key);
+        }
+        self.chunks.get_mut(&key).unwrap()
     }
 
     /// Every chunk held, in a fixed order.
@@ -258,7 +357,7 @@ impl World {
         for key in self.keys() {
             let c = &self.chunks[&key];
             // A chunk that is as it would be untouched says nothing, held or not.
-            if *c == self.untouched(key) {
+            if if self.land.is_some() { !self.edited.contains(&key) } else { *c == self.untouched(key) } {
                 continue;
             }
             eat(&key.0.to_le_bytes());

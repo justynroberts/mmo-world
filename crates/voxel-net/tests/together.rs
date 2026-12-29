@@ -107,7 +107,47 @@ impl Person {
 }
 
 fn server() -> Server {
-    Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::default()).unwrap()
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::default()).unwrap();
+    // These are about the ground and the wire, and heap what nobody has dug: `what_is_dug_is_carried` is the
+    // one about the bag.
+    s.free = true;
+    s
+}
+
+/// Digging fills the bag with what came out of the ground, building empties it of what went in, and nobody
+/// builds with what they have not got.
+#[test]
+fn what_is_dug_is_carried() {
+    use terrain::demo::{ROCK, SAND, SOIL};
+    let mut s = server();
+    s.free = false;
+    let mut all = vec![Person::new(&s, 5, 1, 0, 0.0)];
+    wait_to_play(&mut s, &mut all);
+    let id = all[0].client.id;
+    let had = s.bag_of(id).unwrap();
+    assert!(had[SOIL as usize] > 10.0 && had[SAND as usize] == 0.0);
+    // No sand: none is heaped.
+    let made = s.ops_made();
+    all[0].input = voxel_net::msg::Input { keys: key::FILL, yaw: 0, pitch: pack_pitch(-0.33), brush: 6, material: SAND };
+    go(&mut s, &mut all, 60);
+    assert_eq!(s.ops_made(), made, "built with sand they have not got");
+    // Soil they have, and what is heaped is spent.
+    all[0].input.material = SOIL;
+    go(&mut s, &mut all, 40);
+    all[0].input.keys = 0;
+    go(&mut s, &mut all, 30);
+    let built = s.bag_of(id).unwrap();
+    assert!(built[SOIL as usize] < had[SOIL as usize] - 3.0, "{} then {}", had[SOIL as usize], built[SOIL as usize]);
+    // Digging down: turf, soil and then rock come out, and are carried.
+    all[0].input.keys = key::DIG;
+    all[0].input.pitch = pack_pitch(-0.9);
+    go(&mut s, &mut all, 700);
+    all[0].input.keys = 0;
+    go(&mut s, &mut all, 30);
+    let dug = s.bag_of(id).unwrap();
+    assert!(dug[SOIL as usize] > built[SOIL as usize] + 5.0 && dug[ROCK as usize] > 10.0, "{dug:?}");
+    // The player is told the same, to the unit.
+    assert_eq!(all[0].client.bag, dug.map(|n| n as u16));
 }
 
 fn go(s: &mut Server, all: &mut [Person], steps: u32) {
@@ -194,10 +234,12 @@ fn two_people_walk_into_the_cave_and_dig_over_a_poor_connection() {
     for p in &mut all {
         p.input.keys = 0;
     }
-    let mut waited = 0;
-    while (s.slumping() || waited < 120) && waited < 3000 {
+    // Until the heaps have come to rest, and then two seconds for the last of it to reach everybody.
+    let (mut waited, mut quiet) = (0, 0);
+    while quiet < 120 && waited < 3000 {
         go(&mut s, &mut all, 1);
         waited += 1;
+        quiet = if s.slumping() { 0 } else { quiet + 1 };
     }
     assert!(s.ops_made() > 60, "{} changes", s.ops_made());
     for p in &all {
@@ -332,4 +374,259 @@ fn what_is_dug_is_there_when_the_server_starts_again() {
     std::fs::write(&killed, &other).unwrap();
     assert!(server().keep_in(&killed).unwrap_err().contains("other ground"));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn memory_mb() -> f64 {
+    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output();
+    out.ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok()).unwrap_or(0.0) / 1024.0
+}
+
+/// How many can play, and doing how much: a table of the server's step and what it sends, for more and more people
+/// (past the 32 a packet tells of, each hears of the nearest 31) at three kinds of play: `walking` (nobody touches
+/// the ground), `mixed` (as in the bake-in: about half the time a tool is in use) and `digging` (everybody at the
+/// ground all the time, close together). Each case is a server of its own, 20 s of play on fair connections
+/// (17 to 50 ms each way, one packet in fifty lost), then everybody stops and must come to have the server's
+/// ground. `SIM_PEOPLE=1,8,32` and `SIM_STEPS=1200` change it. The clients run in this process too, on the one
+/// thread, so the time it takes says nothing: the server's own step is what is timed.
+#[test]
+#[ignore]
+fn how_many_can_play() {
+    let counts: Vec<usize> = std::env::var("SIM_PEOPLE").unwrap_or("1,4,8,16,32,64,128".into()).split(',').filter_map(|n| n.trim().parse().ok()).collect();
+    let steps: u32 = std::env::var("SIM_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(1200);
+    let l = Land::default().layout();
+    let middle = [l.hollow[0], l.hollow[1], 0.0];
+    println!("sim: {:>6} {:>8} | {:>7} {:>7} {:>7} | {:>9} {:>9} {:>9} | {:>8} {:>8} | {:>7}", "people", "play", "mean ms", "99% ms", "worst", "changes/s", "kB/s each", "Mbit/s", "moved %", "worst u", "settle s");
+    for &n in &counts {
+        for (play, tools, reach) in [("walking", 0.0f32, 60.0f32), ("mixed", 0.5, 30.0), ("digging", 1.0, 12.0)] {
+            let mut s = server();
+            s.most = n;
+            let mut seed = 500u32;
+            let mut all: Vec<Person> = Vec::new();
+            // In a few at a time: the server takes so many joining at once and no more.
+            while all.len() < n {
+                for _ in 0..(n - all.len()).min(8) {
+                    seed += 7;
+                    all.push(Person::new(&s, seed, 1 + seed % 3, seed % 2, 0.02));
+                }
+                wait_to_play(&mut s, &mut all);
+            }
+            let mut dice = Dice(977 + n as u32);
+            let mut until = vec![0u32; n];
+            let mut goal = vec![middle; n];
+            let before: usize = all.iter().map(|p| p.relay.bytes_down).sum();
+            let was = s.ops_made();
+            let mut took = Vec::with_capacity(steps as usize);
+            for t in 0..steps {
+                for (i, p) in all.iter_mut().enumerate() {
+                    if t >= until[i] {
+                        until[i] = t + 40 + (dice.roll() * 200.0) as u32;
+                        // More people stand over more ground, or they would be one on top of another.
+                        let wide = reach * (n as f32 / 8.0).sqrt().max(1.0);
+                        goal[i] = [middle[0] + (dice.roll() - 0.5) * 2.0 * wide, middle[1] + (dice.roll() - 0.5) * 2.0 * wide, 0.0];
+                        p.input.material = (dice.roll() * 4.0) as u8 % 4;
+                        p.input.brush = 2 + (dice.roll() * 10.0) as u8;
+                        let tool = [key::DIG, key::DIG, key::FILL, key::FILL, key::SMOOTH, key::FLATTEN][(dice.roll() * 6.0) as usize % 6];
+                        let walk = [key::AHEAD, key::AHEAD | key::RUN, key::AHEAD | key::RUN | key::JUMP, 0][(dice.roll() * 4.0) as usize % 4];
+                        p.input.keys = walk | if dice.roll() < tools { tool } else { 0 };
+                    }
+                    p.face(goal[i]);
+                    p.input.pitch = pack_pitch(-0.5 + ((t + i as u32 * 37) as f32 * 0.05).sin() * 0.7);
+                }
+                let from = std::time::Instant::now();
+                s.step();
+                took.push(from.elapsed().as_secs_f64() * 1000.0);
+                for p in all.iter_mut() {
+                    p.step(s.tick);
+                }
+            }
+            let down: usize = all.iter().map(|p| p.relay.bytes_down).sum::<usize>() - before;
+            let changes = s.ops_made() - was;
+            for p in &mut all {
+                p.input.keys = 0;
+            }
+            let mut waited = 0u32;
+            while (s.slumping() || all.iter().any(|p| p.client.ops_made() != s.ops_made())) && waited < 7200 {
+                go(&mut s, &mut all, 1);
+                waited += 1;
+            }
+            let same = all.iter().all(|p| p.client.ops_made() == s.ops_made() && p.world.digest() == s.world.digest());
+            let (mut corrected, mut states, mut worst) = (0u32, 0u32, 0.0f32);
+            for p in &all {
+                corrected += p.client.tally.corrected;
+                states += p.client.tally.states;
+                worst = worst.max(p.client.tally.worst);
+            }
+            took.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let secs = steps as f64 / 60.0;
+            println!("sim: {:>6} {:>8} | {:>7.2} {:>7.2} {:>7.1} | {:>9.0} {:>9.1} {:>9.2} | {:>8.1} {:>8.2} | {:>7}{}", n, play,
+                took.iter().sum::<f64>() / steps as f64, took[took.len() * 99 / 100], took[took.len() - 1], changes as f64 / secs,
+                down as f64 / 1000.0 / secs / n as f64, down as f64 * 8.0 / 1e6 / secs, corrected as f64 * 100.0 / states.max(1) as f64, worst,
+                format!("{:.1}", waited as f64 / 60.0), if same { "" } else { "  NOT THE SAME GROUND" });
+        }
+    }
+}
+
+/// The bake-in: a full house on poor connections, everybody running about, digging, heaping sand, smoothing and
+/// flattening at once, people leaving and others taking their place, for `SOAK_STEPS` steps (60 to a second of the
+/// game; 7,200 if not said). Then all stop, and every one of them must have the ground the server has and stand
+/// where it has them; so must somebody who joins after it all, and a server started again from what was saved.
+///   SOAK_STEPS=36000 cargo test -p voxel-net --release a_full_house -- --ignored --nocapture
+#[test]
+#[ignore]
+fn a_full_house_digs_for_a_long_while() {
+    let steps: u32 = std::env::var("SOAK_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(7200);
+    let most = voxel_net::msg::PEOPLE_MOST;
+    let dir = std::env::temp_dir().join(format!("voxel-soak-{}", std::process::id()));
+    let file = dir.join("soak.world");
+    let mut s = server();
+    assert_eq!(s.keep_in(&file), Ok(false));
+    let l = Land::default().layout();
+    let middle = [l.hollow[0], l.hollow[1], 0.0];
+    let before = memory_mb();
+    let mut seed = 1000u32;
+    let mut join = |s: &Server| {
+        seed += 7;
+        // From a good line to a bad one: up to 200 ms there and back, wandering, up to one packet in five lost.
+        Person::new(s, seed, 1 + seed % 6, seed % 5, (seed % 4) as f32 * 0.066)
+    };
+    let mut all: Vec<Person> = (0..most).map(|_| join(&s)).collect();
+    wait_to_play(&mut s, &mut all);
+    let full = memory_mb();
+    let mut dice = Dice(4242);
+    let mut until = vec![0u32; most];
+    let mut goal = vec![middle; most];
+    let (mut slow, mut slowest, mut spent) = (Vec::with_capacity(steps as usize), 0.0f64, 0.0f64);
+    let (mut came, mut bytes) = (0u32, 0usize);
+    let mut going: Option<usize> = None;
+    let began = std::time::Instant::now();
+    for t in 0..steps {
+        for (i, p) in all.iter_mut().enumerate() {
+            if t >= until[i] {
+                until[i] = t + 40 + (dice.roll() * 260.0) as u32;
+                // Most of the time near the others, where what one does is under another's feet.
+                let reach = if dice.roll() < 0.7 { 14.0 } else { 70.0 };
+                goal[i] = [middle[0] + (dice.roll() - 0.5) * 2.0 * reach, middle[1] + (dice.roll() - 0.5) * 2.0 * reach, 0.0];
+                p.input.material = (dice.roll() * 4.0) as u8 % 4;
+                p.input.brush = 2 + (dice.roll() * 10.0) as u8;
+                p.input.keys = match (dice.roll() * 10.0) as u32 {
+                    0 => 0,
+                    1 | 2 => key::AHEAD | key::RUN,
+                    3 => key::AHEAD | key::RUN | key::JUMP,
+                    4 | 5 => key::DIG | key::AHEAD,
+                    6 => key::FILL | key::BACK,
+                    7 => key::FILL | key::AHEAD | key::JUMP,
+                    8 => key::SMOOTH | key::LEFT,
+                    _ => key::FLATTEN | key::RIGHT | key::CROUCH,
+                };
+            }
+            if p.client.stage == Stage::Playing {
+                p.face(goal[i]);
+                p.input.pitch = pack_pitch(-0.5 + ((t + i as u32 * 37) as f32 * 0.05).sin() * 0.7);
+            }
+        }
+        // Every ten seconds somebody goes, and somebody new comes in over the top of all this.
+        // Their place is taken once the server has let it go, which is at once if it heard them say so and
+        // ten seconds on if that was lost on the way.
+        if t % 600 == 599 && going.is_none() {
+            let i = (dice.roll() * most as f32) as usize % most;
+            all[i].client.leave();
+            going = Some(i);
+        }
+        if let Some(i) = going {
+            if s.seats() < most {
+                bytes += all[i].relay.bytes_down;
+                all[i] = join(&s);
+                until[i] = 0;
+                came += 1;
+                going = None;
+            }
+        }
+        let from = std::time::Instant::now();
+        s.step();
+        let took = from.elapsed().as_secs_f64() * 1000.0;
+        slow.push(took);
+        slowest = slowest.max(took);
+        spent += took;
+        for p in all.iter_mut() {
+            p.step(s.tick);
+        }
+        if t % 3600 == 3599 {
+            println!("soak: {} s of the game in {:.0} s, {} changes, {} playing, server step {:.2} ms (worst {:.1}), {:.0} MB",
+                (t + 1) / 60, began.elapsed().as_secs_f64(), s.ops_made(), all.iter().filter(|p| p.client.stage == Stage::Playing).count(),
+                spent / (t + 1) as f64, slowest, memory_mb());
+        }
+    }
+    // Everybody stops; what is still sliding comes to rest; the last of it reaches everyone.
+    if let Some(i) = going {
+        while s.seats() >= most {
+            go(&mut s, &mut all, 1);
+        }
+        all[i] = join(&s);
+    }
+    for p in &mut all {
+        p.input.keys = 0;
+    }
+    wait_to_play(&mut s, &mut all);
+    let mut waited = 0;
+    while (s.slumping() || waited < 600 || all.iter().any(|p| p.client.ops_made() != s.ops_made())) && waited < 12000 {
+        go(&mut s, &mut all, 1);
+        waited += 1;
+    }
+    // The last of the ground has only now arrived: a few seconds for everybody to come to rest on it.
+    go(&mut s, &mut all, 300);
+    slow.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let people = s.people();
+    assert_eq!(people.len(), most, "everybody is still in");
+    let (mut corrected, mut states, mut worst) = (0u32, 0u32, 0.0f32);
+    let short: Vec<_> = all.iter().filter(|p| p.client.ops_made() != s.ops_made())
+        .map(|p| (p.client.id, p.client.ops_made(), p.client.stage.clone(), p.relay.delay, p.relay.loss, p.client.tally)).collect();
+    assert!(short.is_empty(), "short of the server's {} changes after {waited} steps: {short:?}\nthe server said last: {:?}", s.ops_made(),
+        s.news.iter().rev().take(12).collect::<Vec<_>>());
+    for p in &all {
+        assert!(p.world.digest() == s.world.digest(), "somebody's ground is not the server's");
+        let body = people.iter().find(|b| b.0 == p.client.id).expect("the server has them").1;
+        assert!(apart(p.client.body.pos, body.pos) < 0.01, "{} from where the server has them", apart(p.client.body.pos, body.pos));
+        corrected += p.client.tally.corrected;
+        states += p.client.tally.states;
+        worst = worst.max(p.client.tally.worst);
+        bytes += p.relay.bytes_down;
+    }
+    println!("soak: the ground was {} when the wait ended", if s.slumping() { "still slumping" } else { "at rest" });
+    let secs = (steps + waited) as f64 / 60.0;
+    println!("soak: {} steps, {} changes to the ground, {came} came and went, settled in {waited} more steps", steps, s.ops_made());
+    println!("soak: server step mean {:.2} ms, half under {:.2}, 99% under {:.2}, worst {:.1} (16.7 is the budget)",
+        spent / steps as f64, slow[slow.len() / 2], slow[slow.len() * 99 / 100], slowest);
+    println!("soak: {:.1} kB a second down to each, {:.1}% of states moved a body (worst {:.2} units)",
+        bytes as f64 / 1000.0 / secs / most as f64, corrected as f64 * 100.0 / states.max(1) as f64, worst);
+    println!("soak: memory {before:.0} MB before, {full:.0} with everybody in, {:.0} at the end", memory_mb());
+    assert!(slow[slow.len() * 99 / 100] < 16.7, "the server cannot keep its step");
+
+    // Somebody who comes after it all has it all, and so has a server started from what was saved.
+    all[0].client.leave();
+    for _ in 0..900 {
+        if s.seats() < most {
+            break;
+        }
+        go(&mut s, &mut all, 1);
+    }
+    all[0] = Person::new(&s, 5, 6, 6, 0.2);
+    let from = s.tick;
+    wait_to_play(&mut s, &mut all);
+    for _ in 0..3000 {
+        if all[0].client.ops_made() == s.ops_made() {
+            break;
+        }
+        go(&mut s, &mut all, 1);
+    }
+    assert!(all[0].world.digest() == s.world.digest(), "who comes late has other ground");
+    println!("soak: who came late took {} kB and {:.1} s to be in", all[0].relay.bytes_down / 1000, (s.tick - from) as f32 / 60.0);
+    s.save_now().unwrap();
+    let was = s.world.digest();
+    let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+    drop(s);
+    let mut back = server();
+    assert_eq!(back.keep_in(&file), Ok(true));
+    assert!(back.world.digest() == was, "the saved ground is not what was left");
+    println!("soak: saved in {} kB and read back the same", size / 1000);
+    std::fs::remove_dir_all(&dir).ok();
 }

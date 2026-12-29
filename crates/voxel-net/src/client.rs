@@ -28,6 +28,9 @@ pub enum Stage {
     Lost(String),
 }
 
+/// How many changes to the ground are kept that came before their turn.
+pub const EARLY_MOST: usize = 2048;
+
 /// What a step brought.
 #[derive(Default)]
 pub struct News {
@@ -60,6 +63,8 @@ pub struct Client {
     pieces: Vec<Option<Vec<u8>>>,
     ground: (u32, u32),
     ops: u32,
+    /// Changes come before their turn.
+    early: BTreeMap<u32, Op>,
     seq: u32,
     /// Inputs the server has not yet spoken of.
     sent: VecDeque<(u32, Input)>,
@@ -71,6 +76,8 @@ pub struct Client {
     clock: f64,
     seen: BTreeMap<u16, VecDeque<(u32, Other)>>,
     pub tally: Tally,
+    /// What the server says we carry of each material.
+    pub bag: [u16; crate::msg::BAG],
 }
 
 impl Client {
@@ -91,6 +98,7 @@ impl Client {
             pieces: Vec::new(),
             ground: (0, 0),
             ops: 0,
+            early: BTreeMap::new(),
             seq: 0,
             sent: VecDeque::new(),
             body: Body::default(),
@@ -100,6 +108,7 @@ impl Client {
             clock: 0.0,
             seen: BTreeMap::new(),
             tally: Tally::default(),
+            bag: [0; crate::msg::BAG],
         })
     }
 
@@ -178,6 +187,10 @@ impl Client {
     }
 
     /// How many changes to the ground have been made here.
+    /// The server's step as last heard: its clock, which the weather goes by.
+    pub fn server_tick(&self) -> u32 {
+        self.newest
+    }
     pub fn ops_made(&self) -> u32 {
         self.ops
     }
@@ -238,15 +251,22 @@ impl Client {
                         FromServer::Ground { ops, total, piece, bytes } => self.piece(w, ops, total, piece, bytes, news),
                         FromServer::State(s) if self.stage == Stage::Playing => {
                             // Changes to the ground in their order, each once.
+                            // The server sends on ahead of what it knows we have, and packets are lost and
+                            // overtake each other: what is early is kept until its turn.
                             for (k, op) in s.ops.iter().enumerate() {
-                                if s.first.wrapping_add(k as u32) == self.ops {
-                                    news.changed.extend(op.apply(w));
-                                    news.ops.push(*op);
-                                    self.ops += 1;
+                                let n = s.first.wrapping_add(k as u32);
+                                if n >= self.ops && n - self.ops < EARLY_MOST as u32 {
+                                    self.early.insert(n, *op);
                                 }
+                            }
+                            while let Some(op) = self.early.remove(&self.ops) {
+                                news.changed.extend(op.apply(w));
+                                news.ops.push(op);
+                                self.ops += 1;
                             }
                             if s.tick > self.newest {
                                 self.newest = s.tick;
+                                self.bag = s.bag;
                                 self.see(&s);
                                 latest = Some(s);
                             }

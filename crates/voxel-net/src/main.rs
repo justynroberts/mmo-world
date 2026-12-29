@@ -1,4 +1,4 @@
-//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--check]`: one voxel world for several people.
+//! `voxel-server [--listen 127.0.0.1:7870] [--key FILE] [--world FILE] [--most N] [--free] [--check]`: one voxel world for several people.
 
 use proto::secure::{from_hex32, to_hex, ServerKeys};
 use std::io::Write;
@@ -8,10 +8,13 @@ use std::time::{Duration, Instant};
 use voxel_net::server::Server;
 use voxel_net::{Land, HZ};
 
-const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--check]
+const USAGE: &str = "voxel-server [--listen ADDR:PORT] [--key FILE] [--world FILE] [--most N] [--free] [--check]
   --listen  where to listen (127.0.0.1:7870: this computer only; 0.0.0.0:7870 lets others on the network in)
   --key     keep the server's key in this file, so it is the same next time (made if it is not there)
   --world   keep what is dug and built in this file (data/voxel.world; \"none\" keeps nothing)
+  --most    how many may play at once (32; each is shown the 31 nearest, so more is a matter of the line: about
+            45 kB a second down to each with 128 digging)
+  --free    building costs nothing: nobody needs to have dug what they build with
   --check   say what the ground adds up to every ten seconds, to hold against what a client has";
 
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -49,21 +52,29 @@ fn keys(file: Option<&str>) -> ServerKeys {
 
 fn main() {
     let (mut listen, mut key, mut check) = ("127.0.0.1:7870".to_string(), None, false);
+    let (mut most, mut free) = (None, false);
     let mut world = "data/voxel.world".to_string();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
+        if a == "--free" {
+            free = true;
+            continue;
+        }
         if a == "--check" {
             check = true;
             continue;
         }
         match (a.as_str(), args.next()) {
             ("--listen", Some(v)) => listen = v,
+            ("--most", Some(v)) => most = Some(v.parse::<usize>().ok().filter(|n| (1..=1024).contains(n)).unwrap_or_else(|| stop(format!("--most {v}: a number from 1 to 1024")))),
             ("--key", Some(v)) => key = Some(v),
             ("--world", Some(v)) => world = v,
             _ => stop(USAGE.to_string()),
         }
     }
     let mut server = Server::new(&listen, keys(key.as_deref()), Land::default()).unwrap_or_else(|e| stop(format!("cannot listen on {listen}: {e}")));
+    server.most = most.unwrap_or(server.most);
+    server.free = free;
     if world != "none" {
         match server.keep_in(Path::new(&world)) {
             Ok(true) => println!("the world as it was left, from {world}"),

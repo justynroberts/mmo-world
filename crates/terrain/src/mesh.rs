@@ -15,6 +15,11 @@ pub struct Mesh {
     /// How much of materials 0 to 3 the surface round each vertex is, adding to 1, so that one gives way to
     /// the next over a couple of units and not from one vertex to its neighbour.
     pub shares: Vec<[f32; 4]>,
+    /// How much of each ore (materials 4 to 8) it is, within the rock's share: 0 where there is none.
+    pub ores: Vec<[f32; 5]>,
+    /// How roofed over each vertex is, 0 under open sky to 1 in a cave or under an overhang: what grows and
+    /// lies there, and how much of the sky's light reaches it, differ.
+    pub cover: Vec<f32>,
     pub indices: Vec<u32>,
 }
 
@@ -47,9 +52,13 @@ const LOOKS: [(f32, f32, f32); 12] = [
 
 /// What the surface is made of round a point on it (`at`, in voxels). Reads the world by absolute place, so
 /// two chunks that share a vertex agree on it.
-fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> [f32; 4] {
+fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> ([f32; 4], [f32; 5]) {
     let mut out = [0.0f32; 4];
+    let mut ores = [0.0f32; 5];
     out[slot(material)] = 1.0;
+    if (4..9).contains(&material) {
+        ores[material as usize - 4] = 1.0;
+    }
     let mut sum = 1.0;
     // Two ways along the surface.
     let up = if n[2].abs() > 0.7 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] };
@@ -66,13 +75,34 @@ fn shares(world: &World, at: Vec3, n: Vec3, material: u8) -> [f32; 4] {
                 // Deep ground is not what is seen: only what lies near its own surface counts.
                 if dq(dist) > -2.0 {
                     out[slot(mat)] += weight;
+                    if (4..9).contains(&mat) {
+                        ores[mat as usize - 4] += weight;
+                    }
                     sum += weight;
                 }
                 break;
             }
         }
     }
-    out.map(|x| x / sum)
+    (out.map(|x| x / sum), ores.map(|x| x / sum))
+}
+
+/// How high over a vertex `cover` looks for a roof, in voxels, and how far to each side.
+const ROOF_AT: [i32; 8] = [3, 7, 12, 18, 25, 33, 42, 52];
+const ROOF_BESIDE: [(i32, i32); 5] = [(0, 0), (4, 0), (-4, 0), (0, 4), (0, -4)];
+
+/// How roofed over a point on the surface is (`at`, in voxels): the share of five places round it with ground
+/// somewhere above. Looked for from a little off the surface, so a steep wall is not its own roof. Reads the
+/// world by absolute place, as `shares` does.
+fn cover(world: &World, at: Vec3, n: Vec3) -> f32 {
+    let from: [i32; 3] = std::array::from_fn(|i| (at[i] + n[i] * 2.0).round() as i32);
+    let mut under = 0;
+    for (dx, dy) in ROOF_BESIDE {
+        if ROOF_AT.iter().any(|up| world.sample(from[0] + dx, from[1] + dy, from[2] + up).0 < 0) {
+            under += 1;
+        }
+    }
+    under as f32 / ROOF_BESIDE.len() as f32
 }
 
 /// The surface inside one chunk. Neighbouring chunks' meshes meet it exactly: both read the same
@@ -206,7 +236,10 @@ pub fn mesh_chunk(world: &World, key: Key) -> Mesh {
             out.normals.push(mesh.normals[i]);
             out.materials.push(mesh.materials[i]);
             let at = mesh.positions[i].map(|x| x / world.voxel);
-            out.shares.push(shares(world, at, mesh.normals[i], mesh.materials[i]));
+            let (ground, ores) = shares(world, at, mesh.normals[i], mesh.materials[i]);
+            out.shares.push(ground);
+            out.ores.push(ores);
+            out.cover.push(cover(world, at, mesh.normals[i]));
         }
         out.indices.push(used[i]);
     }
@@ -234,6 +267,8 @@ pub fn mesh_all(world: &World) -> Mesh {
         all.normals.extend(m.normals);
         all.materials.extend(m.materials);
         all.shares.extend(m.shares);
+        all.ores.extend(m.ores);
+        all.cover.extend(m.cover);
         all.indices.extend(m.indices.iter().map(|i| i + base));
     }
     all

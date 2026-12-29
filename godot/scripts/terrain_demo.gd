@@ -14,7 +14,7 @@ extends Node3D
 ## Click to take the mouse, Esc to let it go.
 ## Walking works without it.
 ##   W A S D   walk          Shift  run          Space  jump, and held at a ledge, climb it
-##   Ctrl      crouch        V      first or third person
+##   Ctrl      crouch        V      first or third person (the body walks, runs, swims, digs and throws)
 ##   Left      dig           Right  fill         Middle smooth       Q  flatten
 ##   1-4       material (grass, soil, rock, sand)                    [ ]  brush size
 ##   B         throw a boulder                   L      lamp
@@ -26,6 +26,7 @@ extends Node3D
 const ACROSS := 16        # chunks along each side of the ground: 16 units each at 0.5 unit voxels, 256 units
 const UP_CHUNKS := 4      # chunks high: 64 units
 const SEED := 7
+const EDIT_MS := 7.0      # how long one change to the ground may spend meshing there and then
 const MESH_MS := 6.0      # how long a frame may spend meshing
 
 # The body's own measures: as in crates/terrain/src/body.rs, which moves it.
@@ -64,6 +65,17 @@ const PLANTS := [
 	["rock_moss_set_02", "", 2, 0.0016, 0.55, 0.25, 0.7, 0.12, 80.0, true, 700, true],
 	["rock_moss_set_01", "", 2, 0.0005, 0.50, 0.6, 1.5, 0.10, 190.0, true, 1300, true],
 ]
+const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
+const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
+const MIST_FILL := 0.3    # how much of it the mist takes
+const BOUNCE_SHARE := 0.4 # how much of it is the sun's colour off the ground and not the sky's
+const WEATHER_KINDS := ["clear", "overcast", "rain", "storm", "fallout", "ethereal"]
+const DAY_SECS := 1200.0  # a day, as `terrain::weather::DAY` has it
+const DAY_BEGAN := 0.722  # the hour the clock starts at: the evening the game opens on
+const SOAK_SECS := 25.0   # seconds of hard rain to soak the ground
+const DRY_SECS := 150.0   # and of none to dry it
+const RAIN_DROPS := 18000
+const ROOF_DARK := 0.2    # what is left of it on ground under a roof, seen from anywhere
 const PLANTS_FAR := 200.0 # chunks nearer than this have what plants and rocks they have
 const MODELS := "res://models/nature/"
 const FLOW_ACROSS := 96   # points along each side of the flow map
@@ -77,9 +89,13 @@ const POND_SPOKES := 48
 # Slumping.
 const SETTLE_EVERY := 3   # physics ticks between rounds of slumping at a site
 const SETTLE_ROUNDS := 3
+const SETTLE_MS := 2.0    # how long a tick may spend on slumping
 
-const MATERIALS := ["grass", "soil", "rock", "sand"]
-const STEP_SOUND := ["grass", "road", "stone", "road"] # which recorded footsteps each material uses
+const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond"] # as `terrain::demo::NAMES`
+const STEP_SOUND := ["grass", "road", "stone", "road", "stone", "stone", "stone", "stone", "stone"] # which recorded footsteps each material uses
+const WORTH := [0, 0, 0, 0, 1, 3, 8, 20, 60] # a unit of each in coin, as `terrain::demo::WORTH`
+const BAG_COLOURS := [Color(0.36, 0.52, 0.2), Color(0.42, 0.3, 0.2), Color(0.5, 0.5, 0.5), Color(0.82, 0.74, 0.52), Color(0.07, 0.07, 0.08), Color(0.72, 0.45, 0.22), Color(0.82, 0.84, 0.88), Color(1.0, 0.78, 0.25), Color(0.7, 0.92, 1.0)]
+const ORE_FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT # how much of coal, bronze, silver and gold each vertex is
 
 var terrain                       # TerrainWorld, from the extension
 const TEXTURES := "res://textures/terrain/"
@@ -129,6 +145,15 @@ var third_person := false
 var brush := 1.5
 var fill_with := 1
 var act_wait := 0.0
+var dig_at := Vector3.INF # the spot being worked at, and how much of the work on it is done
+var dig_done := 0.0
+var country := false              # `-- --country`: the sixteen kilometre country, held only round the player
+const RING := 12                  # columns of chunks held each way round them: 192 units
+var stream_wait := 0.0
+var first_ground := {}
+var low_mist: FogVolume
+var dig_note := ""
+var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
 
 var climbing := false
@@ -170,10 +195,21 @@ var mist: ShaderMaterial          # what lies in the low ground
 var haze := Color.WHITE           # the colour distance fades to
 var camera: Camera3D
 var eyes: CameraAttributesPractical
-var body: MeshInstance3D
+var body: TerrainFigure
 var lamp: OmniLight3D
 var env: Environment
 var help: Label
+var hud: TerrainHud
+var health := 100.0               # ours alone for now: the server knows nothing of it
+var stamina := 100.0              # wind for running: it goes with Shift held and comes back at rest
+var breath := 100.0               # air, with the head under water
+var hurt := 0.0                   # just hurt, for the picture's edges
+var unhurt_for := 0.0             # seconds since anything did harm: health mends after a while of it
+var fallen := 0.0                 # seconds since falling for good, while the picture is dark; 0 on our feet
+var falls := 0                    # how many times
+var start_pos := Vector3.ZERO     # where the game starts, and where the fallen wake
+const FALL_HARMS := 9.5           # landing faster than this hurts (a drop of about 4.6 units)
+const BREATH_SECS := 22.0         # how long a breath lasts
 
 var online := false               # in a world a voxel-server keeps, and not one of our own
 var net := {}                     # what the last step of it said (`TerrainWorld.net_step`)
@@ -193,6 +229,52 @@ var fill_sound: AudioStream
 var stride := 0.0
 var steps_taken := 0
 var last_step := ""
+var plant_turn := false
+var settle_next := 0              # whose turn it is among `settling`
+var surfaces := {}                 # chunk -> its mesh as last made, until its coarser versions are made from it
+var spent := {}                   # microseconds by part of the game (`_took`)
+var warm: Node3D                  # one of everything, drawn as the game starts (`_warm`)
+var warm_for := 0
+var warm_lamp := false
+var clock := 0.0                  # seconds on the weather's clock: our own alone, the server's in its world
+var sky_now := {"cloud": 0.0, "rain": 0.0, "wind": 0.3, "mist": 0.0, "fallout": 0.0, "ether": 0.0} # the air as it is shown, easing to what it is
+var sky_set: Array = []           # what the sky's picture was last made with
+var sky_day := -1.0               # and the hour it was last made for
+var day_runs := true              # the hours go by of themselves (K stops them)
+var day_last := -1.0              # the hour as the clock last left it: anything else is somebody's doing
+var day_shift := 0.0              # how far the hour has been put on or back from the clock's
+var moon := 0.5                   # the moon's round: 0 new, 0.5 full
+var moon_shift := 0.0
+var moon_way := Vector3.DOWN      # where the moon is
+var sun_way := Vector3.UP         # and the sun, whichever of them the lamp is
+var by_moon := false              # the lamp is the moon's
+var settled := 0.0                # how much of fallout's dust lies on the ground
+var flakes: GPUParticles3D        # fallout's ash coming down, the ethereal's motes going up
+var geiger: AudioStreamPlayer
+var bowls: AudioStreamPlayer
+var storming := false
+var wetness := 0.0                # how wet the ground has got
+var sun_energy := 0.0             # the sun's light and colour for the hour, before the weather
+var sun_colour := Color.WHITE
+var day_light := 1.0
+var rain: GPUParticles3D
+var splashes: GPUParticles3D
+var rain_roof: GPUParticlesCollisionHeightField3D
+var rain_sound: AudioStreamPlayer
+var downpour: AudioStreamPlayer
+var thunder_near: Array = []
+var thunder_far: Array = []
+var thunders: Array[AudioStreamPlayer] = []
+var struck_second := -1           # the last second looked at for lightning
+var strikes_due: Array = []       # strokes to come: {when, bearing, far}
+var claps_due: Array = []         # and their thunder: {when, far}
+var flash_from := -10.0           # when the last stroke was, on the clock
+var flash_much := 0.0
+var flash_way := Vector3.UP
+var flashing := false
+var bolt: MeshInstance3D
+var strikes_seen := 0
+var inside := 0.0                 # `shut`, eased, for the light
 var shut := 0.0                   # how shut in the listener is, 0 open air to 1 deep in a cave
 var listen_wait := 0.0
 
@@ -206,7 +288,13 @@ func _ready() -> void:
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
 	var t0 := Time.get_ticks_msec()
-	terrain.fill_demo(ACROSS, UP_CHUNKS, SEED)
+	country = "--country" in OS.get_cmdline_user_args()
+	if country:
+		terrain.country(SEED)
+		pos = terrain.country_start()
+		first_ground = terrain.stream(pos, RING, true)
+	else:
+		terrain.fill_demo(ACROSS, UP_CHUNKS, SEED)
 	print("ground made in %d ms, %d chunks hold a surface" % [Time.get_ticks_msec() - t0, terrain.dense_chunks()])
 
 	material = ShaderMaterial.new()
@@ -239,6 +327,7 @@ func _ready() -> void:
 	_make_help()
 	_make_sound()
 	_make_air()
+	_make_weather()
 	_make_plants()
 	_set_day()
 	_make_water()
@@ -250,16 +339,75 @@ func _ready() -> void:
 	var start := Vector3(size * 0.5 - size * 0.2 - 9.0, top - 1.0, size * 0.5)
 	var down: float = terrain.raycast(start, Vector3.DOWN, top)
 	pos = Vector3(start.x, start.y - maxf(down, 0.0) + 0.2, start.z)
+	if country:
+		pos = terrain.country_start()
+		pos.y = _ground_at(pos.x, pos.z) + 0.2
+	start_pos = pos
 
 	# Every chunk with ground in it, and the ones just below and west and north of them, which carry
 	# the surface along the faces they share.
-	for c in terrain.chunks():
+	for c in first_ground.get("mesh", []):
+		_want(c)
+	for c in ([] if country else terrain.chunks()):
 		for dx in [-1, 0]:
 			for dy in [-1, 0]:
 				for dz in [-1, 0]:
 					_want(c + Vector3i(dx, dy, dz))
 	_sort_queue()
+	_warm()
 	_join()
+
+func _warm() -> void:
+	# Everything the game will ever draw, drawn once now, small, in front of the camera, while the ground is still
+	# being made. The card works out how to draw each kind of thing the first time it sees it, which is a frame of
+	# 50 to 200 ms; left to happen as each plant, stone, person and the lamp first came into view, that was eighty
+	# slow frames spread over the first half minute of play. Each as it will be drawn: plants and grass in their
+	# crowds, casting the shadows they will cast, and the lamp lit over them so its shadows are worked out too.
+	warm = Node3D.new()
+	add_child(warm)
+	var crowd := func(mesh: Mesh, skin: Material, shadow: bool, colours: bool) -> void:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = colours
+		mm.mesh = mesh
+		mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		var g := MultiMeshInstance3D.new()
+		g.multimesh = mm
+		g.material_override = skin
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		warm.add_child(g)
+	for k in PLANTS.size():
+		for mesh: Mesh in plant_kinds[k]:
+			crowd.call(mesh, null, PLANTS[k][9], false)
+	for tuft: Mesh in tufts:
+		crowd.call(tuft, grass_material, false, true)
+	for stone: Mesh in stones:
+		var one := MeshInstance3D.new()
+		one.mesh = stone
+		one.material_override = rock_material
+		one.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		warm.add_child(one)
+	_make_person(0).reparent(warm)
+	warm.scale = Vector3.ONE * 0.003 # too small to be seen, and drawn all the same
+	warm_lamp = lamp.visible
+	lamp.visible = true
+	lamp.light_energy *= 0.01 # lit, and not seen
+	warm_for = 45
+
+func _warmed() -> void:
+	if warm == null:
+		return
+	# Kept in view, a little below where the eye looks, until the ground is made and a few frames more.
+	warm.position = _eye() + _look() * 1.2 - Vector3.UP * 0.5
+	if queue.is_empty():
+		warm_for -= 1
+	if warm_for <= 0:
+		lamp.visible = warm_lamp
+		lamp.light_energy *= 100.0
+		warm.queue_free()
+		warm = null
 
 # ---- the sky and the light ----
 
@@ -283,6 +431,7 @@ func _make_sky() -> void:
 	sky_air = ShaderMaterial.new()
 	sky_air.shader = load("res://scripts/terrain_sky.gdshader")
 	sky.sky_material = sky_air
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL # the hours go by: its light is made again a little a frame
 	if photo_sky:
 		for sees_sky: ShaderMaterial in [sky_air, water_material]:
 			sees_sky.set_shader_parameter("evening", load(EVENING))
@@ -297,17 +446,22 @@ func _make_sky() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.2
 	env.adjustment_color_correction = _grade()
-	env.sdfgi_enabled = true
+	# Traced bounce light (SDFGI) is off unless asked for with G: each time it moves on with the player it costs a
+	# frame of 30 to 50 ms, whatever is in it, which is a stutter every couple of strides at a run, and 3 ms a frame
+	# besides. In its place `_fill` lifts the sky's light to what the bounce added, and the ground's shader and
+	# `shut` keep it out from under a roof.
+	env.sdfgi_enabled = false
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_min_cell_size = 0.8 # half this size meant twice the slow frames on the move
 	env.sdfgi_energy = 0.6 # shade stays shade
 	env.sdfgi_cascades = 3 # reaches about 200 units each way, most of this ground
 	RenderingServer.gi_set_use_half_resolution(true) # bounce light is soft: half size costs a third and looks the same
 	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8)
-	RenderingServer.environment_set_volumetric_fog_volume_size(56, 56)
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 2, 50.0, 300.0)
-	env.ssao_enabled = true
-	env.ssil_enabled = false # the cheaper bounce light, for when SDFGI is off (G): both at once is paying twice
+	RenderingServer.environment_set_volumetric_fog_volume_size(44, 44) # 56 cost 0.4 ms more and looked the same
+	# No screen-space occlusion: at its cheapest it was 2 ms of a full-screen frame, and with it off the picture is
+	# the same. The ground's own pictures, the blades' own shading and `roof_dark` already do what it did.
+	env.ssao_enabled = false
+	env.ssil_enabled = false # screen-space bounce costs as much as SDFGI did and adds little here
 	# Two kinds of air: haze over distance, and mist in the hollows (`terrain_mist.gdshader`) that takes the sun's
 	# light and the shadows across it.
 	env.volumetric_fog_enabled = true
@@ -327,23 +481,10 @@ func _make_sky() -> void:
 	low.size = Vector3(across * 1.5, 60.0, across * 1.5)
 	low.position = Vector3(across * 0.5, 30.0, across * 0.5)
 	low.material = mist
+	low_mist = low
+	if country:
+		low.position = Vector3(pos.x, terrain.sea_level() + 30.0, pos.z)
 	add_child(low)
-	# None of it in the cave: it is cold damp air that lies there, not lit mist.
-	var dry := FogMaterial.new()
-	dry.density = -1.0
-	dry.edge_fade = 0.15
-	var mid := across * 0.5
-	var way := [Vector2(mid - across * 0.185, mid + 0.3), Vector2(mid - across * 0.08, mid + across * 0.03), Vector2(mid + across * 0.06, mid - across * 0.02), Vector2(mid + across * 0.185, mid + across * 0.036)]
-	for k in 3:
-		for t in [0.0, 0.25, 0.5, 0.75]:
-			var at: Vector2 = way[k].lerp(way[k + 1], t)
-			var hole := FogVolume.new()
-			hole.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
-			var roof := _ground_at(at.x, at.y)
-			hole.size = Vector3(19.0, 14.0, 15.0)
-			hole.position = Vector3(at.x, roof - 7.5, at.y)
-			hole.material = dry
-			add_child(hole)
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.03
@@ -357,32 +498,66 @@ func _set_day() -> void:
 	day = fposmod(day, 1.0)
 	var turn := (day - 0.25) * TAU             # 0 at sunrise, a quarter turn at noon
 	var height := sin(turn)                    # 1 overhead, 0 on the horizon, below it at night
-	sun.rotation = Vector3(-turn, deg_to_rad(-48.0), 0.0)
-	sun.light_energy = clampf(height * 14.0, 0.0, 1.0) * 3.4
-	sun.visible = sun.light_energy > 0.0
+	sun_energy = clampf(height * 14.0, 0.0, 1.0) * 3.4
 	var low := smoothstep(0.02, 0.6, height)
-	sun.light_color = Color(1.0, 0.50, 0.20).lerp(Color(1.0, 0.95, 0.86), pow(low, 0.55))
-	# The sky and the air take their colours from the same height.
-	var light := clampf(height * 2.5 + 0.6, 0.03, 1.0)
-	for sees_sky: ShaderMaterial in [sky_air, water_material]:
-		sees_sky.set_shader_parameter("height", height)
-		sees_sky.set_shader_parameter("light", light)
-		sees_sky.set_shader_parameter("toward", sun.basis.z)
-		sees_sky.set_shader_parameter("photo", smoothstep(0.0, 0.05, height) * (1.0 - smoothstep(0.34, 0.6, height)) if photo_sky else 0.0)
+	sun_colour = Color(1.0, 0.50, 0.20).lerp(Color(1.0, 0.95, 0.86), pow(low, 0.55))
+	sun_way = Basis.from_euler(Vector3(-turn, deg_to_rad(-48.0), 0.0)).z
+	# The moon goes round behind the sun by as much as she has waxed: opposite it when full, so up all night.
+	var moon_turn := turn - moon * TAU
+	var moon_height := sin(moon_turn)
+	var moon_tilt := Vector3(-moon_turn, deg_to_rad(-24.0), 0.0)
+	moon_way = Basis.from_euler(moon_tilt).z
+	var moon_lit := (0.5 - 0.5 * cos(moon * TAU)) * clampf(moon_height * 5.0, 0.0, 1.0)
+	# One lamp throws shadows: the sun's while it is up, the moon's after.
+	by_moon = sun_energy <= 0.0 and moon_lit > 0.01
+	if by_moon:
+		sun_energy = 0.42 * moon_lit
+		sun_colour = Color(0.60, 0.72, 1.0)
+	sun.rotation = moon_tilt if by_moon else Vector3(-turn, deg_to_rad(-48.0), 0.0)
+	_sun_out()
+	# The sky and the air take their colours from the same height. A moonlit night is not a black one.
+	var shade := smoothstep(0.35, 1.0, float(sky_now["cloud"]))
+	var light := maxf(clampf(height * 2.5 + 0.6, 0.03, 1.0), 0.03 + 0.05 * moon_lit * (1.0 - shade))
+	# The sky's picture, and with it the light the sky gives, is made again only when the hour has moved enough
+	# to see, or the weather has (`_weather`).
+	if absf(fposmod(day - sky_day + 0.5, 1.0) - 0.5) > 0.001 or sky_day < 0.0:
+		sky_day = day
+		for sees_sky: ShaderMaterial in [sky_air, water_material]:
+			sees_sky.set_shader_parameter("height", height)
+			sees_sky.set_shader_parameter("light", light)
+			sees_sky.set_shader_parameter("toward", sun_way)
+			sees_sky.set_shader_parameter("moon", moon_way)
+			sees_sky.set_shader_parameter("moon_phase", moon)
+			sees_sky.set_shader_parameter("photo", smoothstep(0.0, 0.05, height) * (1.0 - smoothstep(0.34, 0.6, height)) if photo_sky else 0.0)
 	glare = smoothstep(0.0, 0.06, height) * lerpf(1.0, 0.12, smoothstep(0.2, 0.7, height))
 	for lit: ShaderMaterial in [rays.material_override, motes.material_override]:
-		lit.set_shader_parameter("toward", sun.basis.z)
-	haze = Color(0.78, 0.56, 0.42).lerp(Color(0.62, 0.72, 0.84), low) * light
-	env.volumetric_fog_albedo = Color(0.95, 0.90, 0.86)
-	# Mist gathers toward either end of the day and burns off by the middle of it.
-	mist.set_shader_parameter("thickness", lerpf(0.013, 0.003, smoothstep(0.1, 0.7, height)))
+		lit.set_shader_parameter("toward", sun_way)
+	day_light = light
+	# Mist gathers toward either end of the day and burns off by the middle of it; rain and still air after it
+	# bring more. Strange weather has air of its own colour, with a light in it.
+	var fallout: float = sky_now["fallout"]
+	var ether: float = sky_now["ether"]
+	env.volumetric_fog_albedo = Color(0.95, 0.90, 0.86).lerp(Color(0.74, 0.85, 0.44), fallout).lerp(Color(0.66, 0.80, 1.0), ether)
+	env.volumetric_fog_emission = Color(0.20, 0.42, 0.04) * fallout * 0.16 + Color(0.08, 0.26, 0.36) * ether * 0.12
+	var grey := smoothstep(0.4, 1.0, float(sky_now["cloud"]))
+	haze = (Color(0.78, 0.56, 0.42).lerp(Color(0.62, 0.72, 0.84), low)).lerp(Color(0.56, 0.59, 0.62) * lerpf(1.0, 0.6, float(sky_now["rain"])), grey) * light
+	haze = haze.lerp(Color(0.46, 0.56, 0.22) * (0.2 + light * 0.8), fallout * 0.8) + Color(0.02, 0.06, 0.08) * ether
+	mist.set_shader_parameter("thickness", lerpf(0.013, 0.003, smoothstep(0.1, 0.7, height)) * (1.0 + float(sky_now["mist"]) * 4.0 + float(sky_now["rain"]) * 1.5 + fallout * 3.0 + ether * 2.0))
 	_air()
+
+func _sun_out() -> void:
+	# The sun for the hour, as much of it as the cloud lets through.
+	var shade := smoothstep(0.35, 1.0, float(sky_now["cloud"])) * (0.80 + 0.16 * float(sky_now["rain"]))
+	sun.light_energy = sun_energy * (1.0 - shade)
+	sun.light_color = sun_colour.lerp(Color(0.86, 0.88, 0.92), shade * 0.8).lerp(Color(0.80, 1.0, 0.55), float(sky_now["fallout"]) * 0.5).lerp(Color(0.66, 0.86, 1.0), float(sky_now["ether"]) * 0.5)
+	sun.visible = sun.light_energy > 0.0
 
 func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
 	env.fog_enabled = underwater or env.volumetric_fog_enabled
 	env.fog_light_color = Color(0.05, 0.16, 0.15) if underwater else haze
-	env.fog_density = 0.14 if underwater else 0.0008
+	env.fog_density = 0.14 if underwater else 0.0008 + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
+	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
 
 func _grade() -> GradientTexture1D:
 	# What each tone becomes, dark to light: shadows leaned cool, lights warm, and a little more between them.
@@ -459,13 +634,353 @@ func _make_air() -> void:
 	finish.material = grade
 	layer.add_child(finish)
 
+func _fill() -> void:
+	# The sky's light on everything. Without traced bounce light it stands in for what the sunlit ground would
+	# throw back, and it is the listener's own measure of how shut in they are that keeps it out of a cave, so
+	# whatever is in there with them (a boulder, another player) is as dark as the walls.
+	inside = lerpf(inside, shut, 1.0 - exp(-get_process_delta_time() * 3.0))
+	var traced := env.sdfgi_enabled
+	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside)
+	# Part of it is the colour of the sun come back off the ground, or shade is all the blue of the sky.
+	env.ambient_light_sky_contribution = 1.0 if traced else 1.0 - BOUNCE_SHARE
+	env.ambient_light_color = sun.light_color * Color(1.0, 0.86, 0.66) * (sun.light_energy / 3.4)
+	env.volumetric_fog_ambient_inject = 0.12 if traced else MIST_FILL
+	material.set_shader_parameter("roof_dark", 0.7 if traced else ROOF_DARK)
+
+# ---- the weather ----
+
+func _make_weather() -> void:
+	# Rain: streaks that fall round the camera and stop at whatever is over the ground there, so there is none
+	# in a cave or under an overhang. The card keeps a picture of the ground's height from above for that.
+	rain_roof = GPUParticlesCollisionHeightField3D.new()
+	rain_roof.size = Vector3(56.0, 64.0, 56.0)
+	rain_roof.resolution = GPUParticlesCollisionHeightField3D.RESOLUTION_512
+	rain_roof.update_mode = GPUParticlesCollisionHeightField3D.UPDATE_MODE_WHEN_MOVED
+	rain_roof.heightfield_mask = 2 # the ground alone: not grass, plants, people, nor the sheet the sun's rays are drawn on
+	add_child(rain_roof)
+	splashes = GPUParticles3D.new()
+	splashes.amount = 2600
+	splashes.lifetime = 0.22
+	splashes.one_shot = false
+	splashes.emitting = false
+	splashes.visibility_aabb = AABB(Vector3.ONE * -40.0, Vector3.ONE * 80.0)
+	splashes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	splashes.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var hop := ParticleProcessMaterial.new()
+	hop.direction = Vector3.UP
+	hop.spread = 55.0
+	hop.initial_velocity_min = 0.6
+	hop.initial_velocity_max = 1.6
+	hop.gravity = Vector3(0.0, -9.0, 0.0)
+	hop.scale_min = 0.5
+	hop.scale_max = 1.2
+	splashes.process_material = hop
+	var bead := QuadMesh.new()
+	bead.size = Vector2(0.035, 0.035)
+	splashes.draw_pass_1 = bead
+	var wet_look := StandardMaterial3D.new()
+	wet_look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wet_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet_look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	wet_look.albedo_color = Color(0.8, 0.85, 0.9, 0.35)
+	splashes.material_override = wet_look
+	add_child(splashes)
+
+	rain = GPUParticles3D.new()
+	rain.amount = RAIN_DROPS
+	rain.lifetime = 1.3
+	rain.preprocess = 1.3
+	rain.randomness = 1.0
+	rain.amount_ratio = 0.0
+	rain.emitting = false
+	rain.visibility_aabb = AABB(Vector3(-30.0, -40.0, -30.0), Vector3(60.0, 60.0, 60.0))
+	rain.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var fall := ParticleProcessMaterial.new()
+	fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	fall.emission_box_extents = Vector3(20.0, 1.0, 20.0)
+	fall.direction = Vector3.DOWN
+	fall.spread = 1.5
+	fall.initial_velocity_min = 16.0
+	fall.initial_velocity_max = 21.0
+	fall.gravity = Vector3(0.0, -3.0, 0.0)
+	fall.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+	fall.sub_emitter_mode = ParticleProcessMaterial.SUB_EMITTER_AT_COLLISION
+	fall.sub_emitter_amount_at_collision = 1
+	rain.process_material = fall
+	var streak := QuadMesh.new()
+	streak.size = Vector2(0.009, 0.5)
+	rain.draw_pass_1 = streak
+	var streaked := ShaderMaterial.new()
+	streaked.shader = load("res://scripts/terrain_drops.gdshader")
+	rain.material_override = streaked
+	add_child(rain)
+	rain.sub_emitter = rain.get_path_to(splashes)
+
+	flakes = GPUParticles3D.new()
+	flakes.amount = 2400
+	flakes.lifetime = 9.0
+	flakes.preprocess = 9.0
+	flakes.randomness = 1.0
+	flakes.amount_ratio = 0.0
+	flakes.emitting = false
+	flakes.visibility_aabb = AABB(Vector3.ONE * -26.0, Vector3.ONE * 52.0)
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flakes.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var adrift := ParticleProcessMaterial.new()
+	adrift.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	adrift.emission_box_extents = Vector3(16.0, 6.0, 16.0)
+	adrift.spread = 35.0
+	adrift.initial_velocity_min = 0.15
+	adrift.initial_velocity_max = 0.7
+	adrift.scale_min = 0.025
+	adrift.scale_max = 0.085
+	adrift.turbulence_enabled = true
+	adrift.turbulence_noise_strength = 0.5
+	adrift.turbulence_noise_scale = 2.5
+	adrift.turbulence_influence_min = 0.04
+	adrift.turbulence_influence_max = 0.14
+	var come_go := Curve.new()
+	come_go.add_point(Vector2(0.0, 0.0))
+	come_go.add_point(Vector2(0.12, 1.0))
+	come_go.add_point(Vector2(0.8, 1.0))
+	come_go.add_point(Vector2(1.0, 0.0))
+	var coming := CurveTexture.new()
+	coming.curve = come_go
+	adrift.alpha_curve = coming
+	flakes.process_material = adrift
+	flakes.draw_pass_1 = QuadMesh.new()
+	var alight := ShaderMaterial.new()
+	alight.shader = load("res://scripts/terrain_flakes.gdshader")
+	flakes.material_override = alight
+	add_child(flakes)
+
+	# The stroke itself: a ragged line of light, drawn for the blink it lasts.
+	bolt = MeshInstance3D.new()
+	bolt.mesh = ImmediateMesh.new()
+	var white := StandardMaterial3D.new()
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	white.albedo_color = Color(0.85, 0.9, 1.0)
+	white.emission_enabled = true
+	white.emission = Color(0.8, 0.88, 1.0)
+	white.emission_energy_multiplier = 6.0
+	white.cull_mode = BaseMaterial3D.CULL_DISABLED
+	white.disable_fog = true
+	bolt.material_override = white
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bolt.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	bolt.visible = false
+	add_child(bolt)
+	# The game opens under a clear sky, and the weather goes on from there.
+	if not online:
+		clock = maxf(terrain.weather_when(SEED, 0.0, 0), 0.0)
+	_take_sky(terrain.weather(SEED, clock), 1.0)
+
+func weather_next() -> String:
+	# On to the next weather of another kind than this: clear, overcast, rain, storm, the two strange ones, and
+	# round again.
+	var now := 5 if sky_now["ether"] > 0.5 else (4 if sky_now["fallout"] > 0.5 else (3 if storming else (2 if sky_now["rain"] > 0.3 else (1 if sky_now["cloud"] > 0.6 else 0))))
+	return weather_to((now + 1) % WEATHER_KINDS.size())
+
+func weather_to(kind: int) -> String:
+	# The clock put on to when that kind of weather next comes, so it goes on from there as it would have.
+	var when: float = terrain.weather_when(SEED, clock, kind)
+	if when >= 0.0:
+		# The hour and the moon stay as they were: it is the weather that is wanted.
+		day_shift -= (when - clock) / DAY_SECS
+		moon_shift -= (when - clock) / DAY_SECS / 8.0
+		clock = when
+		struck_second = int(floor(clock)) - 1
+		strikes_due.clear()
+	return WEATHER_KINDS[kind]
+
+func _take_sky(to: Dictionary, share: float) -> void:
+	for part in sky_now:
+		sky_now[part] = lerpf(sky_now[part], to[part], share)
+	storming = to["storm"]
+
+func _weather(delta: float) -> void:
+	# The clock: the server's in its world, so everybody there has the one sky.
+	if online and net.get("stage", "") == "playing":
+		var theirs: float = net["tick"] / 60.0
+		clock = theirs if absf(clock + delta - theirs) > 1.0 else clock + delta
+	else:
+		clock += delta
+	# The hour and the moon, by the same clock. Whoever has moved the hour since (the , and . keys, a tool) has
+	# put it on or back by that much.
+	if day_last >= 0.0 and absf(day - day_last) > 0.000001:
+		day_shift += day - day_last
+	if day_runs:
+		var h: Vector2 = terrain.hour(DAY_BEGAN, clock)
+		day = fposmod(h.x + (0.0 if online else day_shift), 1.0)
+		moon = fposmod(h.y + (0.0 if online else moon_shift), 1.0)
+		_set_day()
+	day_last = day
+	# The air eases to what it is, so a clock put on does not snap the sky over.
+	_take_sky(terrain.weather(SEED, clock), 1.0 - exp(-delta * 0.5))
+	var cloud: float = sky_now["cloud"]
+	var raining: float = sky_now["rain"]
+	# The ground soaks in the rain and dries after it, quicker under a clear sky.
+	wetness = clampf(wetness + delta * (raining / SOAK_SECS - (1.0 - smoothstep(0.0, 0.1, raining)) * (1.5 - cloud) / DRY_SECS), 0.0, 1.0)
+	RenderingServer.global_shader_parameter_set("weather_wind", sky_now["wind"])
+	RenderingServer.global_shader_parameter_set("weather_rain", raining)
+	RenderingServer.global_shader_parameter_set("weather_wet", wetness)
+	rock_material.roughness = lerpf(0.9, 0.45, wetness)
+	# The sky's picture is made again only when it has changed enough to see: its light on the ground is worked
+	# out from it each time.
+	var fallout: float = sky_now["fallout"]
+	var ether: float = sky_now["ether"]
+	var want := [snappedf(lerpf(0.5, 1.0, smoothstep(0.0, 0.6, cloud)), 0.02), snappedf(smoothstep(0.4, 1.0, cloud), 0.02), snappedf(raining, 0.04), snappedf(fallout, 0.03), snappedf(ether, 0.03)]
+	if want != sky_set:
+		sky_set = want
+		for sees_sky: ShaderMaterial in [sky_air, water_material]:
+			sees_sky.set_shader_parameter("cloud", want[0])
+			sees_sky.set_shader_parameter("overcast", want[1])
+			sees_sky.set_shader_parameter("gloom", want[2])
+			sees_sky.set_shader_parameter("fallout", want[3])
+			sees_sky.set_shader_parameter("ether", want[4])
+		sky_day = -1.0
+		_set_day()
+	# Strange weather: fallout's dust settles while it comes down and is a good while going; the ethereal's
+	# light is in things only while it lasts. Ash falls, motes rise, and neither under a roof.
+	RenderingServer.global_shader_parameter_set("weather_time", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
+	settled = clampf(settled + delta * (fallout / 20.0 - (1.0 - fallout) / 90.0), 0.0, 1.0)
+	# By night the eye is wide open, and they need be no brighter than embers.
+	var seen := lerpf(0.3, 0.45, smoothstep(0.03, 0.6, day_light))
+	var glow := Color(0.10, 0.52, 0.62) * ether * 0.30 * seen if ether > settled * 0.6 else Color(0.34, 0.85, 0.07) * settled * 0.22 * seen
+	RenderingServer.global_shader_parameter_set("weather_glow", Vector4(glow.r, glow.g, glow.b, 1.0 if ether > settled * 0.6 else 0.0))
+	var strange := maxf(fallout, ether)
+	flakes.emitting = strange > 0.02
+	flakes.visible = strange > 0.005
+	flakes.amount_ratio = clampf(strange * (1.0 - shut), 0.0, 1.0)
+	flakes.global_position = camera.global_position + Vector3.UP * 2.0
+	var adrift := flakes.process_material as ParticleProcessMaterial
+	var rising := ether > fallout
+	adrift.direction = Vector3(0.2, 1.0, 0.1) if rising else Vector3(0.5, -1.0, 0.35)
+	adrift.gravity = Vector3(0.0, 0.10, 0.0) if rising else Vector3(0.0, -0.22, 0.0)
+	flakes.material_override.set_shader_parameter("tint", Vector3(0.35, 0.85, 1.0) if rising else Vector3(0.72, 1.0, 0.30))
+	flakes.material_override.set_shader_parameter("strength", lerpf(1.6, 0.5, smoothstep(0.1, 0.9, day_light)))
+	# Rain where the camera is, slanted by the wind, a little ahead of where it looks.
+	var eye := camera.global_position
+	var ahead := Vector3(-sin(yaw), 0.0, -cos(yaw)) * 6.0
+	rain.emitting = raining > 0.01 and not underwater
+	rain.amount_ratio = clampf(raining * raining * 0.45 + raining * 0.55, 0.0, 1.0)
+	rain.global_position = eye + ahead + Vector3.UP * 13.0
+	var slant: float = sky_now["wind"] * 0.38
+	(rain.process_material as ParticleProcessMaterial).direction = Vector3(0.8 * slant, -1.0, 0.6 * slant).normalized()
+	rain.material_override.set_shader_parameter("lit", clampf(day_light * (1.0 - cloud * 0.35), 0.10, 1.0) * (1.0 + (flash_much * 3.0 if flashing else 0.0)))
+	# The picture of the ground's height is taken again only when the camera has gone some way.
+	# And not at all in the dry: it is the whole ground drawn again from above.
+	rain_roof.visible = raining > 0.005 and not has_meta("noroof")
+	if rain_roof.visible:
+		rain_roof.global_position = (eye / 6.0).round() * 6.0
+	rain.visible = raining > 0.005
+	_lightning(delta)
+
+func _lightning(delta: float) -> void:
+	# Strokes are the weather's own (`terrain::weather::strike`): everybody sees each one, in the same place.
+	var second := int(floor(clock))
+	if second != struck_second:
+		struck_second = second
+		var d: Dictionary = terrain.strike(SEED, second)
+		if not d.is_empty():
+			strikes_due.append(d)
+	for i in range(strikes_due.size() - 1, -1, -1):
+		var d: Dictionary = strikes_due[i]
+		if clock >= d["when"]:
+			strikes_due.remove_at(i)
+			_strike(d)
+	for i in range(claps_due.size() - 1, -1, -1):
+		var c: Dictionary = claps_due[i]
+		if clock >= c["when"]:
+			claps_due.remove_at(i)
+			_thunder(c["far"])
+	# The flash: two or three flickers in a third of a second. While it lasts the sun lamp is the lightning's,
+	# shadows and all, from where it struck.
+	var since := clock - flash_from
+	var bright := 0.0
+	if since < 0.5:
+		bright = (1.0 if since < 0.07 else (0.15 if since < 0.13 else (0.85 if since < 0.20 else (0.1 if since < 0.25 else 0.5 * (1.0 - smoothstep(0.25, 0.5, since)))))) * flash_much
+	# By night the eye is wide open, and a little light is a great deal.
+	var to_eye := lerpf(0.10, 0.26, smoothstep(0.03, 0.8, day_light))
+	RenderingServer.global_shader_parameter_set("weather_flash", bright * to_eye)
+	bolt.visible = since < 0.20 and not (since > 0.07 and since < 0.13)
+	if bright > 0.01:
+		flashing = true
+		sun.visible = true
+		sun.look_at_from_position(Vector3.ZERO, -Vector3(flash_way.x, 0.75, flash_way.z).normalized(), Vector3.UP)
+		sun.light_color = Color(0.72, 0.80, 1.0)
+		sun.light_energy = bright * 4.0 * to_eye
+		sun.light_volumetric_fog_energy = 0.25 # or the rain's own haze is a white wall
+	elif flashing:
+		flashing = false
+		sun.light_volumetric_fog_energy = 1.0
+		_set_day()
+
+func _strike(d: Dictionary) -> void:
+	strikes_seen += 1
+	var turn: float = d["bearing"] * TAU
+	var far: float = d["far"]
+	flash_way = Vector3(cos(turn), 0.0, sin(turn))
+	flash_from = clock
+	flash_much = clampf(1.15 - far / 2600.0, 0.3, 1.0)
+	RenderingServer.global_shader_parameter_set("weather_bolt", Vector3(flash_way.x, 0.45, flash_way.z).normalized())
+	claps_due.append({"when": clock + far / 343.0, "far": far})
+	# Drawn no further off than can be seen, and as much smaller: from the cloud to the ground in a ragged line,
+	# with a fork or two that do not reach it.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = int(d["when"] * 1000.0)
+	var shown := minf(far, 1400.0)
+	var foot := Vector3(pos.x, 0.0, pos.z) + flash_way * shown
+	var wide: float = 1e9 if country else ACROSS * terrain.chunk_size()
+	foot.y = _ground_at(clampf(foot.x, 0.0, wide), clampf(foot.z, 0.0, wide)) - 4.0
+	var tall := shown * 0.55 + 120.0
+	var im := bolt.mesh as ImmediateMesh
+	im.clear_surfaces()
+	var side := flash_way.cross(Vector3.UP).normalized()
+	_bolt_line(im, dice, foot + Vector3.UP * tall + side * dice.randf_range(-0.2, 0.2) * tall, foot, side, shown * 0.0022, 26)
+	for k in dice.randi_range(1, 3):
+		var from := foot + Vector3.UP * tall * dice.randf_range(0.35, 0.8)
+		_bolt_line(im, dice, from, from + side * dice.randf_range(-0.3, 0.3) * tall + Vector3.DOWN * tall * dice.randf_range(0.15, 0.3), side, shown * 0.001, 10)
+
+func _bolt_line(im: ImmediateMesh, dice: RandomNumberGenerator, from: Vector3, to: Vector3, side: Vector3, wide: float, joints: int) -> void:
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var long := from.distance_to(to)
+	var drift := 0.0
+	for i in joints + 1:
+		var t := float(i) / joints
+		drift = (drift + dice.randf_range(-1.0, 1.0) * long * 0.035) * (1.0 if i < joints else 0.0) # the last is where it lands
+		var at := from.lerp(to, t) + side * drift * (1.0 - t * 0.3)
+		var half := wide * lerpf(1.0, 0.55, t)
+		im.surface_add_vertex(at - side * half)
+		im.surface_add_vertex(at + side * half)
+	im.surface_end()
+
+func _thunder(far: float) -> void:
+	# Near to, a crack and its roll; far off, only the roll, later and lower. Less of either down a cave.
+	var near := far < 1100.0
+	var takes := thunder_near if near else thunder_far
+	if takes.is_empty() or not sound_on:
+		return
+	var v: AudioStreamPlayer = thunders[0]
+	for t in thunders:
+		if not t.playing:
+			v = t
+	v.stream = takes[randi() % takes.size()]
+	v.volume_db = (-1.0 - far / 280.0 if near else -5.0 - (far - 1100.0) / 320.0) - shut * 9.0
+	v.pitch_scale = randf_range(0.92, 1.05)
+	v.play()
+
 func _light_air() -> void:
+	_fill()
 	# Rays and motes go with the camera, and are nothing in a cave, under water or without a sun.
 	rays.position = camera.position
 	motes.position = camera.position + Vector3.UP * 1.5
-	var much := glare * (1.0 - shut) * (0.0 if underwater or not env.volumetric_fog_enabled else 1.0)
-	rays.visible = much > 0.02 and camera.basis.z.dot(sun.basis.z) < -0.3
-	motes.visible = much > 0.02
+	var much := glare * (1.0 - shut) * (0.0 if underwater or not env.volumetric_fog_enabled or flashing else 1.0)
+	much *= 1.0 - smoothstep(0.35, 0.9, float(sky_now["cloud"]))
+	rays.visible = much > 0.02 and camera.basis.z.dot(sun_way) < -0.3
+	motes.visible = much > 0.02 and float(sky_now["rain"]) < 0.05
 	rays.material_override.set_shader_parameter("strength", much * 0.85)
 	motes.material_override.set_shader_parameter("strength", much * 1.6)
 
@@ -474,11 +989,15 @@ func _make_flow() -> void:
 	# slopes, and on the pond a slow turn along its shore. And how high the ground is, for the mist to lie by.
 	var size: float = ACROSS * terrain.chunk_size()
 	var n := FLOW_ACROSS
+	if country:
+		# No picture of a whole country's air: the wind as it blows, over ground taken as level with the sea.
+		size = 1.0e6
+		n = 2
 	var high := PackedFloat32Array()
 	high.resize(n * n)
 	for j in n:
 		for i in n:
-			high[j * n + i] = _ground_at((i + 0.5) * size / n, (j + 0.5) * size / n)
+			high[j * n + i] = terrain.sea_level() if country else _ground_at((i + 0.5) * size / n, (j + 0.5) * size / n)
 	var img := Image.create(n, n, false, Image.FORMAT_RGBAH)
 	var gap := size / n
 	for j in n:
@@ -492,7 +1011,7 @@ func _make_flow() -> void:
 				way -= up * maxf(way.dot(up), 0.0) * minf(steep * 2.5, 1.0)
 				way -= up * minf(steep, 0.8) * 0.7
 			var off := Vector2((i + 0.5) * gap - pond_at.x, (j + 0.5) * gap - pond_at.z)
-			if h < water_y + 0.4 and off.length() < 60.0:
+			if h < water_y + 0.4 and off.length() < 60.0 and not country:
 				way = way * 0.35 + off.orthogonal().normalized() * 0.6 * minf(off.length() / 8.0, 1.0)
 				h = maxf(h, water_y)
 			img.set_pixel(i, j, Color(way.x, way.y, h))
@@ -514,6 +1033,10 @@ func _make_flow() -> void:
 	water_material.set_shader_parameter("ripples", ripples)
 
 func _ground_at(x: float, z: float) -> float:
+	if country:
+		var from: float = terrain.land_height(x, z) + 30.0
+		var t: float = terrain.raycast(Vector3(x, from, z), Vector3.DOWN, 90.0)
+		return from - maxf(t, 0.0)
 	var top: float = UP_CHUNKS * terrain.chunk_size()
 	var down: float = terrain.raycast(Vector3(x, top - 1.0, z), Vector3.DOWN, top)
 	return top - 1.0 - maxf(down, 0.0)
@@ -554,10 +1077,18 @@ func _make_water() -> void:
 	material.set_shader_parameter("pond", Vector4(pond_at.x, water_y, pond_at.z, reach + 4.0))
 	mist.set_shader_parameter("level", water_y + 0.5)
 
+func _drowned(p: Vector3) -> bool:
+	# Whether a point of the ground's surface is under water. Asked from other threads, where the country itself
+	# cannot be: there, ground below the sea is taken to be under it.
+	return p.y < water_y if country else water_over(p) > 0.0
+
 func water_over(p: Vector3) -> float:
 	# How deep the water is over a point: nothing outside the pond, or above its surface.
 	if p.y >= water_y:
 		return 0.0
+	if country:
+		# The sea is wherever the land as it was made lies under it: not in a mine dug below it.
+		return water_y - p.y if terrain.land_height(p.x, p.z) < water_y else 0.0
 	var off := Vector2(p.x - pond_at.x, p.z - pond_at.z)
 	var spoke := fposmod(off.angle(), TAU) / TAU * POND_SPOKES
 	var k := int(spoke) % POND_SPOKES
@@ -574,21 +1105,15 @@ func _make_body() -> void:
 	eyes.auto_exposure_enabled = true
 	eyes.auto_exposure_speed = 0.7
 	eyes.auto_exposure_scale = 0.4
+	eyes.auto_exposure_min_sensitivity = 90.0 # eyes open so far and no further (a higher number: less far), so a cave stays dim and wants the lamp
 	camera.attributes = eyes
 	add_child(camera)
 	camera.make_current()
 
 	# What stands in for the player's figure in third person.
-	body = MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = RADIUS
-	capsule.height = STAND
-	body.mesh = capsule
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.55, 0.5, 0.45)
-	skin.roughness = 0.9
-	body.material_override = skin
-	body.visible = false
+	# The player's own figure: seen in third person, and through their own eyes only by its shadow.
+	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30))
+	body.shadow_only(true)
 	add_child(body)
 
 	lamp = OmniLight3D.new()
@@ -606,7 +1131,10 @@ func _make_help() -> void:
 	help = Label.new()
 	help.position = Vector2(12.0, 8.0)
 	help.add_theme_font_size_override("font_size", 13)
+	help.visible = false # the long line of numbers and every key: F1
 	layer.add_child(help)
+	hud = TerrainHud.new()
+	layer.add_child(hud)
 	notice = Label.new()
 	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -669,6 +1197,23 @@ func _make_sound() -> void:
 		add_child(v)
 		voices.append(v)
 	wind = _loop("res://sounds/ambience/wind.ogg")
+	rain_sound = _loop("res://sounds/ambience/rain.ogg")
+	downpour = _loop("res://sounds/ambience/downpour.ogg")
+	geiger = _loop("res://sounds/ambience/geiger.ogg")
+	bowls = _loop("res://sounds/ambience/bowls.ogg")
+	for i in range(1, 4):
+		var clap := _sound_file("res://sounds/sfx/thunder_%d.ogg" % i)
+		if clap != null:
+			thunder_near.append(clap)
+	for i in range(1, 3):
+		var roll := _sound_file("res://sounds/sfx/thunder_far_%d.ogg" % i)
+		if roll != null:
+			thunder_far.append(roll)
+	for i in 3: # thunder is long: claps overlap, and must not be cut off by footsteps
+		var v := AudioStreamPlayer.new()
+		v.bus = "World"
+		add_child(v)
+		thunders.append(v)
 	birds = _loop("res://sounds/ambience/forest.ogg")
 
 func _loop(path: String) -> AudioStreamPlayer:
@@ -704,8 +1249,8 @@ func _footstep(db: float, pitch: float) -> void:
 		if not wet_steps.is_empty():
 			_play(wet_steps[randi() % wet_steps.size()], db + 3.0, pitch * randf_range(0.94, 1.06))
 		return
-	last_step = MATERIALS[mini(under, 3)]
-	var takes: Array = steps.get(STEP_SOUND[mini(under, 3)], [])
+	last_step = MATERIALS[mini(under, 8)]
+	var takes: Array = steps.get(STEP_SOUND[mini(under, 8)], [])
 	if not takes.is_empty():
 		_play(takes[randi() % takes.size()], db, pitch * randf_range(0.94, 1.06))
 
@@ -720,10 +1265,56 @@ func _listen(delta: float) -> void:
 	reverb.wet = 0.03 + shut * 0.45
 	reverb.room_size = clampf(e.y / 14.0, 0.2, 0.9)
 	var night := clampf(-sin((day - 0.25) * TAU) * 3.0, 0.0, 1.0)
-	wind.volume_db = lerpf(-14.0, -46.0, shut) if sound_on else -80.0
-	birds.volume_db = lerpf(-20.0, -70.0, maxf(shut, night)) if sound_on else -80.0
+	var blowing: float = sky_now["wind"]
+	var raining: float = sky_now["rain"]
+	wind.volume_db = lerpf(-14.0, -46.0, shut) + lerpf(-7.0, 9.0, blowing) if sound_on else -80.0
+	birds.volume_db = lerpf(-20.0, -70.0, maxf(maxf(shut, night), smoothstep(0.0, 0.3, raining))) if sound_on else -80.0
+	# Rain is heard less under a roof, and from further in hardly at all; light rain gives way to the downpour.
+	var roofed := lerpf(0.0, -22.0, shut)
+	rain_sound.volume_db = linear_to_db(maxf(smoothstep(0.0, 0.35, raining) * (1.0 - smoothstep(0.55, 1.0, raining) * 0.7), 0.0001)) - 9.0 + roofed if sound_on else -80.0
+	downpour.volume_db = linear_to_db(maxf(smoothstep(0.4, 1.0, raining), 0.0001)) - 7.0 + roofed if sound_on else -80.0
+	# In fallout the counter ticks, wherever one stands; the ethereal sings, and is not heard far under ground.
+	geiger.volume_db = linear_to_db(maxf(float(sky_now["fallout"]), 0.0001)) - 6.0 if sound_on else -80.0
+	bowls.volume_db = linear_to_db(maxf(float(sky_now["ether"]), 0.0001)) - 9.0 + roofed * 0.6 if sound_on else -80.0
 
 # ---- meshing ----
+
+func _stream(delta: float) -> void:
+	# The country comes in round the player as they walk and is let go of behind them.
+	stream_wait -= delta
+	if not country or stream_wait > 0.0:
+		return
+	stream_wait = 0.25
+	var d: Dictionary = terrain.stream(pos, RING, false)
+	var fresh: Array = d["mesh"]
+	for c in fresh:
+		_want(c)
+	if not fresh.is_empty():
+		_sort_queue()
+	var gone := {}
+	for c: Vector2i in d["gone"]:
+		gone[c] = true
+	if not gone.is_empty():
+		for c: Vector3i in meshes.keys():
+			if gone.has(Vector2i(c.x, c.z)):
+				_forget(c)
+	# The sea, its mist and the wet of its shore go where the player goes.
+	pond_at = Vector3(pos.x, water_y, pos.z)
+	water.position = pond_at
+	low_mist.position = Vector3(pos.x, water_y + 30.0, pos.z)
+	material.set_shader_parameter("pond", Vector4(pos.x, water_y, pos.z, 1.0e6))
+
+func _forget(c: Vector3i) -> void:
+	var mi: MeshInstance3D = meshes.get(c)
+	if mi != null:
+		total_triangles -= int(mi.get_meta("triangles", 0))
+		mi.queue_free()
+	meshes.erase(c)
+	surfaces.erase(c)
+	stamps.erase(c)
+	coarse_due.erase(c)
+	_drop_grass(c)
+	_uproot(c)
 
 func _want(c: Vector3i) -> void:
 	if not queued.has(c):
@@ -752,6 +1343,8 @@ func _arrays(d: Dictionary) -> Array:
 	arrays[Mesh.ARRAY_VERTEX] = d["vertices"]
 	arrays[Mesh.ARRAY_NORMAL] = d["normals"]
 	arrays[Mesh.ARRAY_COLOR] = d["colors"]
+	arrays[Mesh.ARRAY_TEX_UV] = d["covers"] # x: how roofed over, for the ground's shader; y: how much diamond
+	arrays[Mesh.ARRAY_CUSTOM0] = d["ores"]
 	arrays[Mesh.ARRAY_INDEX] = d["indices"]
 	return arrays
 
@@ -766,13 +1359,18 @@ func _mesh_now(c: Vector3i) -> void:
 		if mi != null:
 			mi.queue_free()
 			meshes.erase(c)
+		surfaces.erase(c)
 		_drop_grass(c)
 		_uproot(c)
 		return
+	# Kept until the coarser versions are made from it, so the grass, the plants and they do not each have the
+	# chunk's surface worked out again (3 ms a time, on this thread).
+	surfaces[c] = d
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(d))
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(d), [], {}, ORE_FORMAT)
 	if mi == null:
 		mi = MeshInstance3D.new()
+		mi.layers = 3 # the second is what the rain is stopped by (`rain_roof`)
 		mi.material_override = material
 		add_child(mi)
 		meshes[c] = mi
@@ -793,7 +1391,9 @@ func _mesh_now(c: Vector3i) -> void:
 # different levels still meet; the odd version that did move an edge is left out. Made on other threads once a chunk has stopped changing.
 static func _coarsen(arrays: Array, out: Dictionary) -> void:
 	var im := ImporterMesh.new()
-	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var plain := arrays.duplicate() # the ores are nothing to the simplifier, and it does not know their format
+	plain[Mesh.ARRAY_CUSTOM0] = null
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, plain)
 	im.generate_lods(60.0, 25.0, [])
 	var lods := {}
 	var edge := _open_edge(arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_VERTEX])
@@ -813,6 +1413,10 @@ static func _open_edge(indices: PackedInt32Array, verts: PackedVector3Array) -> 
 			if not open.erase([b, a]):
 				open[[a, b]] = true
 	return open
+
+func _surface(c: Vector3i) -> Dictionary:
+	# A chunk's surface: as it was last made if that is still to hand, else worked out again.
+	return surfaces[c] if surfaces.has(c) else terrain.mesh(c)
 
 func _start(kind: String, c: Vector3i, out: Dictionary, work: Callable) -> void:
 	jobs.append({"id": WorkerThreadPool.add_task(work), "kind": kind, "chunk": c, "stamp": int(stamps.get(c, 0)), "out": out})
@@ -835,7 +1439,7 @@ func _tend_jobs() -> void:
 				_plant(c, j["out"]["buffer"])
 				if not fresh: # the ground has changed since: this is nearer right than what was there, and again
 					meshes[c].remove_meta("bare")
-					var again: Dictionary = terrain.mesh(c)
+					var again: Dictionary = _surface(c)
 					if not again.is_empty():
 						_grow_grass(c, again)
 		elif j["kind"] == "plants":
@@ -847,15 +1451,16 @@ func _tend_jobs() -> void:
 		elif fresh and meshes.has(c):
 			coarse_done = true
 			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j["out"]["arrays"], [], j["out"]["lods"])
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j["out"]["arrays"], [], j["out"]["lods"], ORE_FORMAT)
 			meshes[c].mesh = mesh
-	if jobs.size() >= JOBS_MOST or not queue.is_empty():
+	if jobs.size() >= JOBS_MOST or _making():
 		return
 	var now := Time.get_ticks_msec()
 	for c in coarse_due:
 		if coarse_due[c] <= now:
 			coarse_due.erase(c)
-			var d: Dictionary = terrain.mesh(c)
+			var d: Dictionary = _surface(c)
+			surfaces.erase(c) # it has stopped changing: nothing more will ask for it soon
 			if not d.is_empty():
 				var arrays := _arrays(d)
 				var out := {"arrays": arrays}
@@ -870,12 +1475,40 @@ func _exit_tree() -> void:
 	jobs.clear()
 
 func _edited(chunks: Array) -> void:
-	# What was just changed is meshed at once, so the hole is there the frame it is dug.
-	for c in chunks:
+	# What was just changed is meshed at once, so the hole is there the frame it is dug: but no more of it at
+	# once than EDIT_MS, nearest first. A wide brush over the corner of eight chunks was a 40 ms frame; what is
+	# left is meshed first in the frames after.
+	var from := Time.get_ticks_usec()
+	var near := chunks.duplicate()
+	near.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+		return _chunk_middle(a).distance_squared_to(pos) < _chunk_middle(b).distance_squared_to(pos))
+	var later := []
+	for c in near:
+		if Time.get_ticks_usec() - from > int(EDIT_MS * 1000.0):
+			later.append(c)
+			continue
 		queued.erase(c)
 		queue.erase(c)
 		_mesh_now(c)
+	later.reverse() # the nearest of them last, so first off the queue
+	_soon(later)
 	# Anything resting on ground that has changed may no longer be resting.
+	for b in boulders:
+		b["still"] = false
+
+func _making() -> bool:
+	# Whether the ground is still being made, or a great part of it made again: grass, plants and the count of
+	# frames wait for that. A few chunks waiting after a dig or a slump are not it, and with ground on the move
+	# there nearly always are a few.
+	return queue.size() > 24
+
+func _soon(chunks: Array) -> void:
+	# Ground that moved of itself: meshed next, ahead of anything else waiting, within what a frame may spend
+	# on meshing. A slump over the corner of eight chunks, all meshed there and then, was a 25 ms tick.
+	for c in chunks:
+		queue.erase(c)
+		queued[c] = true
+		queue.append(c)
 	for b in boulders:
 		b["still"] = false
 
@@ -892,19 +1525,29 @@ func _disturb(at: Vector3, r: float) -> void:
 
 func _settle() -> void:
 	# A few rounds at each site every few ticks, so a pit's sides are seen to fall in over a second or two.
-	for i in range(settling.size() - 1, -1, -1):
-		var site: Dictionary = settling[i]
+	# No more of it in a tick than SETTLE_MS: with a dozen sites sliding at once it was 15 ms a tick and more,
+	# the frames fell behind, and each slow frame owed more ticks. Sites that do not get their turn keep it for
+	# the next tick, so heavy digging slumps a little later and the game does not slow.
+	var from := Time.get_ticks_usec()
+	for site: Dictionary in settling:
 		site["wait"] -= 1
+	for n in settling.size():
+		if settling.is_empty() or Time.get_ticks_usec() - from > int(SETTLE_MS * 1000.0):
+			break
+		settle_next = settle_next % settling.size()
+		var site: Dictionary = settling[settle_next]
 		if site["wait"] > 0:
+			settle_next += 1
 			continue
 		site["wait"] = SETTLE_EVERY
 		site["calls"] += 1
 		var changed: Array = terrain.settle(site["at"], site["r"], SETTLE_ROUNDS)
 		if changed.is_empty() or site["calls"] > 400:
-			settling.remove_at(i)
+			settling.remove_at(settle_next)
 		else:
+			settle_next += 1
 			slumps += 1
-			_edited(changed)
+			_soon(changed)
 
 # ---- grass ----
 
@@ -1005,6 +1648,7 @@ func _lay_out_grass(d: Dictionary, out: Dictionary) -> void:
 	var verts: PackedVector3Array = d["vertices"]
 	var normals: PackedVector3Array = d["normals"]
 	var colors: PackedColorArray = d["colors"]
+	var covers: PackedVector2Array = d["covers"]
 	var indices: PackedInt32Array = d["indices"]
 	# A tuft to each triangle, somewhere on the triangle itself, so its root is on the ground whatever the slope and
 	# never out past a lip. In an order with no pattern to it, so drawing only the first so many thins it evenly.
@@ -1018,7 +1662,9 @@ func _lay_out_grass(d: Dictionary, out: Dictionary) -> void:
 		var turf := minf(colors[i].r, minf(colors[j].r, colors[k].r))
 		if turf < 0.3 + 0.6 * _scatter((verts[i] + verts[j] + verts[k]) / 3.0, 53):
 			continue
-		if minf(normals[i].y, minf(normals[j].y, normals[k].y)) < 0.8 or water_over(verts[i]) > 0.0:
+		if minf(normals[i].y, minf(normals[j].y, normals[k].y)) < 0.8 or _drowned(verts[i]):
+			continue
+		if covers[i].x > 0.5: # none under a roof, where the ground's shader lays earth
 			continue
 		spots.append(Vector2(_scatter((verts[i] + verts[j] + verts[k]) / 3.0, 41), t))
 	spots.sort()
@@ -1103,7 +1749,7 @@ func _thin(g: MultiMeshInstance3D, far: float) -> void:
 func _tend_grass(delta: float) -> void:
 	# Grass comes and goes with distance, a chunk a look so it never costs a frame.
 	grass_wait -= delta
-	if grass_wait > 0.0 or not queue.is_empty():
+	if grass_wait > 0.0 or _making():
 		return
 	grass_wait = 0.08
 	# The nearest without any goes first, so what is underfoot is never the last to grow.
@@ -1122,7 +1768,7 @@ func _tend_grass(delta: float) -> void:
 			best = far
 			next = c
 	if next != null and jobs.size() < JOBS_MOST:
-		var d: Dictionary = terrain.mesh(next)
+		var d: Dictionary = _surface(next)
 		if d.is_empty():
 			meshes[next].set_meta("bare", true)
 		else:
@@ -1262,7 +1908,7 @@ func _scatter_plants(d: Dictionary, out: Dictionary) -> void:
 			if roll >= 0.0:
 				continue
 			var turf := colors[i].r
-			if (kind[2] == 0 and turf < 0.75) or water_over(at) > 0.0:
+			if (kind[2] == 0 and turf < 0.75) or _drowned(at):
 				break
 			# Kinds keep to patches of their own.
 			if _patch(at.x * 0.09 + k * 17.3, at.z * 0.09 - k * 9.1) * 0.75 + _patch(at.x * 0.4 + k * 5.0, at.z * 0.4) * 0.25 < 1.0 - kind[4] * 1.15:
@@ -1328,24 +1974,35 @@ func _uproot(c: Vector3i) -> void:
 func _tend_plants(delta: float) -> void:
 	# The nearest chunk that has none yet, or whose ground has changed.
 	plant_wait -= delta
-	if plant_wait > 0.0 or not queue.is_empty() or jobs.size() >= JOBS_MOST:
+	# One place among the jobs is the plants' own: with ground on the move all the time (a long dig, slumping) the
+	# grass and coarser ground being made again took every one, and the plants beyond what stood at the start
+	# never came.
+	if plant_wait > 0.0 or _making() or (jobs.size() >= JOBS_MOST and not planting.is_empty()) or jobs.size() > JOBS_MOST:
 		return
 	plant_wait = 0.05
-	var best := PLANTS_FAR
+	var best := PLANTS_FAR * 2.0
 	var next = null
 	var across: float = terrain.chunk_size()
 	var from: Vector3 = pos - Vector3.ONE * across * 0.5
+	# Turn about: the nearest that needs it, then the nearest that has none at all. Ground on the move near the
+	# player (a long dig, slumping) kept its own chunks for ever the nearest wanting their plants set again, and
+	# those further off that had never had any went without.
+	plant_turn = not plant_turn
 	for c in meshes:
 		if planting.has(c) or (plants.has(c) and not plants_old.has(c)):
 			continue
 		var far := (Vector3(c) * across).distance_to(from)
+		if far >= PLANTS_FAR:
+			continue
+		if plant_turn and plants.has(c):
+			far += PLANTS_FAR
 		if far < best:
 			best = far
 			next = c
 	if next == null:
 		return
 	plants_old.erase(next)
-	var d: Dictionary = terrain.mesh(next)
+	var d: Dictionary = _surface(next)
 	if d.is_empty():
 		_set_plants(next, PLANTS.map(func(_k: Array) -> PackedFloat32Array: return PackedFloat32Array()))
 		return
@@ -1371,7 +2028,7 @@ func _govern(delta: float) -> void:
 	# The 3D view is drawn at as much of the window's resolution as keeps the game smooth on this machine and
 	# sharpened up to size; the help and the dot stay at full size. As main.gd's does it: down at once, by as
 	# much as the frame rate says is wanted, back up a step only after it has run well for a while.
-	if not governed or not queue.is_empty():
+	if not governed or _making():
 		gov_t = 0.0
 		gov_n = 0
 		return
@@ -1397,7 +2054,10 @@ func _govern(delta: float) -> void:
 func _draw_at(share: float) -> void:
 	gov_scale = share
 	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	# Sharpened up to size by the machine's own scaler where there is one (Apple's is a little quicker than FSR
+	# and as good; its temporal one is far slower at this size).
+	var sharpen := Viewport.SCALING_3D_MODE_METALFX_SPATIAL if RenderingServer.get_current_rendering_driver_name() == "metal" else Viewport.SCALING_3D_MODE_FSR
+	vp.scaling_3d_mode = sharpen if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = share
 	vp.msaa_3d = Viewport.MSAA_DISABLED # over this much grass it cost more than anything else in the picture
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -1421,7 +2081,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				lamp.visible = not lamp.visible
 			KEY_G:
 				env.sdfgi_enabled = not env.sdfgi_enabled
-				env.ssil_enabled = not env.sdfgi_enabled
 			KEY_F:
 				env.volumetric_fog_enabled = not env.volumetric_fog_enabled
 				_air()
@@ -1432,23 +2091,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				eyes.auto_exposure_enabled = not eyes.auto_exposure_enabled
 			KEY_N:
 				camera_motion = not camera_motion
+			KEY_T when not online: # in a world a server keeps, the weather is the server's
+				weather_next()
+			KEY_K when not online: # and the hour
+				day_runs = not day_runs
 			KEY_M:
 				sound_on = not sound_on
 			KEY_B when not online: # boulders are not shared yet
 				throw_boulder(_eye() + _look() * 1.2, _look() * THROW + vel, randf_range(0.3, 0.65))
+				body.act(TerrainFigure.THROW)
 			KEY_R:
 				governed = not governed
 				_draw_at(1.0)
 			KEY_F1:
 				help.visible = not help.visible
-			KEY_1:
-				fill_with = 0
-			KEY_2:
-				fill_with = 1
-			KEY_3:
-				fill_with = 2
-			KEY_4:
-				fill_with = 3
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				fill_with = event.physical_keycode - KEY_1
 			KEY_BRACKETLEFT:
 				brush = maxf(brush - 0.25, 0.5)
 			KEY_BRACKETRIGHT:
@@ -1474,8 +2132,9 @@ func _tools(delta: float) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or act_wait > 0.0:
 		return
 	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	var fill := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	var smooth := Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+	# E and Z as well: a trackpad has a two-finger click for the right button and nothing for the middle one.
+	var fill := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E)
+	var smooth := Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z)
 	var flatten := Input.is_physical_key_pressed(KEY_Q)
 	if not (dig or fill or smooth or flatten):
 		return
@@ -1488,17 +2147,35 @@ func _tools(delta: float) -> void:
 	act_wait = 0.12
 	var under: int = terrain.material_under(hit + Vector3.UP * 0.3, 2.0)
 	if dig:
+		# A blow takes as long as what it strikes is hard: earth is quick, rock is work, metal more.
+		# Hard ground takes several: each rings and jars, and only the last brings it away.
+		var need: float = terrain.effort(hit, brush)
+		if hit.distance_to(dig_at) > brush:
+			dig_at = hit
+			dig_done = 0.0
+		act_wait = minf(need, 0.5)
+		dig_done += act_wait
+		body.act(TerrainFigure.DIG)
+		if dig_done < need - 0.01:
+			_play(dig_sound, -15.0, (1.25 + (under - 2) * 0.06) * randf_range(1.05, 1.2))
+			dig_note = "Hard going: %d%%" % int(dig_done / need * 100.0)
+			dig_note_for = 0.8
+			return
+		dig_done = 0.0
+		dig_at = Vector3.INF
 		_edited(terrain.dig(hit, brush))
 		_disturb(hit, brush + 5.0)
 		# Rock rings higher than soil.
-		_play(dig_sound, -9.0, 1.25 if under == 2 else (0.8 if under == 3 else 0.95))
+		_play(dig_sound, -9.0, 0.8 if under == 3 else (0.95 if under < 2 else 1.25 + (under - 2) * 0.06))
+		body.act(TerrainFigure.DIG)
 	elif fill:
 		# Back from the surface a little, so the new ground stands on the old and not in the player.
 		var at := hit - dir * brush * 0.4
-		if at.distance_to(pos + Vector3.UP * _height() * 0.5) > brush + 1.0:
+		if at.distance_to(pos + Vector3.UP * _height() * 0.5) > brush + 1.0 and terrain.bag()[fill_with] >= 0.5:
 			_edited(terrain.fill(at, brush, fill_with))
 			_disturb(at, brush + 5.0)
 			_play(fill_sound, -10.0, 1.2 if fill_with == 2 else 0.9)
+			body.act(TerrainFigure.FILL)
 	elif flatten:
 		# Level with the player's own feet, so holding it while walking lays a path.
 		_edited(terrain.flatten(Vector3(hit.x, pos.y, hit.z), brush * 1.6, fill_with, 0.6))
@@ -1513,13 +2190,23 @@ func _physics_process(delta: float) -> void:
 	if online:
 		_together()
 		return
+	var t := Time.get_ticks_usec()
 	_boulders(delta)
+	t = _took("boulders", t)
 	_settle()
+	t = _took("slumping", t)
 	# The body is moved by the extension, with the code the server moves players by (crates/terrain/src/body.rs).
 	# It asks the terrain itself and not the mesh, so there is ground to stand on before any of it is drawn.
 	var state := {"pos": pos, "vel": vel, "on_ground": on_ground, "crouching": crouching, "swimming": swimming,
 		"climbing": climbing, "climb_from": climb_from, "climb_to": climb_to, "climb_t": climb_t}
 	_moved(terrain.step_body(state, _keys(), yaw, pitch, _rocks_near(), delta), delta)
+	_took("body", t)
+
+func _took(what: String, from: int) -> int:
+	# Where the game's own time goes, for tools/soak_terrain.gd: microseconds by part, since it last looked.
+	var now := Time.get_ticks_usec()
+	spent[what] = int(spent.get(what, 0)) + now - from
+	return now
 
 func _keys() -> int:
 	# What is held down, as the extension wants it (`TerrainWorld.net_step`).
@@ -1532,16 +2219,16 @@ func _keys() -> int:
 				keys |= k[1]
 	if Input.is_physical_key_pressed(KEY_CTRL):
 		keys |= 32
-	if Input.is_physical_key_pressed(KEY_SHIFT):
+	if Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.5:
 		keys |= 64
 	if lamp.visible:
 		keys |= 2048
 	if online and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and act_wait <= 0.0:
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			keys |= 128
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E):
 			keys |= 256
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z):
 			keys |= 512
 		if Input.is_physical_key_pressed(KEY_Q):
 			keys |= 1024
@@ -1574,6 +2261,8 @@ func _moved(b: Dictionary, delta: float) -> void:
 	if b["landed"] > 3.0:
 		# Landed: the knees take it, and it is heard.
 		fall_speed = b["landed"]
+		if fall_speed > FALL_HARMS:
+			harm((fall_speed - FALL_HARMS) * 8.0)
 		dip_vel = -minf(fall_speed * 0.22, 2.2)
 		_footstep(clampf(-16.0 + fall_speed, -16.0, -3.0), 0.85)
 		stride = 0.0
@@ -1651,6 +2340,12 @@ func _hear_op(op: Dictionary) -> void:
 	if far > 40.0:
 		return
 	var quiet := -far * 0.6
+	# Whoever stands within reach of it is taken to have done it, and swings.
+	for id in people:
+		var who: Node3D = people[id]
+		if who.position.distance_to(op["at"]) < REACH + float(op["radius"]) + 1.0 and int(op["what"]) <= 1:
+			(who.get_node("Body") as TerrainFigure).act(TerrainFigure.DIG if int(op["what"]) == 0 else TerrainFigure.FILL)
+			break
 	match int(op["what"]):
 		0:
 			var under: int = terrain.material_under(op["at"], 4.0)
@@ -1667,14 +2362,22 @@ func _show_others(now: Array) -> void:
 			people[id] = _make_person(id)
 		var who: Node3D = people[id]
 		var tall := CROUCH if o["crouching"] else STAND
-		who.position = o["pos"]
+		# Nothing says how they move but where they are from one telling to the next: how fast over the ground,
+		# and whether there is ground or water under them.
+		var at: Vector3 = o["pos"]
+		var step := get_process_delta_time()
+		var gone: Vector3 = at - who.position
+		var speed := lerpf(float(who.get_meta("speed", 0.0)), Vector2(gone.x, gone.z).length() / maxf(step, 0.001), 0.2)
+		who.set_meta("speed", speed)
+		var wet := water_over(at + Vector3.UP * 1.0) > 0.0
+		var under: float = terrain.raycast(at + Vector3.UP * 0.5, Vector3.DOWN, 1.3)
+		var figure := who.get_node("Body") as TerrainFigure
+		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet, false)
+		who.position = at
 		who.rotation.y = o["yaw"]
-		who.get_node("Body").scale.y = tall / STAND
-		who.get_node("Body").position.y = tall * 0.5
-		who.get_node("Head").position.y = tall - 0.2
-		who.get_node("Head").rotation.x = o["pitch"]
-		who.get_node("Name").position.y = tall + 0.35
-		who.get_node("Lamp").position.y = tall - 0.1
+		who.get_node("Name").position.y = tall + 0.3
+		who.get_node("Lamp").position.y = tall - 0.25
+		who.get_node("Lamp").rotation.x = o["pitch"]
 		who.get_node("Lamp").visible = o["lamp"]
 	for id in people.keys():
 		if not here.has(id):
@@ -1682,29 +2385,11 @@ func _show_others(now: Array) -> void:
 			people.erase(id)
 
 func _make_person(id: int) -> Node3D:
-	# A plain figure for now: a body, a head with a peak to it that shows which way they look, a name and a lamp.
+	# The mannequin in a coat of their own colour, with a name over it and a lamp.
 	var who := Node3D.new()
-	var coat := StandardMaterial3D.new()
-	coat.albedo_color = Color.from_hsv(fmod(id * 0.381 + 0.65, 1.0), 0.42, 0.3)
-	coat.roughness = 0.9
-	var trunk := MeshInstance3D.new()
-	trunk.name = "Body"
-	var capsule := CapsuleMesh.new()
-	capsule.radius = RADIUS * 0.8
-	capsule.height = STAND
-	trunk.mesh = capsule
-	trunk.material_override = coat
-	who.add_child(trunk)
-	var head := Node3D.new()
-	head.name = "Head"
-	var peak := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.34, 0.07, 0.3)
-	peak.mesh = box
-	peak.position.z = -0.32
-	peak.material_override = coat
-	head.add_child(peak)
-	who.add_child(head)
+	var figure := TerrainFigure.new(STAND, Color.from_hsv(fmod(id * 0.381 + 0.65, 1.0), 0.42, 0.34))
+	figure.name = "Body"
+	who.add_child(figure)
 	var tag := Label3D.new()
 	tag.name = "Name"
 	tag.text = "Player %d" % id
@@ -1718,8 +2403,6 @@ func _make_person(id: int) -> Node3D:
 	light.shadow_enabled = false # one lamp that throws shadows is dear enough
 	light.position.z = -0.4
 	who.add_child(light)
-	for part: Node in [trunk, peak]:
-		part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	add_child(who)
 	return who
 
@@ -1858,17 +2541,118 @@ func _process(delta: float) -> void:
 	# The landing dip is a spring: down sharply, back up, settled in a third of a second.
 	dip_vel += (-dip * 160.0 - dip_vel * 18.0) * delta
 	dip = clampf(dip + dip_vel * delta, -0.5, 0.2)
+	var t := Time.get_ticks_usec()
 	_camera()
 	_under_water()
 	_tools(delta)
+	t = _took("camera and tools", t)
+	_stream(delta)
 	_mesh_some(MESH_MS)
+	t = _took("meshing", t)
+	_warmed()
 	_tend_jobs()
+	t = _took("finished jobs", t)
 	_tend_grass(delta)
+	t = _took("grass", t)
 	_tend_plants(delta)
+	t = _took("plants", t)
+	_weather(delta)
 	_light_air()
 	_govern(delta)
+	t = _took("light", t)
 	_listen(delta)
+	t = _took("listening", t)
+	_wellbeing(delta)
 	_help_line()
+	_took("words", t)
+
+## Hurt by so much. Health is the player's own affair for now: nothing of it goes to a server, so in a world
+## one keeps nobody falls for good (there is nowhere to put them: it says where everybody is).
+func harm(much: float) -> void:
+	if fallen > 0.0 or much <= 0.0:
+		return
+	health = maxf(health - much, 1.0 if online else 0.0)
+	hurt = clampf(hurt + much / 25.0, 0.25, 1.0)
+	unhurt_for = 0.0
+	if health <= 0.0:
+		fallen = 0.001
+		falls += 1
+
+func _wellbeing(delta: float) -> void:
+	# What the world does to the body, and the body's getting over it.
+	hurt = maxf(hurt - delta * 1.2, 0.0)
+	unhurt_for += delta
+	if fallen > 0.0:
+		# The picture goes dark, and they wake where they started.
+		fallen += delta
+		if fallen > 1.6 and health <= 0.0:
+			pos = start_pos
+			vel = Vector3.ZERO
+			health = 100.0
+			stamina = 100.0
+			breath = 100.0
+		if fallen > 3.2:
+			fallen = 0.0
+	else:
+		var running := Input.is_physical_key_pressed(KEY_SHIFT) and on_ground and Vector2(vel.x, vel.z).length() > WALK * 1.5
+		stamina = clampf(stamina + delta * (-9.0 if running else (14.0 if on_ground else 5.0)), 0.0, 100.0)
+		# A breath lasts so long with the head under, then the water does harm.
+		breath = clampf(breath + delta * 100.0 * (-1.0 / BREATH_SECS if underwater else 0.5), 0.0, 100.0)
+		if breath <= 0.0:
+			harm(14.0 * delta)
+		# Fallout does harm out in it and little under a roof: a reason to have dug somewhere to go.
+		var dose := float(sky_now["fallout"]) * (1.0 - shut)
+		if dose > 0.25:
+			harm(dose * 2.2 * delta)
+		if unhurt_for > 6.0:
+			health = minf(health + delta * 2.5, 100.0)
+		hud.warning = "Fallout: get under a roof" if dose > 0.25 else ("Out of breath" if breath < 25.0 and underwater else "")
+		dig_note_for -= delta
+		if hud.warning == "" and dig_note_for > 0.0:
+			hud.warning = dig_note
+		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active:
+			hud.warning = "Click to look around and dig.   Esc lets the mouse go, F1 shows every key."
+	hud.health = health
+	hud.wind = stamina
+	hud.breath = breath
+	hud.hurt = hurt
+	hud.dark = smoothstep(0.0, 1.2, fallen) * (1.0 - smoothstep(2.2, 3.2, fallen)) if fallen > 0.0 else 0.0
+	hud.bearing = rad_to_deg(-yaw)
+	hud.hour = "%02d:%02d" % [int(day * 24.0) % 24, int(day * 1440.0) % 60]
+	hud.sky = "%s, %s" % [weather_words(), moon_words()]
+	var top: float = terrain.raycast(Vector3(pos.x, UP_CHUNKS * terrain.chunk_size() - 0.5, pos.z), Vector3.DOWN, 80.0)
+	var under: float = UP_CHUNKS * terrain.chunk_size() - 0.5 - top - pos.y if top >= 0.0 else 0.0
+	hud.where = "%d east, %d south, %s" % [roundi(pos.x), roundi(pos.z), "%d under ground" % roundi(under) if under > 2.5 else "%d up" % roundi(pos.y)]
+	# What is carried: whatever there is any of, and what is in hand to build with.
+	var carried: PackedFloat32Array = terrain.bag()
+	var worth := 0.0
+	hud.bag.clear()
+	for k in carried.size():
+		worth += carried[k] * WORTH[k]
+		if carried[k] >= 0.5 or k == fill_with:
+			hud.bag.append({"name": "%d %s" % [k + 1, MATERIALS[k]], "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
+	hud.worth = int(worth)
+	hud.marks.clear()
+	for id in people:
+		var to: Vector3 = people[id].position - pos
+		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.z)), "colour": Color(0.55, 0.85, 1.0)})
+
+func weather_words() -> String:
+	var raining: float = sky_now["rain"]
+	var cloud: float = sky_now["cloud"]
+	if sky_now["fallout"] > 0.3:
+		return "fallout"
+	var said := "storm" if storming and raining > 0.5 else ("heavy rain" if raining > 0.6 else ("rain" if raining > 0.2 else ("drizzle" if raining > 0.02 else ("overcast" if cloud > 0.75 else ("cloudy" if cloud > 0.35 else "fair")))))
+	if sky_now["mist"] > 0.45 and raining < 0.02:
+		said += ", misty"
+	if sky_now["wind"] > 0.65:
+		said += ", windy"
+	if sky_now["ether"] > 0.3:
+		said = "ethereal, " + said
+	return said
+
+func moon_words() -> String:
+	return ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"][int(fposmod(moon * 8.0 + 0.5, 8.0))]
 
 func _camera() -> void:
 	var eye := _eye()
@@ -1888,9 +2672,10 @@ func _camera() -> void:
 	else:
 		camera.position = eye
 	camera.look_at(camera.position + look, Vector3.UP)
-	body.visible = third_person
-	body.scale = Vector3(1.0, _height() / STAND, 1.0)
-	body.position = pos + Vector3.UP * (_height() * 0.5)
+	body.shadow_only(not third_person)
+	body.position = pos
+	body.rotation.y = yaw
+	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing)
 	lamp.position = eye + look * 0.3 + Vector3.UP * 0.1
 
 func _under_water() -> void:
@@ -1909,10 +2694,10 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right fill  Middle smooth  Q flatten  1-4 material  [ ] brush\nB boulder  V view  L lamp  , . time of day  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material  [ ] brush\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
-		"  bounce light off" if not env.sdfgi_enabled else "",
+		"  traced bounce light" if env.sdfgi_enabled else "",
 		"  %d boulders" % boulders.size() if not boulders.is_empty() else "",
-		int(shut * 100.0), last_step if last_step != "" else "nothing yet"]
+		int(shut * 100.0), last_step if last_step != "" else "nothing yet", weather_words(), moon_words()]

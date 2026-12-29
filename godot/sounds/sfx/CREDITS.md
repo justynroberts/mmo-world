@@ -34,6 +34,11 @@ Downloaded 2026-10-25.
 | `bell.ogg` | 0-9 s, faded over the last 2.5 s | Church bell.wav | Audeption | <https://freesound.org/people/Audeption/sounds/425172/> | CC0 1.0 |
 | `chime.ogg` | 0.4-2.4 s | Small Bell | NachtmahrTV | <https://freesound.org/people/NachtmahrTV/sounds/553214/> | CC0 1.0 |
 | `splash.ogg` | 5.5-6.1 s | Splashing Stomps Impacts Shallow Water | ChristopherJngs | <https://freesound.org/people/ChristopherJngs/sounds/861370/> | CC0 1.0 |
+| `thunder_1.ogg` | 1.25-9 s, stereo, high-passed at 25 Hz, faded out over 3-5 s, -15 LUFS (far ones -18) | THunder_recorded_2021_Summer_02.wav | benmerrill328 | <https://freesound.org/people/benmerrill328/sounds/613276/> | CC0 1.0 |
+| `thunder_2.ogg` | 0-16 s, stereo, high-passed at 25 Hz, faded out over 3-5 s, -15 LUFS (far ones -18) | big thunder.wav | sdholmes | <https://freesound.org/people/sdholmes/sounds/128343/> | CC0 1.0 |
+| `thunder_3.ogg` | 4.25-13 s, stereo, high-passed at 25 Hz, faded out over 3-5 s, -15 LUFS (far ones -18) | thunder 01.wav | denalwa | <https://freesound.org/people/denalwa/sounds/472480/> | CC0 1.0 |
+| `thunder_far_1.ogg` | 1-17 s, stereo, high-passed at 25 Hz, faded out over 3-5 s, -15 LUFS (far ones -18) | Booming Thunder in Distance | Fugeni | <https://freesound.org/people/Fugeni/sounds/559804/> | CC0 1.0 |
+| `thunder_far_2.ogg` | 0.3-16 s, stereo, high-passed at 25 Hz, faded out over 3-5 s, -15 LUFS (far ones -18) | Distant Thunder Clap_Gentle.wav | mikala_oidua | <https://freesound.org/people/mikala_oidua/sounds/347562/> | CC0 1.0 |
 | `click.ogg` | the first click | `metalClick` from RPG Audio | Kenney | <https://kenney.nl/assets/rpg-audio> | CC0 1.0 |
 
 The CC BY recording (`step_water_1..6`) needs this attribution wherever the game's credits are shown:

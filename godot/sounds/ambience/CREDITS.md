@@ -17,6 +17,9 @@ CC0 sources need no credit, but they are listed here too.
 | `night.ogg` (owl) | CricketsandTawnyOwl.wav | raoul_slayer | <https://freesound.org/people/raoul_slayer/sounds/203598/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `wind.ogg` | Wind singing in the mountain, some night cricket in background | felix.blume | <https://freesound.org/people/felix.blume/sounds/165526/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `rain.ogg` | light forest rain.wav | tim.kahn | <https://freesound.org/people/tim.kahn/sounds/169031/> | **CC-BY** 4.0 (<https://creativecommons.org/licenses/by/4.0/>) |
+| `downpour.ogg` | Heavy Rain loop | HenKonen | <https://freesound.org/people/HenKonen/sounds/797665/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
+| `geiger.ogg` | Geiger_Tick_Low.wav | JustLaz | <https://freesound.org/people/JustLaz/sounds/616516/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
+| `bowls.ogg` | Sound Bath sound clip (crystal singing bowls and a gong) | BesoandAdele | <https://freesound.org/people/BesoandAdele/sounds/776415/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `fire.ogg` | Campfire 02 | HECKFRICKER | <https://freesound.org/people/HECKFRICKER/sounds/729396/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
 | `town.ogg` | Sehusa Fest Medieval Crowd.wav | inchadney | <https://freesound.org/people/inchadney/sounds/40133/> | **CC-BY** 4.0 (<https://creativecommons.org/licenses/by/4.0/>) |
 | `town.ogg` (cart) | G52-05-Ox Cart.wav | craigsmith | <https://freesound.org/people/craigsmith/sounds/437078/> | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) |
@@ -46,6 +49,9 @@ stereo (quality 3).
 | `night.ogg` | crickets 4-98 s (88 s); two tawny owl calls (29.5 s and 87 s of the owl recording, band-passed 600-1250 Hz and gated so only the hoots come through) laid in at 18 s and 62 s | 6 s | 60 Hz-9 kHz | -22.7 LUFS |
 | `wind.ogg` | 10-98 s (80 s) | 8 s | high-pass 40 Hz | -19.7 LUFS |
 | `rain.ogg` | 200-286 s (80 s) | 6 s | 100 Hz-6 kHz | -16.8 LUFS |
+| `downpour.ogg` | 10-96 s (80 s), 44.1 kHz, for the voxel demo's heavy rain | 6 s | high-pass 60 Hz | -17 LUFS |
+| `geiger.ogg` | 5-71 s (62 s), for the voxel demo's fallout | 4 s | high-pass 50 Hz | -24 LUFS |
+| `bowls.ogg` | 2-38 s (31 s), for the voxel demo's ethereal weather | 5 s | high-pass 50 Hz | -22 LUFS |
 | `fire.ogg` | 30-109 s (75 s) | 4 s | high-pass 40 Hz | -28.7 LUFS |
 | `town.ogg` | crowd 8-99 s (85 s), high-passed at 150 Hz to drop a low hum; ox cart (6-26 s) at 15 s and distant horses on cobbles (4.2-19 s, after the slate) at 55 s, both low-passed at 3.5 kHz and well down in the mix | 6 s | 150 Hz-9 kHz | -18.9 LUFS |
 | `market.ogg` | 222-316 s (88 s), the medieval marketplace part | 6 s | 80 Hz-10 kHz | -18.5 LUFS |

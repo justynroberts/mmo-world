@@ -13,7 +13,7 @@ An offline, playable slice. No server code has changed.
 
 - `crates/terrain`: smooth voxel ground. A signed distance field in sparse 32-voxel chunks,
   deterministic edits (dig, fill, paint, smooth, flatten), slumping of loose ground, surface nets
-  meshing, sampling, raycast and push-out. No dependencies. 25 tests.
+  meshing, sampling, raycast and push-out. No dependencies. 30 tests.
 - `crates/godot-ext/src/terrain_world.rs`: `TerrainWorld`, the crate as a Godot class in the
   existing `mmo_godot` extension.
 - `godot/terrain_demo.tscn` with `godot/scripts/terrain_demo.gd`: walk, run, jump, crouch, climb
@@ -27,10 +27,11 @@ An offline, playable slice. No server code has changed.
 ```sh
 scripts/build_godot.sh release               # builds the extension into godot/bin
 godot --path godot --import                  # once, to import the textures
-godot --path godot godot/terrain_demo.tscn
+godot --path godot terrain_demo.tscn
 cargo test -p terrain --release
 godot --headless --path godot --script res://tools/check_terrain.gd
 godot --path godot --resolution 2560x1500 --script res://tools/bench_terrain.gd -- --governed 1 --only plain   # frame times
+godot --path godot --resolution 1280x720 --script res://tools/soak_terrain.gd -- --secs 300    # the bake-in, below
 ```
 
 ## Never yet tried
@@ -54,6 +55,16 @@ sound. The PRD's engine gate (stay on Godot or move to Unreal) waits on seeing i
 - Plants and rocks: `PLANTS` in `terrain_demo.gd`, instanced by chunk on worker threads. The scans' leaf cut-outs come
   as a separate Alpha picture and must be put into the colour one, or leaves are black. Thin leaves with `_pluck`,
   never the mesh simplifier. Rocks turn the body aside (`_rocks_near`, not online) but boulders roll through them.
+- Bounce light: SDFGI is off unless G is pressed. It cost 3 ms a frame and, whatever was in view, a frame of 30 to
+  50 ms every time its cascades moved with the player (about one frame in twenty while running). In its place
+  (`_fill`): more of the sky's light, part of it the sun's colour as if come off the ground, turned down by how shut
+  in the player is; and `mesh.rs` `cover` says of each vertex how roofed over it is (five columns, eight heights),
+  which the ground shader darkens by (`roof_dark`) and uses to lay earth and rubble, not turf, on a cave's floor.
+- Caves: the tunnel is roughened in `demo.rs` (hollows, pits, shelves); rock is laid two ways in patches with beds
+  of other colour and wet streaks under a roof, and has next to no sky reflection there. The mist keeps above the
+  ground (`terrain_mist.gdshader` reads the ground's height from the flow map), where it once drew rings down the
+  tunnel. Eye adaptation is held back in the dark (`auto_exposure_min_sensitivity`), so a cave is dim, and the lamp
+  (L) is worth having.
 - Finish (key C turns it off): `_grade`, `terrain_finish.gdshader`. The PRD's default is no vignette.
 
 ## Together (2026-12-27)
@@ -86,25 +97,237 @@ scripts/check_together.sh [PICTURES DIR]          # three copies of the game; dr
   leaves the file alone. Players, and ground still slumping when it stopped, are not kept.
 
 Not done: digging shows after the trip to the server and back; plants'
-rocks are not in the way online, and boulders are not thrown; everybody is told of everybody (32 at most, `PEOPLE_MOST`:
-that is what fits one packet, not a limit of the design; telling each of those near them would lift it); no names, accounts or ownership; nothing to do with the engine's own server yet.
+rocks are not in the way online, and boulders are not thrown; each player is told of the 31 nearest others (`PEOPLE_MOST`: what fits one packet); a server takes 32 unless `Server::most` is raised, which nothing but the load sweep does yet (see How many can play); no names, accounts or ownership; nothing to do with the engine's own server yet.
+
+## Weather, the day and the moon (2026-12-28)
+
+`crates/terrain/src/weather.rs` is the weather, the hour and the moon as plain arithmetic on (seed, seconds),
+so the server and every client have the same sky with nothing sent: online the seconds are the server's tick
+(`net_step`'s `tick`), offline a clock of the demo's own that starts at a clear moment. `TerrainWorld` gives
+it to Godot as `weather`, `strike`, `hour` and `weather_when` (the next moment of a kind, which is how the T
+key moves on). A test pins its bits and its shares: cloud half the time, rain 22%, storm 10%, about 57
+strokes of lightning an hour over the day, fallout and the ethereal about 8% each.
+
+- **Fronts**: cloud, rain past `RAIN_FROM`, storm past `STORM_FROM`, wind and mist. The sky greys over
+  (`terrain_air.gdshaderinc` `overcast`, `gloom`), the sun dims, fog thickens, grass and leaves blow harder,
+  the ground wets over 25 s and dries over 150, with puddles and rain rings on level open ground and on the
+  pond. Rain is 18,000 GPU particles stopped by a height field of the ground, so none falls in a cave.
+- **Lightning**: `strike(seed, second)` gives each stroke's bearing and distance; the one shadowed lamp is
+  borrowed for the flash, a ragged bolt is drawn, the cloud glows, and thunder comes `far / 343` s later.
+- **The day runs** (`DAY` = 20 minutes, starting on the evening the game opens on) and the moon goes round
+  in 8 days: stars, a moon lit as a ball so she waxes and wanes, and moonlight from the same lamp once the
+  sun is down, by how full she is. `,` `.` still put the hour on or back offline; K stops the clock.
+- **Strange weather**, seldom and one at a time. Fallout: a sick green sky and air, ash alight coming down,
+  dust that settles glowing on the ground and is a minute and a half going, a Geiger counter ticking.
+  The ethereal: lights in the sky (curtains, green low and violet high), veins of light wandering over the
+  ground, the tips of the grass alight, motes rising, singing bowls.
+- Shader globals (`project.godot` `[shader_globals]`): `weather_wind`, `weather_wet`, `weather_rain`,
+  `weather_flash`, `weather_bolt`, `weather_glow`, `weather_time`. The sky shader must not read `TIME` (Godot
+  then makes the sky's light again every frame: 33 fps from 80); what moves in it reads `weather_time`. The
+  sky is `PROCESS_MODE_INCREMENTAL`, and its uniforms are set only when the hour or the weather has moved
+  enough to see.
+- Sounds are real CC0 recordings (`godot/sounds/*/CREDITS.md`): rain, a downpour, five thunders, the Geiger
+  counter, the bowls.
+- Not done: the weather does nothing to play (fallout does not hurt, rain does not fill the pond), the
+  rain's splashes on the ground are unchecked, and none of the sounds has been judged by ear.
+
+## People (2026-12-28)
+
+`godot/scripts/terrain_figure.gd` (`TerrainFigure`) is a person: Quaternius' CC0 mannequin
+(`godot/models/people`, its README says where each file is from), scaled to the body's height, in a coat of
+the player's colour. The body comes with the second Universal Animation Library's clips; the first's are
+baked for it by `godot/tools/make_moves.gd` into `moves_1.res`, so one figure has all 88. It is told each
+frame how fast it goes and how it stands (`pose`) and picks idle, walk, jog, sprint, crouch, jump, swim,
+with the feet's pace fitted to the speed; `act` plays a thing once over that: a two-handed swing for a dig
+(`TreeChopping`), planting for a fill, an overhand throw for a boulder.
+
+- The player's own figure is seen in third person (V) and, through their own eyes, only as a shadow.
+- Other players are the same figure. Nothing more is sent for it: speed is worked out from where they
+  are from one telling to the next, swimming and falling from the water and ground under them.
+- Not done: others are not seen to dig or throw (an op does not say whose it is), climbing borrows the
+  swimming clip, the head does not turn with the look, nothing is held in the hands, and nobody has
+  watched it move on a screen: only stills were looked at.
+
+## Mining, the bag and how the player is (2026-12-29)
+
+**Seams.** Five more materials lie in the rock (`terrain::demo`: coal 4, bronze 5, silver 6, gold 7, diamond 8,
+`NAMES`, `WORTH` in coin a unit: 1, 3, 8, 20, 60). `demo::ore` puts them there: each of the first four is a bed
+about a unit or two thick that follows the lie of the land at its own depth (coal about 9 under the surface,
+bronze 16, silver 24, gold 32), wandering up and down, there in a third or less of the country and pinched along
+its length; diamonds are small pockets under height 9, far down. About 2% of the rock in all (a test counts it:
+each rarer than the last). The cave cuts the coal and the bronze, so both show in its walls. The ground's digest
+changed with this, so worlds saved before are refused.
+
+**How they are drawn.** The mesher gives each vertex how much of each ore the rock round it is (`Mesh::ores`),
+which goes to the ground's shader as a channel of its own (`CUSTOM0`: coal, bronze, silver, gold; diamond rides
+beside the roof cover in `UV.y`). The shader draws coal as black beds with stone partings, bronze as green stain
+with brown metal in threads, silver and gold as bright metallic threads and knots, diamond as single bright
+stones in darkened blue rock. Under 4 they are still rock to walk on, slump (they do not) and sound.
+
+**The bag.** `terrain::bag`: what somebody carries of each material in cubic units. A change to the ground is
+measured before and after (`World::tally`), and what came out goes into the bag, what went in comes out of it
+(`bag::carry`). Nobody builds with what they have not got; everybody starts with 40 of soil. Alone the extension
+keeps it (`TerrainWorld.bag`, `bag_add`); in a world a server keeps, the server does, per player, and tells each
+their own in every state (18 bytes); `voxel-server --free` lets everybody build with anything. It is not saved:
+somebody who leaves comes back with a new bag (there are no accounts yet to keep it by). Keys 1 to 9 choose what
+to build with, ore too.
+
+**The HUD** (`godot/scripts/terrain_hud.gd`): a compass strip at the top (north is -z; others in the world are
+marks under it), health and wind for running at bottom left with air when the head is under water, the hour,
+weather and where one is at bottom right, the bag along the bottom with what it is worth. The long line of
+numbers and keys is now behind F1.
+
+**Health** is the player's own for now (the server knows nothing of it, so online nobody falls for good):
+a landing faster than 9.5 units a second hurts, a breath lasts 22 seconds, fallout hurts out in the open and
+not under a roof, running uses wind (none left: no running). It mends after six seconds unhurt. At nothing the
+picture goes dark and they wake where the game starts.
+
+**A pick** is in the right hand while the body digs (`TerrainFigure`, made of plain shapes), and others in a
+shared world swing when a change is made within their reach. E fills and Z smooths, for trackpads.
+
+`voxel-server --most N` lets more than 32 in (each is shown the nearest 31).
+
+## A country too big to hold (2026-12-29)
+
+The plan for a map bigger than any one machine should hold, and its first stage, which is built.
+
+**The idea.** The ground is not stored. It is a function of the seed (`crates/terrain/src/land.rs`, `Land`), and
+any chunk of it can be made alone, the same on every machine. A machine holds only the columns of chunks near
+somebody (`World::load_column`), lets go of them behind (`drop_column`), and keeps only chunks that have been
+changed (`World::edited`), which are the one thing the seed cannot give back. Deep rock is not made at all until
+something is about to be done to it (`World::realise`), so ore costs nothing until it is dug toward.
+
+**The country.** 16.4 km across (268 square km, 63% of it land), sea all round so there is no wall at the edge:
+downs, meres, dry sandy country, mountains to 349 over the sea, caves in about four squares in nine, seams
+everywhere and diamonds only deep under mountains. Measured on this Mac, one thread: a column takes 1.4 to 6.5 ms
+to make (mountains the most); 192 m each way round a player is 625 columns, 1.2 s and about 100 MB in the downs,
+2.6 s and 165 MB in the mountains; 64 m each way (what a server needs for one body) is 81 columns, 0.1 to 0.5 s,
+12 to 26 MB.
+
+**Built and tested** (`cargo test -p terrain`): a chunk made alone is the chunk a loaded column holds; the ground
+runs across column borders with no step; a hole outlasts its column being dropped and loaded again, and only
+changed chunks are kept; making deep ground real is not a change. `the_cost_of_a_country` (ignored) prints the
+figures above.
+
+**Not built.** Nothing plays in the country yet: the demo and `voxel-server` still use the 256 unit square.
+In order:
+
+1. **Done, alone only** (`godot --path godot terrain_demo.tscn -- --country`): the client holds a ring of
+   columns 192 units each way round the player (`TerrainWorld.stream`, made on worker threads, nearest first)
+   and drops what is three columns past it. Start: 0.6 s to make the ring, about 5 s to mesh it. Carried 400
+   units east at 8 units a frame: worst frame 55 ms, the hole dug there still there after going away and back.
+   The sea is a sheet that goes with the player, and is water only where the land as made lies under it. Not
+   there yet: nothing is drawn past the ring (stage 5), `--join` with `--country`, the old square's crag and
+   pond, a save.
+2. The server holds 64 m round each player and each slumping site, and nothing else but what was changed.
+3. The server tells a client only of changes near it, and sends a changed chunk whole when it comes into the
+   client's ring. Joining then costs what is near, not all that was ever dug.
+4. Saving by region: files of changed chunks, only the regions that changed written.
+5. Far country drawn from `Land::height` alone, in rings coarser with distance, out to several km. Diggings and
+   buildings beyond the ring are not seen from afar.
+6. The sea and the meres as water (today there is one pond), and positions in packets wide enough for 16 km.
+
+**Limits that stay.** Positions are 32 bit: fine at 16 km (2 mm), grainy past about 30. Caves and overhangs do
+not show in far country. What is dug is kept for ever, so the disk grows with play (about 100 kB a changed chunk
+before packing). The whole-world `digest` becomes a check by the chunk.
 
 ## Frame rate
 
-On an M1, running, with other programs using about a sixth of its graphics: 1280x720 53 to 55 frames a second;
-2560x1500 47 to 52, drawn at 50%. That is short of the 60 the PRD asks. At 1280x720 the dearest are grass (about 6 ms),
-shadows (4), SDFGI (3), ground (3), plants (2.5 to 3.5) and mist (2). MSAA cost 6.7 ms over this much grass, so edges are
+On an M1, 2026-12-27, running across the ground: 1280x720 79 frames a second (half the frames under 12.7 ms, none
+over 25); 2560x1500 57, drawn at 58% and sharpened up by MetalFX. Before that day's work: 54 and 46, with one frame
+in twenty over 25 ms. What went: SDFGI (see The look), SSAO (2 ms, and no difference to be seen beside the mesher's
+own cover), a smaller fog volume, MetalFX spatial for FSR (0.4 ms; MetalFX temporal is far slower here). What is
+left at full size: grass 2.5 ms, plants 1.7, shadows 1.7. MSAA cost 6.7 ms over this much grass, so edges are
 smoothed by FXAA.
 
-Where to look next for speed: `godot/tools/bench_terrain.gd` times the demo (`--only running` is the hard case; other
-programs on the machine move the result by several frames a second, so repeat it). Already tried and kept: FXAA for
-MSAA, half-size SSAO, a hard-edged sun (2 ms), a finish that never reads the screen back, plainer grass by distance.
-Tried and not worth it: lighting grass by the vertex (under 1 ms). Not looked at: the first start, when making the
-shaders can stop the game for a minute; `digest`, joining (`changes_from` on the server's own thread, which stalls the
-world in proportion to what was dug); and the server with more than three players.
+`godot/tools/bench_terrain.gd` times the demo (`--only running` is the hard case; other programs on the machine move
+the result by several frames a second, and a covered window draws nothing, so keep it on top).
+
+## The bake-in
+
+Two long runs that find what short ones do not. Both are to be run after any change to the mesher, slumping, the
+demo's frame loop or the messages.
+
+`godot/tools/soak_terrain.gd` plays the demo with nobody at the keys: runs and jumps about the ground and the cave,
+digs, heaps sand, smooths, flattens and throws boulders a few times a second, and takes the day once round. Every
+half minute it prints frame times, what the slow frames were spent on (`terrain_demo.gd` `_took`), memory, the
+card's memory, objects, nodes and orphans, and at the end fails on frames grown slower, anything creeping up, or more
+than one frame in a hundred over 33 ms. What it found, and what was done:
+
+- The first sight of each kind of plant, stone, person and the lamp stopped the game for 50 to 200 ms while the card
+  worked out how to draw it: 80 to 300 slow frames in the first half minute. `_warm` now draws one of everything,
+  small, while the ground is being made.
+- Slumping after heavy digging took 15 ms a tick and more, and each slow frame then owed more ticks. It has
+  `SETTLE_MS` a tick now, sites taking turns, and what it moves is meshed within the frame's meshing time (`_soon`)
+  and not there and then.
+- Grass, plants and the coarse versions each had the chunk's surface worked out again on the main thread (3 ms a
+  time); they use the one just made (`surfaces`).
+- One wide brush over the corner of eight chunks meshed them all in its own frame (40 ms). A change now meshes
+  for `EDIT_MS` there and then, nearest first, and the rest in the frames after.
+- With ground always on the move the plants beyond the first hundred or so chunks never came (the chunks being
+  dug were for ever the nearest wanting theirs set again): planting goes turn about now, and has one job's place
+  to itself.
+- After: 105 frames a second at 1280x720 through a minute of digging, no frame over 22 ms; at 2560x1500, governed,
+  57 to 81 and none over 27 ms. Memory, the card's
+  memory and node counts level over five minutes; nothing orphaned.
+
+### How many can play (2026-12-28)
+
+`cargo test -p voxel-net --release how_many_can_play -- --ignored --nocapture` (`SIM_PEOPLE`, `1,4,8,16,32,64,128`
+if not given; `SIM_STEPS`, 1,200) fills a fresh server with each number of players three ways: all walking, half
+with a tool in hand, all digging and heaping. Fair connections (1 to 3 steps of delay, 2% lost). It fails if anyone
+ends on other ground than the server's. 600 steps each on the M1, other programs running (so the times are, if
+anything, high); a step has 16.7 ms:
+
+| players | play | mean ms | 99% ms | worst ms | changes/s | kB/s each | Mbit/s in all |
+|---|---|---|---|---|---|---|---|
+| 1 | digging | 1.53 | 3.77 | 4.6 | 239 | 7.1 | 0.06 |
+| 8 | walking | 0.16 | 2.72 | 3.9 | 0 | 5.9 | 0.38 |
+| 8 | digging | 2.87 | 5.72 | 6.9 | 407 | 14.7 | 0.94 |
+| 32 | walking | 0.21 | 0.45 | 0.5 | 0 | 19.6 | 5.02 |
+| 32 | mixed | 3.61 | 7.04 | 8.0 | 526 | 32.0 | 8.20 |
+| 32 | digging | 3.59 | 6.57 | 7.4 | 592 | 36.3 | 9.30 |
+| 64 | walking | 0.45 | 0.87 | 1.3 | 0 | 19.6 | 10.05 |
+| 64 | digging | 4.94 | 9.58 | 10.7 | 736 | 44.9 | 22.98 |
+| 128 | walking | 0.94 | 1.73 | 2.2 | 0 | 19.6 | 20.09 |
+| 128 | mixed | 5.55 | 9.88 | 11.3 | 748 | 44.5 | 45.62 |
+| 128 | digging | 6.82 | 14.74 | 15.0 | 1030 | 60.0 | 61.44 |
+
+- Players alone cost almost nothing: 128 walking is under 1 ms a step. Digging is the cost, and it grows slowly
+  with players (one digger 1.5 ms, 128 diggers 6.8; 239 changes a second against 1,030).
+- 128 all digging still fits the step (99% 14.7 ms), with little room left. Past that the ground wants its own
+  thread, or the step sharing out.
+- The line gives out before the processor: 128 digging is 61 Mbit/s up from the server, 60 kB/s to each player.
+  Positions are 19.6 kB/s each from 32 players on (the nearest 31, 60 times a second); sending those less often,
+  or the far ones less often, is the first saving.
+- The ground takes about 20 s to come to rest everywhere after the last stroke, whatever the number.
+- `check_together.sh` failed now and then on a busy machine ("sees the ground change as they dig"): the one
+  digging had finished before the other had walked in. It now waits for them.
+
+`cargo test -p voxel-net --release a_full_house -- --ignored --nocapture` (`SOAK_STEPS`, 3,600 if not given; 1,800
+takes about four minutes) fills the server: 32 players over poor connections (up to a fifth of packets lost, 100 ms
+each way) who run, jump, dig, heap, smooth and flatten at random, some leaving and others taking their seats. Then
+all must have the server's ground and be where it has them, as must one who comes late and a server started again
+from its save; 99 steps in 100 must fit the 16.7 ms a step has. What it found:
+
+- Changes to the ground went out a packet at a time, the next only when the last was known to have arrived: about
+  100 a second over a slow connection, when a full house digging makes 400 and more. Players fell tens of seconds
+  behind the ground (and were put right by up to 20 units, walking on ground that was no longer there), and three
+  had still not caught up 200 seconds after everybody stopped. The server now sends on ahead (`AHEAD_MOST`), up to
+  three states a telling, and again what is not heard of in a third of a second; the client keeps what comes
+  before its turn (`early`). All agree 14 seconds after the digging stops, and the worst putting right is 3 units.
+  The messages are as they were.
+- A step of the server with a full house digging: 3.9 ms, 99 in 100 under 8.4, 17 at worst. About 55 kB a second
+  down to each player then.
+
+Not looked at: the first start, when making the shaders can stop the game for a minute; `digest`; joining
+(`changes_from` on the server's own thread, which stalls the world in proportion to what was dug: a late joiner in
+the full house took 1.7 MB and 11 seconds).
 
 ## Known to be wrong
 
+- With the weather and the running day the bake-in at 1280x720 holds 75-82 fps (1 slow frame in 11,129)
+  against about 100 before, measured on a busy machine; where the difference goes is not fully found.
 - A fresh dig in turf shows a thin band of rock at its lip: the shader's rule that grass gives way
   to rock on steep ground is right for cliffs and wrong for a hole.
 - The textures repeat visibly on far hills, and there is no parallax depth.
@@ -113,10 +336,19 @@ world in proportion to what was dug); and the server with more than three player
 
 ## Next, in order
 
-1. Level of detail past the edge of this ground (a 2 km view), and hiding the distant repeat of the textures.
-2. Move body and boulder physics into the shared Rust crate.
-3. Server: terrain held and edited on the server and sent to clients (PRD, "Terrain over the wire").
-4. A deployment of its own, apart from Hibernia's. `docker-compose.coolify.yml` still
+1. Trees that are felled for wood, a material to carry and build with like the rest.
+2. People who are not players: run by the server with the body code players have, shown to clients as the
+   others are; a trader who buys ore is the first use for the coin.
+3. The country (see "A country too big to hold"): its stages 1 to 6.
+4. Knowledge: anything learned, taught or discovered, kept by the server against a player as a set of named
+   things known. It gates what can be made, not what can be dug. Early ones: shaping stone into brick-sized
+   blocks; tools of wood, then of bronze (a better pick strikes faster: `bag::BLOW` times a tool's factor).
+   Three ways to come by one: discovered by doing (enough rock dug, a first seam struck), taught by another
+   player or a person of the world standing by, learned from something found. Needs making things (recipes
+   from what is in the bag) first, which trees and wood also want.
+5. Fewer bytes a player: far players' positions less often (the client already eases between tellings); the
+   bag and health kept by the server against an account.
+6. A deployment of its own, apart from Hibernia's. `docker-compose.coolify.yml` still
    publishes the same ports as Hibernia's and must be changed before this repository deploys anywhere.
 
 ## Open questions

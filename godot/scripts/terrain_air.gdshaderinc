@@ -4,6 +4,12 @@ uniform float height = 0.2;  // the sun's height: 1 overhead, 0 on the horizon, 
 uniform float light = 1.0;   // how much of the day's light there is
 uniform vec3 toward = vec3(0.0, 0.2, 1.0); // where the sun is
 uniform float cloud = 0.5;   // how much of the sky has cloud on it
+uniform float overcast = 0.0; // how much of it is a deck of low cloud with no blue left
+uniform float gloom = 0.0;   // how dark that deck is: rain cloud
+uniform vec3 moon = vec3(0.0, -1.0, 0.0); // where the moon is
+uniform float moon_phase = 0.5; // 0 new, 0.5 full
+uniform float fallout = 0.0; // weather not of this world: a sick green sky
+uniform float ether = 0.0;   // and lights in it
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -61,6 +67,10 @@ vec3 sky_toward(vec3 d) {
 		thick *= smoothstep(0.015, 0.16, d.y);
 		vec3 lit = mix(vec3(1.0, 0.98, 0.95), mix(vec3(0.70, 0.45, 0.42), vec3(1.9, 1.0, 0.42), pow(near, 5.0)), gold);
 		vec3 shade = mix(vec3(0.62, 0.68, 0.76), vec3(0.40, 0.33, 0.38), gold);
+		// By night it is the moon's grey, not the last of the sunset.
+		float dark = 1.0 - smoothstep(-0.14, 0.0, height);
+		lit = mix(lit, vec3(0.62, 0.68, 0.84), dark);
+		shade = mix(shade, vec3(0.30, 0.34, 0.46), dark);
 		c = mix(c, mix(lit, shade, smoothstep(0.45, 1.0, thick) * 0.55), thick * 0.72);
 	}
 	// Toward evening the sky is a real one, turned to bring its sun round to ours.
@@ -72,6 +82,32 @@ vec3 sky_toward(vec3 d) {
 		real += warm * (pow(at, 14.0) * 0.14 + pow(at, 90.0) * 0.5 + pow(at, 600.0) * 2.0);
 		c = mix(c, real, photo);
 	}
+	// A deck of low cloud over all of it: grey, lumpy, paler toward the horizon and where the sun stands behind
+	// it, and dark when it carries rain.
+	if (overcast > 0.0) {
+		vec2 p = d.xz / (abs(d.y) + 0.22);
+		float lumps = layers(p * 0.55 + 11.0);
+		float fine = layers(p * 1.9 + lumps * 1.7 + 4.0);
+		float body = smoothstep(0.30, 0.80, lumps * 0.7 + fine * 0.4);
+		vec3 deck = mix(vec3(0.13, 0.15, 0.19), vec3(0.40, 0.42, 0.45), body);
+		deck = mix(deck, vec3(0.36, 0.39, 0.43), (1.0 - smoothstep(0.0, 0.3, up)) * 0.8);
+		deck *= mix(1.0, 0.30, gloom * (0.55 + 0.45 * (1.0 - body)));
+		deck *= 1.0 + pow(at, 5.0) * 0.55 * (1.0 - gloom) * smoothstep(-0.1, 0.1, height);
+		deck = mix(deck, deck * vec3(1.18, 0.92, 0.80), gold * 0.45 * (1.0 - gloom));
+		// It comes over in rags first, where the high cloud was thickest, and closes.
+		float cover = smoothstep(1.0 - overcast * 1.25, 1.25 - overcast * 1.25, lumps * 0.6 + fine * 0.3 + 0.25);
+		c = mix(c, deck, cover);
+	}
 	// Below the horizon, haze over far ground.
-	return mix(c, low * 0.45, smoothstep(0.0, -0.12, d.y)) * light;
+	vec3 sky = mix(c, low * 0.45, smoothstep(0.0, -0.12, d.y)) * light;
+	// The moon's glow, as much as there is of the moon and of clear sky for it: in the light the sky gives and
+	// on the water. The moon itself is drawn by the sky alone.
+	float moonlit = (0.5 - 0.5 * cos(moon_phase * 6.2831853)) * smoothstep(-0.05, 0.1, moon.y) * (1.0 - overcast * 0.92);
+	float at_moon = max(dot(d, normalize(moon)), 0.0);
+	sky += vec3(0.50, 0.62, 0.85) * (0.010 + pow(at_moon, 12.0) * 0.03 + pow(at_moon, 220.0) * 0.25) * moonlit * (1.0 - smoothstep(-0.1, 0.1, height));
+	// Fallout: everything goes the green of old brass, and the sky has a light of its own.
+	sky = mix(sky, dot(sky, vec3(0.3, 0.5, 0.2)) * vec3(0.86, 1.0, 0.46) + vec3(0.020, 0.034, 0.004) * (0.3 + light), fallout * 0.8);
+	// The ethereal: a wash of sea-green and violet, most overhead.
+	sky += mix(vec3(0.03, 0.10, 0.09), vec3(0.06, 0.04, 0.13), smoothstep(0.1, 0.8, up)) * ether * (0.5 + 0.5 * up);
+	return sky;
 }

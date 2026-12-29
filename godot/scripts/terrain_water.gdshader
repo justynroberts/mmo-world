@@ -13,6 +13,8 @@ uniform sampler2D flow : filter_linear, repeat_disable; // which way the water g
 uniform float across = 256.0;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
+#include "res://scripts/terrain_rain.gdshaderinc"
+
 varying vec3 world_pos;
 
 // Ripples carried along the flow: two copies, each fading out before it is drawn out too far.
@@ -85,6 +87,9 @@ void fragment() {
 	vec2 slope = lean(world_pos.xz, away) + carried(world_pos.xz, way) * vec2(0.17, -0.17) * (0.4 + length(way));
 	float calm = 0.55 + 0.45 * sin(world_pos.x * 0.13 + 2.0) * sin(world_pos.z * 0.17); // gusts lie on it in patches
 	slope *= calm;
+	if (weather_rain > 0.01 && away < 70.0) {
+		slope += rain_rings(world_pos.xz * 0.8) * 0.16 * (1.0 - smoothstep(40.0, 70.0, away));
+	}
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz) * (above ? 1.0 : -1.0);
 	// How much water is looked through to what is under it.

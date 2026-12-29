@@ -650,7 +650,7 @@ fn the_demo_ground_is_the_same_on_every_machine() {
     demo::fill(&mut w, 4, 4, 7);
     // Written down once. If this fails after changing `demo.rs`, print the new one; if it fails on one kind of
     // machine and not another, something in making the ground is not plain arithmetic.
-    assert_eq!(format!("{:016x}", w.digest()), "8e30809b0519a395");
+    assert_eq!(format!("{:016x}", w.digest()), "099ca9ca0eb493f4");
 }
 
 #[test]
@@ -699,4 +699,232 @@ fn a_body_walks_into_the_cave_and_stands_under_its_roof() {
         splash = splash.max(b.step(&g, &still, 1.0 / 60.0).splashed);
     }
     assert!(b.swimming && splash > 2.0 && b.eye()[2] > pool.at[2]);
+}
+
+#[test]
+fn the_weather_is_mostly_fair_with_rain_and_the_odd_storm_and_the_same_for_all() {
+    use crate::weather::{at, find, storm, strike};
+    let (mut cloudy, mut wet, mut storms, mut strikes) = (0, 0, 0, 0);
+    let (mut fallouts, mut ethers) = (0, 0);
+    let hours = 24;
+    for s in 0..hours * 3600 {
+        let sky = at(7, s as f64);
+        for v in [sky.cloud, sky.rain, sky.wind, sky.mist, sky.fallout, sky.ether] {
+            let _ = (fallouts, ethers);
+            assert!((0.0..=1.0).contains(&v), "{sky:?} at {s}");
+        }
+        cloudy += (sky.cloud > 0.5) as i32;
+        fallouts += (sky.fallout > 0.3) as i32;
+        ethers += (sky.ether > 0.3) as i32;
+        assert!(sky.fallout == 0.0 || sky.ether < 1.0 - sky.fallout + 0.001);
+        wet += (sky.rain > 0.05) as i32;
+        storms += storm(7, s as f64) as i32;
+        if let Some(k) = strike(7, s) {
+            assert!(storm(7, s as f64) && k.when >= s as f64 && k.when < s as f64 + 1.0 && k.far >= 250.0);
+            strikes += 1;
+        }
+        // It comes on and goes off: nothing jumps from one second to the next.
+        let next = at(7, s as f64 + 1.0);
+        assert!((next.cloud - sky.cloud).abs() < 0.05 && (next.rain - sky.rain).abs() < 0.05 && (next.wind - sky.wind).abs() < 0.05);
+    }
+    let share = |n: i32| n as f32 / (hours * 3600) as f32;
+    println!("cloudy {:.2}, rain {:.2}, storm {:.3}, {} strikes in {} hours", share(cloudy), share(wet), share(storms), strikes, hours);
+    assert!((0.25..0.6).contains(&share(cloudy)), "cloudy {}", share(cloudy));
+    assert!((0.12..0.35).contains(&share(wet)), "raining {}", share(wet));
+    assert!((0.02..0.12).contains(&share(storms)), "storm {}", share(storms));
+    assert!(strikes > 100);
+    println!("fallout {:.3}, ethereal {:.3}", share(fallouts), share(ethers));
+    assert!((0.01..0.12).contains(&share(fallouts)) && (0.01..0.12).contains(&share(ethers)));
+    // The hour and the moon go round, and start where they are told to.
+    let (h, m) = crate::weather::hour(0.722, 0.0);
+    assert!((h - 0.722).abs() < 1e-9 && (0.0..1.0).contains(&m));
+    assert!((crate::weather::hour(0.0, crate::weather::DAY * 2.5).0 - 0.5).abs() < 1e-9);
+    // Pinned: if these move, somebody's computer has other weather than the server's.
+    let sky = at(7, 123456.75);
+    let strange = at(7, 3210.0);
+    assert_eq!([sky.cloud.to_bits(), sky.rain.to_bits(), sky.wind.to_bits(), sky.mist.to_bits(), strange.fallout.to_bits(), strange.ether.to_bits()], PINNED_SKY, "{sky:?}");
+    // Another seed, other weather; and each kind can be found.
+    assert!(at(8, 5000.0) != at(7, 5000.0));
+    assert!(find(7, 0.0, |s, _| s.cloud < 0.1 && s.rain == 0.0).is_some());
+    assert!(find(7, 0.0, |_, storm| storm).is_some());
+}
+const PINNED_SKY: [u32; 6] = [1039857160, 0, 1050898215, 1036589354, 0, 1065353216];
+
+/// The seams are there to be found: each ore in the demo's ground, less of it the dearer it is, none of it
+/// at the surface, and coal where the cave cuts through it.
+#[test]
+fn the_ground_has_seams_in_it() {
+    use demo::{COAL, DIAMOND, MATERIALS, ROCK};
+    let mut w = World::new(0.5);
+    demo::fill(&mut w, 16, 4, 7);
+    let mut count = [0u64; MATERIALS];
+    for (cx, cy, cz) in w.keys() {
+        for z in 0..CHUNK {
+            for y in 0..CHUNK {
+                for x in 0..CHUNK {
+                    let (d, m) = w.sample(cx * CHUNK + x, cy * CHUNK + y, cz * CHUNK + z);
+                    if d < 0 {
+                        count[m as usize] += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("ground by material, in samples of chunks with a surface: {count:?}");
+    for m in COAL..=DIAMOND {
+        assert!(count[m as usize] > 100, "none of {}", demo::NAMES[m as usize]);
+    }
+    for m in COAL..DIAMOND {
+        assert!(count[m as usize] > count[m as usize + 1], "{} is not rarer than {}", demo::NAMES[m as usize + 1], demo::NAMES[m as usize]);
+    }
+    let ores: u64 = count[COAL as usize..].iter().sum();
+    assert!(ores * 40 < count[ROCK as usize], "more ore than rock can hold: {ores} of {}", count[ROCK as usize]);
+    // What is seen of it: a little, in the cave and on cut faces, and no more.
+    let m = mesh_all(&w);
+    let seen = m.materials.iter().filter(|k| **k >= COAL).count();
+    println!("{seen} of {} vertices of the surface are ore", m.materials.len());
+    assert!(seen > 5 && seen * 150 < m.materials.len(), "{seen} of {}", m.materials.len());
+}
+
+// ---- a country too big to hold ----
+
+fn country_round(l: &crate::land::Land, reach: i32) -> (World, (i32, i32)) {
+    let at = l.start();
+    let edge = CHUNK as f32 * l.voxel;
+    let mid = ((at[0] / edge) as i32, (at[1] / edge) as i32);
+    let mut w = World::of(*l);
+    for cy in mid.1 - reach..=mid.1 + reach {
+        for cx in mid.0 - reach..=mid.0 + reach {
+            w.load_column(cx, cy);
+        }
+    }
+    (w, mid)
+}
+
+#[test]
+fn any_chunk_of_the_country_is_the_same_made_alone() {
+    let l = crate::land::Land::new(7);
+    let (w, mid) = country_round(&l, 2);
+    let mut held = 0;
+    for key in w.keys() {
+        assert_eq!(w.chunk(key), Some(&l.chunk(key)), "{key:?}");
+        held += 1;
+    }
+    assert!(held >= 25, "{held} chunks for 25 columns");
+    // And what is not held is what the world says it is: rock below, air above, with no surface in it.
+    for cz in 0..28 {
+        let key = (mid.0, mid.1, cz);
+        if w.chunk(key).is_none() {
+            let made = l.chunk(key);
+            let (d, _) = w.sample(key.0 * CHUNK + 5, key.1 * CHUNK + 5, key.2 * CHUNK + 5);
+            match made {
+                Chunk::Uniform { solid, .. } => assert_eq!(d < 0, solid, "{key:?}"),
+                Chunk::Dense { dist, .. } => assert!(dist.iter().all(|&x| x == d), "{key:?} has a surface and is not held"),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_country_has_no_seams_between_its_columns() {
+    let l = crate::land::Land::new(7);
+    let (w, mid) = country_round(&l, 2);
+    let edge = CHUNK as f32 * l.voxel;
+    // Along a line that crosses four column borders, the ground is where the country says, with no step.
+    let y = (mid.1 as f32 + 0.37) * edge;
+    let mut last: Option<f32> = None;
+    let mut x = (mid.0 - 2) as f32 * edge + 1.0;
+    while x < (mid.0 + 3) as f32 * edge - 1.0 {
+        let want = l.height(x, y);
+        let t = w.raycast([x, y, want + 6.0], [0.0, 0.0, -1.0], 14.0).unwrap_or_else(|| panic!("no ground at {x}"));
+        let got = want + 6.0 - t;
+        assert!((got - want).abs() < 0.6, "at {x}: ground {got}, country {want}");
+        if let Some(before) = last {
+            assert!((got - before).abs() < 1.2, "a step of {} at {x}", got - before);
+        }
+        last = Some(got);
+        x += 0.25;
+    }
+}
+
+#[test]
+fn what_is_dug_outlasts_the_ground_being_let_go() {
+    let l = crate::land::Land::new(7);
+    let (mut w, mid) = country_round(&l, 1);
+    let at = l.start();
+    let untouched = w.digest();
+    let dig = Edit::dig([at[0], at[1], at[2] - 6.0], 3.0);
+    w.realise(dig.center, dig.radius);
+    assert_eq!(w.digest(), untouched, "making deep ground real is not a change");
+    let before = w.tally(dig.center, dig.radius);
+    w.apply(&dig);
+    let after = w.tally(dig.center, dig.radius);
+    assert!(before.iter().sum::<f32>() - after.iter().sum::<f32>() > 60.0);
+    let dug = w.digest();
+    assert_ne!(dug, untouched);
+    let hole = w.distance(dig.center);
+    assert!(hole > 0.5);
+    let held = w.keys().len();
+    for cy in mid.1 - 1..=mid.1 + 1 {
+        for cx in mid.0 - 1..=mid.0 + 1 {
+            w.drop_column(cx, cy);
+        }
+    }
+    assert_eq!(w.columns_held(), 0);
+    assert_eq!(w.keys(), w.edited(), "only what was changed is kept");
+    assert!(w.keys().len() < held);
+    for cy in mid.1 - 1..=mid.1 + 1 {
+        for cx in mid.0 - 1..=mid.0 + 1 {
+            w.load_column(cx, cy);
+        }
+    }
+    assert_eq!(w.digest(), dug);
+    assert_eq!(w.distance(dig.center), hole);
+}
+
+/// What a big country costs: `cargo test -p terrain --release the_cost_of_a_country -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn the_cost_of_a_country() {
+    use crate::land::{Land, SEA};
+    let l = Land::new(7);
+    let (mut sea, mut high, mut dry, mut top, mut all) = (0, 0, 0, 0.0f32, 0);
+    let mut y = 32.0;
+    while y < l.size {
+        let mut x = 32.0;
+        while x < l.size {
+            let h = l.height(x, y);
+            all += 1;
+            sea += (h < SEA) as u32;
+            high += (h > SEA + 150.0) as u32;
+            dry += (h >= SEA && l.dry(x, y)) as u32;
+            top = top.max(h);
+            x += 64.0;
+        }
+        y += 64.0;
+    }
+    println!("country {} km across: {}% sea, {}% over 150 up, {}% dry, highest {:.0} over the sea; start {:?}",
+        l.size / 1000.0, sea * 100 / all, high * 100 / all, dry * 100 / all, top - SEA, l.start());
+    for (name, at) in [("start", l.start()), ("mountain", {
+        let mut best = [0.0, 0.0, 0.0f32];
+        let mut y = 32.0;
+        while y < l.size { let mut x = 32.0; while x < l.size { let h = l.height(x, y); if h > best[2] { best = [x, y, h]; } x += 64.0; } y += 64.0; }
+        best
+    })] {
+        let edge = CHUNK as f32 * l.voxel;
+        let mid = ((at[0] / edge) as i32, (at[1] / edge) as i32);
+        for reach in [4, 12] {
+            let mut w = World::of(l);
+            let t = std::time::Instant::now();
+            for cy in mid.1 - reach..=mid.1 + reach {
+                for cx in mid.0 - reach..=mid.0 + reach {
+                    w.load_column(cx, cy);
+                }
+            }
+            let cols = w.columns_held();
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            println!("{name}: {} m each way, {cols} columns in {ms:.0} ms on one thread ({:.2} ms each), {} chunks held, {} dense, about {} MB",
+                reach as f32 * edge, ms / cols as f64, w.keys().len(), w.dense_count(), w.dense_count() * 98 / 1024);
+        }
+    }
 }
