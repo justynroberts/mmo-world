@@ -222,7 +222,10 @@ In order:
 2. The server holds 64 m round each player and each slumping site, and nothing else but what was changed.
 3. The server tells a client only of changes near it, and sends a changed chunk whole when it comes into the
    client's ring. Joining then costs what is near, not all that was ever dug.
-4. Saving by region: files of changed chunks, only the regions that changed written.
+4. Saving. **Alone, done**: `user://country.save` holds the seed, where the player is, what they carry and
+   every changed chunk whole (`World::changed_bytes`, packed by Godot), written every minute and on closing the
+   window and taken up at the start (`-- --fresh` neither reads nor writes it). A dig is about 77 kB. For the
+   server it must be by region: files of changed chunks, only the regions that changed written.
 5. **Done**: the far country (`TerrainWorld.far_tile`, `terrain_far.gdshader`, `terrain_demo.gd` `_far`):
    squares of `Land::height` alone, 32 cells a side, 256 units across near the player and doubling with
    distance to the whole country (about 200 squares), with skirts, cut away under the real ground. Diggings

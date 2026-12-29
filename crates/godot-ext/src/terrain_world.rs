@@ -259,6 +259,27 @@ impl TerrainWorld {
         d
     }
 
+    /// Everything dug and built in the country, to keep: `country_restore` puts it back into a country of the
+    /// same seed, before or after its ground is held. How many chunks went back, or -1 if the bytes are wrong.
+    #[func]
+    fn country_changes(&self) -> PackedByteArray {
+        PackedByteArray::from(self.w.changed_bytes().as_slice())
+    }
+    #[func]
+    fn country_restore(&mut self, bytes: PackedByteArray) -> i64 {
+        self.w.restore_changed(bytes.as_slice()).map_or(-1, |n| n as i64)
+    }
+    #[func]
+    fn country_changed(&self) -> i64 {
+        self.w.edited().len() as i64
+    }
+    #[func]
+    fn bag_set(&mut self, bag: PackedFloat32Array) {
+        for (k, n) in bag.as_slice().iter().enumerate().take(self.bag.len()) {
+            self.bag[k] = n.max(0.0);
+        }
+    }
+
     /// The level of the river, lake or sea over (x, z) in a country, where the ground as it was made lies under
     /// one; far below the ground where it does not. `water_way` is which way it runs, if it does.
     #[func]

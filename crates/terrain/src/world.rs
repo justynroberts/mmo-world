@@ -118,6 +118,63 @@ impl World {
         }
     }
 
+    /// Everything that has been done to the country, as bytes: each changed chunk whole. With the seed it is
+    /// the whole world.
+    pub fn changed_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for key in self.edited() {
+            let Some(c) = self.chunks.get(&key) else { continue };
+            for k in [key.0, key.1, key.2] {
+                out.extend(k.to_le_bytes());
+            }
+            match c {
+                Chunk::Uniform { solid, material } => out.extend([0, *solid as u8, *material]),
+                Chunk::Dense { dist, mat } => {
+                    out.push(1);
+                    out.extend(dist.iter().flat_map(|d| d.to_le_bytes()));
+                    out.extend(mat.iter());
+                }
+            }
+        }
+        out
+    }
+
+    /// Puts back what `changed_bytes` gave. Says how many chunks, or nothing if the bytes are not that.
+    pub fn restore_changed(&mut self, bytes: &[u8]) -> Option<usize> {
+        let volume = crate::chunk::VOLUME;
+        let (mut at, mut made) = (0, Vec::new());
+        while at < bytes.len() {
+            let head = bytes.get(at..at + 13)?;
+            let k = |i: usize| i32::from_le_bytes(head[i * 4..i * 4 + 4].try_into().unwrap());
+            let key = (k(0), k(1), k(2));
+            at += 13;
+            let chunk = match head[12] {
+                0 => {
+                    let b = bytes.get(at..at + 2)?;
+                    at += 2;
+                    Chunk::Uniform { solid: b[0] != 0, material: b[1] }
+                }
+                1 => {
+                    let d = bytes.get(at..at + volume * 2)?;
+                    let m = bytes.get(at + volume * 2..at + volume * 3)?;
+                    at += volume * 3;
+                    Chunk::Dense {
+                        dist: d.chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect(),
+                        mat: m.to_vec().into_boxed_slice(),
+                    }
+                }
+                _ => return None,
+            };
+            made.push((key, chunk));
+        }
+        let n = made.len();
+        for (key, chunk) in made {
+            self.chunks.insert(key, chunk);
+            self.edited.insert(key);
+        }
+        Some(n)
+    }
+
     /// The chunks of the country that have been changed, in a fixed order.
     pub fn edited(&self) -> Vec<Key> {
         let mut k: Vec<Key> = self.edited.iter().copied().collect();

@@ -962,3 +962,23 @@ fn rivers_run_downhill_to_a_lake_or_the_sea() {
     assert!(wet_mid * 10 > rivers.len() * 9, "{wet_mid} of {} have water in their middles", rivers.len());
     assert!(ends_wet > 10, "{ends_wet} mouths");
 }
+
+#[test]
+fn a_country_is_its_seed_and_what_was_done_to_it() {
+    let l = crate::land::Land::new(7);
+    let (mut w, _) = country_round(&l, 1);
+    let at = l.start();
+    for k in 0..3 {
+        let dig = Edit::dig([at[0] + k as f32 * 2.0, at[1], at[2] - 1.0 - k as f32 * 3.0], 3.0);
+        w.realise(dig.center, dig.radius);
+        w.apply(&dig);
+    }
+    let kept = w.changed_bytes();
+    assert!(!kept.is_empty());
+    // Another machine, another day: the same seed, nothing held, and the bytes.
+    let (mut again, _) = country_round(&l, 0);
+    assert_eq!(again.restore_changed(&kept), Some(w.edited().len()));
+    assert_eq!(again.digest(), w.digest());
+    assert_eq!(again.changed_bytes(), kept);
+    assert_eq!(again.restore_changed(&kept[..kept.len() - 5]), None);
+}

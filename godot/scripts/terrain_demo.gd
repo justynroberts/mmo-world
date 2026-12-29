@@ -158,6 +158,9 @@ var far_material: ShaderMaterial
 var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
 var far_wanted := {}
 var far_wait := 0.0
+const KEEP := "user://country.save" # what was dug, where the player is and what they carry (`-- --fresh`: neither read nor written)
+var keep_wait := 60.0
+var kept := {}
 var waters := {}                  # column (Vector2i) -> the MeshInstance3D of its lakes and rivers
 var dig_note := ""
 var dig_note_for := 0.0
@@ -299,6 +302,7 @@ func _ready() -> void:
 	if country:
 		terrain.country(SEED)
 		pos = terrain.country_start()
+		_take_up()
 		first_ground = terrain.stream(pos, RING, true)
 	else:
 		terrain.fill_demo(ACROSS, UP_CHUNKS, SEED)
@@ -350,6 +354,16 @@ func _ready() -> void:
 		pos = terrain.country_start()
 		pos.y = _ground_at(pos.x, pos.z) + 0.2
 	start_pos = pos
+	if kept.has("pos"):
+		# Where they were when they left off, if the ground is still under them.
+		pos = kept["pos"]
+		yaw = kept["yaw"]
+		pitch = kept["pitch"]
+		health = kept["health"]
+		day = kept["day"]
+		clock = kept["clock"]
+		terrain.bag_set(kept["bag"])
+		_set_day()
 
 	# Every chunk with ground in it, and the ones just below and west and north of them, which carry
 	# the surface along the faces they share.
@@ -1292,6 +1306,10 @@ func _stream(delta: float) -> void:
 	if not country or stream_wait > 0.0:
 		return
 	stream_wait = 0.25
+	keep_wait -= 0.25
+	if keep_wait <= 0.0:
+		keep_wait = 60.0
+		_keep_now()
 	var d: Dictionary = terrain.stream(pos, RING, false)
 	var fresh: Array = d["mesh"]
 	for c in fresh:
@@ -1379,6 +1397,44 @@ func _far_split(size: float, ix: int, iz: int) -> void:
 			_far_split(size * 0.5, ix * 2 + k % 2, iz * 2 + k / 2)
 	else:
 		far_wanted[Vector3i(int(size), ix, iz)] = true
+
+func _take_up() -> void:
+	# A country left off is taken up again: its seed, and what was done to it.
+	if "--fresh" in OS.get_cmdline_user_args() or not FileAccess.file_exists(KEEP):
+		return
+	var f := FileAccess.open(KEEP, FileAccess.READ)
+	var head: Variant = f.get_var()
+	if typeof(head) != TYPE_DICTIONARY or head.get("seed") != SEED:
+		push_warning("the kept country is of another seed, and is left alone")
+		return
+	var size := f.get_32()
+	var packed := f.get_buffer(f.get_length() - f.get_position())
+	var back: int = terrain.country_restore(packed.decompress(size, FileAccess.COMPRESSION_ZSTD)) if size > 0 else 0
+	if back < 0:
+		push_warning("the kept country cannot be read, and is left alone")
+		return
+	kept = head
+	pos = head["pos"]
+	print("country taken up: %d chunks changed" % back)
+
+func _keep_now() -> void:
+	if not country or online or "--fresh" in OS.get_cmdline_user_args():
+		return
+	var raw: PackedByteArray = terrain.country_changes()
+	var f := FileAccess.open(KEEP + ".new", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock})
+	f.store_32(raw.size())
+	if raw.size() > 0:
+		f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))
+	f.close()
+	DirAccess.rename_absolute(KEEP + ".new", KEEP)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		if terrain != null and what == NOTIFICATION_WM_CLOSE_REQUEST:
+			_keep_now()
 
 func _water_sheet(one: Dictionary) -> void:
 	# The lakes and rivers over one column: a sheet at each one's own level, running the way the river runs.
