@@ -10,6 +10,9 @@ signal landed(at: Vector3, size: float)
 
 const TILE := 2                  # columns each way in one batch
 const NEAR := 48.0               # whole trees nearer than this, plain ones beyond
+const MID := 112.0               # plain ones to here, and plainer beyond: far fewer sprays, each bigger
+const SHADE_NEAR := 56.0         # a tree's shadow is thrown by many flakes this near, by a few big ones beyond
+const SHADE_FAR := 190.0         # and by nothing past where the sun's shadows end (150, and half a batch across)
 const MARGIN := 8.0
 const BROAD := 0
 const FIR := 1
@@ -30,8 +33,10 @@ var felled := {}                 # a tree's own number -> 1 if a stump is left, 
 var falling: Array = []
 var whole: Array = [[], []]      # kind -> its shapes, each an ArrayMesh of bark and leaves
 var plain: Array = []            # kind -> the tree seen from far off
+var plainer: Array = []          # kind -> and from further still
 var stumps: Array = []           # kind -> what is left of one
 var shades: Array = []           # kind -> what throws its shadow: plain flakes, far cheaper than leaves cut from pictures
+var shades_far: Array = []       # kind -> the same from where the shadow is too coarse to show its gaps
 var standing := 0                # trees drawn, to report
 
 class Part:
@@ -81,22 +86,27 @@ func _init() -> void:
 		var far := Part.new()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 31337 + kind
+		var further := Part.new()
 		if kind == BROAD:
-			_plain_broad(rng, far)
+			_plain_broad(rng, far, 30, 1.0)
+			_plain_broad(rng, further, 11, 1.38)
 		else:
-			_plain_fir(rng, far)
-		var far_mesh := ArrayMesh.new()
-		far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, far.arrays(false))
-		far_mesh.surface_set_material(0, far_leaves[kind])
-		plain.append(far_mesh)
-		var shade := Part.new()
-		_flakes(rng, shade, kind)
-		var shade_mesh := ArrayMesh.new()
-		shade_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shade.arrays(false))
+			_plain_fir(rng, far, 12, 5, 1.0)
+			_plain_fir(rng, further, 6, 4, 1.3)
+		for pair: Array in [[far, plain], [further, plainer]]:
+			var far_mesh := ArrayMesh.new()
+			far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pair[0].arrays(false))
+			far_mesh.surface_set_material(0, far_leaves[kind])
+			pair[1].append(far_mesh)
 		var dark := ShaderMaterial.new()
 		dark.shader = load("res://scripts/terrain_tree_shade.gdshader")
-		shade_mesh.surface_set_material(0, dark)
-		shades.append(shade_mesh)
+		for pair: Array in [[180, 1.0, shades], [40, 2.1, shades_far]]:
+			var shade := Part.new()
+			_flakes(rng, shade, kind, pair[0], pair[1])
+			var shade_mesh := ArrayMesh.new()
+			shade_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shade.arrays(false))
+			shade_mesh.surface_set_material(0, dark)
+			pair[2].append(shade_mesh)
 		var stump := Part.new()
 		var g: float = GIRTH[kind]
 		_tube(stump, [Vector3(0, -0.6, 0), Vector3(0, 0.1, 0), Vector3(0, 0.5, 0)], [g * 1.7, g * 1.32, g * 1.12], 9)
@@ -336,58 +346,56 @@ func _grow_fir(rng: RandomNumberGenerator, bark: Part, leaf: Part) -> void:
 		var a := PI * k / 3.0
 		_card(leaf, Vector3(pts[pts.size() - 1].x, tall - 1.3, pts[pts.size() - 1].z), Vector3.UP, Vector3(cos(a), 0, sin(a)), 1.7, 1.2, TWIGS[k % 2], true, false, Vector3(0, tall - 3.0, 0), rng.randf(), Vector2(0.5, 1.0))
 
-func _plain_broad(rng: RandomNumberGenerator, p: Part) -> void:
+func _plain_broad(rng: RandomNumberGenerator, p: Part, n: int, bigger: float) -> void:
 	# From far off: a post and a couple of dozen big sprays for a crown.
 	var tall: float = TALL[BROAD]
 	var g: float = GIRTH[BROAD]
 	_tube(p, [Vector3(0, -0.6, 0), Vector3(0, tall * 0.34, 0), Vector3(0, tall * 0.72, 0)], [g * 1.5, g * 0.8, g * 0.22], 5)
 	var heart := Vector3(0, tall * 0.66, 0)
-	var n := 30
 	for i in n:
 		var y := 1.0 - 2.0 * (i + 0.5) / n
 		var a := i * 2.39996
 		var out := Vector3(cos(a) * sqrt(1.0 - y * y), y * 0.8 + 0.15, sin(a) * sqrt(1.0 - y * y)).normalized()
-		var long := tall * rng.randf_range(0.36, 0.44)
+		var long := tall * rng.randf_range(0.36, 0.44) * bigger
 		var across := out.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
 		_card(p, heart + out * tall * 0.02 + Vector3(0, rng.randf_range(-0.6, 0.6), 0), out, across, long, long * 1.05, BOUGHS[i % 4], true, false, heart, rng.randf(), Vector2(0.3, 1.0))
 
-func _plain_fir(rng: RandomNumberGenerator, p: Part) -> void:
+func _plain_fir(rng: RandomNumberGenerator, p: Part, tiers: int, round: int, bigger: float) -> void:
 	var tall: float = TALL[FIR]
 	var g: float = GIRTH[FIR]
 	_tube(p, [Vector3(0, -0.6, 0), Vector3(0, tall * 0.5, 0), Vector3(0, tall, 0)], [g * 1.4, g * 0.6, 0.03], 4)
-	var tiers := 12
 	for i in tiers:
 		var t := float(i) / (tiers - 1)
 		var h := lerpf(tall * 0.16, tall - 1.6, t)
-		var reach := lerpf(4.1, 0.9, pow(t, 0.8))
-		for k in 5:
-			var a := i * 0.9 + TAU * k / 5.0
+		var reach := lerpf(4.1, 0.9, pow(t, 0.8)) * bigger
+		for k in round:
+			var a := i * 0.9 + TAU * k / float(round)
 			var lift := lerpf(-0.3, 0.35, t)
 			var out := Vector3(cos(a) * cos(lift), sin(lift), sin(a) * cos(lift))
-			_card(p, Vector3(0, h, 0), out, out.cross(Vector3.UP).normalized(), reach, reach * 1.45, TWIGS[2 + (i + k) % 2], true, false, Vector3(0, h - 1.0, 0), rng.randf(), Vector2(0.2, 1.0), 0.3)
+			_card(p, Vector3(0, h, 0), out, out.cross(Vector3.UP).normalized(), reach, reach * 1.45 * bigger, TWIGS[2 + (i + k) % 2], true, false, Vector3(0, h - 1.0, 0), rng.randf(), Vector2(0.2, 1.0), 0.3)
 	for k in 2:
 		_card(p, Vector3(0, tall - 1.5, 0), Vector3.UP, Vector3(cos(PI * k / 2.0), 0, sin(PI * k / 2.0)), 1.9, 1.4, TWIGS[k], true, false, Vector3(0, tall - 3.0, 0), rng.randf(), Vector2(0.5, 1.0))
 
-func _flakes(rng: RandomNumberGenerator, p: Part, kind: int) -> void:
+func _flakes(rng: RandomNumberGenerator, p: Part, kind: int, many: int, bigger: float) -> void:
 	# What a tree's shadow is thrown by: a post and a cloud of plain flakes where its leaves are, with the gaps
 	# between them for the sun to come through. Never seen itself.
 	var tall: float = TALL[kind]
 	var g: float = GIRTH[kind]
 	_tube(p, [Vector3(0, -0.6, 0), Vector3(0, tall * 0.4, 0), Vector3(0, tall * 0.8, 0)], [g * 1.4, g * 0.75, g * 0.15], 5)
-	for i in 180:
+	for i in many:
 		var first := p.v.size()
 		var at: Vector3
 		var size: float
 		if kind == BROAD:
 			var out := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized() * pow(rng.randf(), 0.45)
 			at = Vector3(0, tall * 0.68, 0) + out * Vector3(tall * 0.3, tall * 0.25, tall * 0.3)
-			size = rng.randf_range(0.6, 1.2)
+			size = rng.randf_range(0.6, 1.2) * bigger
 		else:
 			var t := pow(rng.randf(), 1.3)
 			var a := rng.randf() * TAU
 			var reach := lerpf(3.9, 0.4, pow(t, 0.8)) * sqrt(rng.randf())
 			at = Vector3(cos(a) * reach, lerpf(tall * 0.14, tall - 0.3, t), sin(a) * reach)
-			size = rng.randf_range(0.45, 0.9)
+			size = rng.randf_range(0.45, 0.9) * bigger
 		for k in 3:
 			p.v.append(at + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 0.5), rng.randf_range(-1, 1)) * size)
 			p.n.append(Vector3.UP)
@@ -439,8 +447,10 @@ func _draw(t: Vector2i) -> void:
 	tiles.erase(t)
 	var near := {}      # mesh -> [[transform, colour]]
 	var far := {}
+	var further := {}
 	var cut := {}
 	var dark := {}
+	var dark_far := {}
 	for dx in TILE:
 		for dy in TILE:
 			var one: Variant = columns.get(Vector2i(t.x * TILE + dx, t.y * TILE + dy))
@@ -458,14 +468,20 @@ func _draw(t: Vector2i) -> void:
 					continue
 				_put(near, whole[kind][_shape_of(id, kind)], xf, own)
 				_put(far, plain[kind], xf, own)
+				_put(further, plainer[kind], xf, own)
 				_put(dark, shades[kind], xf, own)
+				_put(dark_far, shades_far[kind], xf, own)
 	var nodes := []
 	for mesh: Mesh in near:
 		nodes.append(_batch(mesh, near[mesh], 0.0, NEAR, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 	for mesh: Mesh in far:
-		nodes.append(_batch(mesh, far[mesh], NEAR, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+		nodes.append(_batch(mesh, far[mesh], NEAR, MID, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	for mesh: Mesh in further:
+		nodes.append(_batch(mesh, further[mesh], MID, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 	for mesh: Mesh in dark:
-		nodes.append(_batch(mesh, dark[mesh], 0.0, 0.0, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY))
+		nodes.append(_batch(mesh, dark[mesh], 0.0, SHADE_NEAR, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY))
+	for mesh: Mesh in dark_far:
+		nodes.append(_batch(mesh, dark_far[mesh], SHADE_NEAR, SHADE_FAR, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY))
 	for mesh: Mesh in cut:
 		nodes.append(_batch(mesh, cut[mesh], 0.0, 150.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON))
 	if not nodes.is_empty():

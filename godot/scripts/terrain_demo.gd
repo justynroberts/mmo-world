@@ -503,7 +503,9 @@ func _make_sky() -> void:
 	env.sdfgi_cascades = 3 # reaches about 200 units each way, most of this ground
 	RenderingServer.gi_set_use_half_resolution(true) # bounce light is soft: half size costs a third and looks the same
 	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8)
-	RenderingServer.environment_set_volumetric_fog_volume_size(44, 44) # 56 cost 0.4 ms more and looked the same
+	# 56 across cost 0.4 ms more and looked the same; 40 deep instead of the usual 64 saves a millisecond of three,
+	# and mist has no edges for the coarser steps to show in.
+	RenderingServer.environment_set_volumetric_fog_volume_size(44, 40)
 	# No screen-space occlusion: at its cheapest it was 2 ms of a full-screen frame, and with it off the picture is
 	# the same. The ground's own pictures, the blades' own shading and `roof_dark` already do what it did.
 	env.ssao_enabled = false
