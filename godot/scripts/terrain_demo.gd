@@ -319,7 +319,7 @@ func _ready() -> void:
 	# A window of more dots than a 1080p screen (a Retina one has over twice as many) starts drawn at about that
 	# many and sharpened up, which this machine holds; the governor takes it up from there if there is room.
 	var dots := Vector2(get_viewport().get_visible_rect().size)
-	_draw_at(clampf(snappedf(sqrt(2.1e6 / maxf(dots.x * dots.y, 1.0)), 0.01), 0.5, 1.0))
+	_draw_at(clampf(snappedf(sqrt(1.9e6 / maxf(dots.x * dots.y, 1.0)), 0.01), 0.5, 1.0))
 	get_viewport().mesh_lod_threshold = 2.0 # coarser ground and rocks a little sooner than the engine would
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
@@ -2445,7 +2445,7 @@ func _govern(delta: float) -> void:
 		return
 	var fps := gov_n / gov_t
 	gov_cap_for = maxf(0.0, gov_cap_for - gov_t)
-	if fps < 54.0 and gov_scale > 0.5:
+	if fps < 57.0 and gov_scale > 0.5: # one frame in twenty late is seen
 		_draw_at(maxf(0.5, gov_scale - clampf(gov_scale * (1.0 - sqrt(fps / 60.0)), 0.05, 0.25)))
 		gov_cap = gov_scale
 		gov_cap_for = 60.0

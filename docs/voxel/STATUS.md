@@ -255,6 +255,13 @@ sun is high. Leafy plants seen a long way (ferns, bushes) have a third of their 
 1920x1080 and sharpened up to that window (0.667), 16.4 ms at noon and 17.5 in the evening. `bench_terrain.gd`
 now waits 45 s for the world to settle before timing.
 
+As it is played (governed) in a 1920x1080 window on the Retina screen, which is 2880x1620 dots: the game starts
+drawn at about 1.9 million dots (0.63 of that window each way) and sharpened up by MetalFX, and the governor
+steps down when fewer than 57 frames a second come (with the screen's sync on, one frame in twenty late).
+It settles at 0.59: 62.9 frames a second standing at the start, 67.6 crossing country, 99% of frames under
+22.3 ms and 1 of 541 over 33. With the screen's sync on and drawn at 0.667, 7 frames of 360 came late; at 0.8,
+33; at 0.9 and in full, all of them: the whole 2880x1620 at 60 is not to be had from an M1 with this picture.
+
 **The water's edge.** The game keeps a shore map beside the canopy map (`_tend_shore`, `TerrainWorld.shore_map`:
 the level of the country's water over each 3 units of a square 432 across round the player, and for two dots
 beside any water the level of that water; 7.6 ms to make, again when the player has walked 60 units; global
