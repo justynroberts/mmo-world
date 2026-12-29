@@ -145,10 +145,13 @@ pub struct Kept {
     pub at: Vec3,
     pub bag: Bag,
     pub kit: Kit,
+    pub health: f32,
 }
 pub type People = HashMap<[u8; 32], Kept>;
 
-const PEOPLE_MAGIC: &[u8; 8] = b"VOXFOLK1";
+const PEOPLE_MAGIC: &[u8; 8] = b"VOXFOLK2";
+/// From before health was kept: everybody in it is well.
+const PEOPLE_MAGIC_1: &[u8; 8] = b"VOXFOLK1";
 
 /// Everybody remembered, as it is written beside the world. Each says how much of a bag and a kit it holds, so a
 /// file from before there were more materials or tools is still read.
@@ -168,6 +171,7 @@ pub fn people_bytes(people: &People) -> Vec<u8> {
         let kit = k.kit.bytes();
         body.push(kit.len() as u8);
         body.extend_from_slice(&kit);
+        body.extend_from_slice(&k.health.to_le_bytes());
     }
     let mut out = PEOPLE_MAGIC.to_vec();
     out.extend_from_slice(&sum(&body).to_le_bytes());
@@ -176,7 +180,8 @@ pub fn people_bytes(people: &People) -> Vec<u8> {
 }
 
 fn people_from(all: &[u8]) -> Option<People> {
-    if all.get(..8)? != PEOPLE_MAGIC || u64::from_le_bytes(all.get(8..16)?.try_into().ok()?) != sum(&all[16..]) {
+    let old = all.get(..8)? == PEOPLE_MAGIC_1;
+    if !(old || all.get(..8)? == PEOPLE_MAGIC) || u64::from_le_bytes(all.get(8..16)?.try_into().ok()?) != sum(&all[16..]) {
         return None;
     }
     let mut at = 16;
@@ -190,7 +195,7 @@ fn people_from(all: &[u8]) -> Option<People> {
     for _ in 0..u32::from_le_bytes(take(4)?.try_into().ok()?) {
         let who: [u8; 32] = take(32)?.try_into().ok()?;
         let p = take(12)?;
-        let mut k = Kept { at: [f(&p[..4]), f(&p[4..8]), f(&p[8..])], bag: [0.0; terrain::demo::MATERIALS], kit: Kit::default() };
+        let mut k = Kept { at: [f(&p[..4]), f(&p[4..8]), f(&p[8..])], bag: [0.0; terrain::demo::MATERIALS], kit: Kit::default(), health: 100.0 };
         let n = take(1)?[0] as usize;
         for (i, b) in take(n * 4)?.chunks(4).enumerate() {
             // A count that is not one is nothing carried.
@@ -201,6 +206,11 @@ fn people_from(all: &[u8]) -> Option<People> {
         let n = take(1)?[0] as usize;
         // A kit of another shape (the tools have changed) is forgotten; the bag and the place are not.
         k.kit = Kit::from_bytes(take(n)?).unwrap_or_default();
+        if !old {
+            // Nobody is kept fallen: they would have woken where everybody begins.
+            let h = f(take(4)?);
+            k.health = if h.is_finite() { h.clamp(1.0, 100.0) } else { 100.0 };
+        }
         if k.at.iter().all(|c| c.is_finite()) {
             people.insert(who, k);
         }

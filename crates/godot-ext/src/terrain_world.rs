@@ -566,6 +566,7 @@ impl TerrainWorld {
                 d.set("stage", if c.placed() { "playing" } else { "joining" });
                 d.set("body", &Self::told(&c.body, c.shown(), news.felt));
                 d.set("id", c.id as i64);
+                d.set("health", c.health as i64);
                 d.set("tick", c.server_tick() as i64);
                 d.set("round_trip", c.tally.round_trip as i64);
                 d.set("corrected", c.tally.corrected as i64);

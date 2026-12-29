@@ -256,8 +256,14 @@ whoever only claims an identity can neither hear nor say anything, and nothing i
 packet proves it. The same identity coming in a second time lets the first go. `--guest` joins as nobody (the
 checks do), `--identity HEX` as somebody for one run. `--name NAME --passphrase WORDS` is the
 same person from any computer (the engine's `identity_from_passphrase`: the secret is made from the two, so it is
-as hard to guess as the passphrase). Not done: a screen to sign in on, a recovery code, and health, which the
-server does not keep at all yet.
+as hard to guess as the passphrase). Not done: a screen to sign in on, and a recovery code.
+
+**Health is the server's** (2026-12-29) in a world it keeps (`server.rs` `fare`, `Player::harm`), by the rules the game
+has alone: a landing faster than 9.5 a second hurts, a breath lasts 22 seconds with the head under and then the
+water does harm, and six seconds unhurt it mends. With none left they lie a moment and wake where everybody
+begins, well, with what they carried. `State::health` says how each is (0: fallen), the game shows it, and it is
+kept with the rest of a player between visits. Not done: the weather is not the server's, so fallout does no harm
+together; stamina is still the game's own.
 
 **Building with what is made.** Brick (10) and timber (11) are ground materials (`demo::BRICK`, `TIMBER`), drawn
 from photographed cut stone and boards (`terrain_pbr.gdshader`, the mesh's `built`). They are not heaped as a ball

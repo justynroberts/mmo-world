@@ -82,6 +82,8 @@ pub struct Client {
     pub tally: Tally,
     /// What the server says we carry of each material.
     pub bag: [u16; crate::msg::BAG],
+    /// How the server says we are, of a hundred: none is fallen.
+    pub health: u8,
     /// What the server says we have made and know.
     pub kit: terrain::craft::Kit,
 }
@@ -120,6 +122,7 @@ impl Client {
             seen: BTreeMap::new(),
             tally: Tally::default(),
             bag: [0; crate::msg::BAG],
+            health: 100,
             kit: Default::default(),
         })
     }
@@ -319,6 +322,7 @@ impl Client {
                     if self.stage == Stage::Playing && s.tick > self.newest {
                         self.newest = s.tick;
                         self.bag = s.bag;
+                        self.health = s.health;
                         self.see(&s);
                         latest = Some(s);
                     }

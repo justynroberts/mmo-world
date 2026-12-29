@@ -336,6 +336,8 @@ pub struct State {
     pub bytes: Vec<u8>,
     pub others: Vec<Other>,
     pub bag: [u16; BAG],
+    /// How they are, of a hundred: none is fallen, and lying where they fell until they wake where they began.
+    pub health: u8,
 }
 
 pub const BAG: usize = terrain::demo::MATERIALS;
@@ -352,7 +354,7 @@ fn flags(on: [bool; 4]) -> u8 {
 impl FromServer {
     /// How many bytes of the ground's changes fit beside that many other people.
     pub fn room(others: usize) -> usize {
-        MOST - (9 + 25 + 28 + 11 + BAG * 2) - others * OTHER_BYTES
+        MOST - (9 + 25 + 28 + 11 + BAG * 2 + 1) - others * OTHER_BYTES
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -371,6 +373,7 @@ impl FromServer {
                     put_f32(&mut b, c.t);
                 }
                 s.bag.iter().for_each(|n| put_u16(&mut b, *n));
+                put_u8(&mut b, s.health);
                 put_u32(&mut b, s.ready);
                 put_u32(&mut b, s.at);
                 put_u16(&mut b, s.bytes.len() as u16);
@@ -401,6 +404,7 @@ impl FromServer {
                 for n in &mut bag {
                     *n = r.u16()?;
                 }
+                let health = r.u8()?;
                 let (ready, at, n) = (r.u32()?, r.u32()?, r.u16()? as usize);
                 let stream = (0..n).map(|_| r.u8()).collect::<Option<Vec<u8>>>()?;
                 let n = r.u8()?;
@@ -409,7 +413,7 @@ impl FromServer {
                     let (id, pos, yaw, pitch, f) = (r.u16()?, vec_of(&mut r)?, r.u16()?, r.u16()? as i16, r.u8()?);
                     others.push(Other { id, pos, yaw, pitch, crouching: f & 1 != 0, swimming: f & 2 != 0, lamp: f & 4 != 0 });
                 }
-                Some(FromServer::State(State { tick, done, body, ready, at, bytes: stream, others, bag }))
+                Some(FromServer::State(State { tick, done, body, ready, at, bytes: stream, others, bag, health }))
             }
             _ => None,
         }
@@ -426,7 +430,7 @@ mod tests {
         let room = FromServer::room(others.len());
         assert!(room > 10 * OP_BYTES);
         let body = Body { pos: [1.0, 2.0, 3.0], vel: [0.5, 0.0, -2.0], on_ground: true, climb: Some(Climb { from: [0.0; 3], to: [1.0; 3], t: 0.5 }), ..Default::default() };
-        let s = FromServer::State(State { tick: 7, done: 6, body, ready: 99, at: 12, bytes: vec![7; room], others, bag: [65535; BAG] });
+        let s = FromServer::State(State { tick: 7, done: 6, body, ready: 99, at: 12, bytes: vec![7; room], others, bag: [65535; BAG], health: 77 });
         let bytes = s.encode();
         assert!(bytes.len() <= MOST);
         assert_eq!(FromServer::decode(&bytes), Some(s));

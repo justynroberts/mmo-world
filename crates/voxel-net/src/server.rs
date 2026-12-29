@@ -55,6 +55,18 @@ const FLOOR: f32 = 2.0;
 const OVER_TOP: f32 = 16.0;
 /// Steps between saves, when there is anything to save.
 const SAVE_EVERY: u32 = 10 * HZ;
+/// Landing faster than this hurts (a drop of about 4.6 units), by this much for each unit a second over.
+const FALL_HARMS: f32 = 9.5;
+const FALL_HARM: f32 = 8.0;
+/// How long a breath lasts with the head under, what the water then does a second, and how fast breath comes back.
+const BREATH_SECS: f32 = 22.0;
+const DROWN_HARM: f32 = 14.0;
+/// Unhurt this long, health mends, by this much a second.
+const MEND_UNHURT: u32 = 6 * HZ;
+const MEND: f32 = 2.5;
+/// How often each is looked at for breath and mending, and how long the fallen lie before they wake.
+const FARE_EVERY: u32 = HZ / 4;
+const DOWN_FOR: u32 = HZ * 8 / 5;
 
 /// In a country somebody is told of what is done within this many columns of chunks of them (16 m each), and goes
 /// on being told of a column until it is further than `FAR`. Ground changed nearer than `NEAR` while they were away
@@ -116,9 +128,26 @@ struct Player {
     chop: (u32, u32),
     /// What they have made and know.
     kit: terrain::craft::Kit,
+    /// How they are, of a hundred, and the breath they have left of a hundred; when they were last hurt; and,
+    /// fallen, the tick at which they wake where everybody begins (0: on their feet).
+    health: f32,
+    breath: f32,
+    hurt_at: u32,
+    down: u32,
 }
 
 impl Player {
+    /// Hurt by so much. With none left they are down, and lie there a moment.
+    fn harm(&mut self, much: f32, tick: u32) {
+        if self.down != 0 || much <= 0.0 {
+            return;
+        }
+        self.health = (self.health - much).max(0.0);
+        self.hurt_at = tick;
+        if self.health <= 0.0 {
+            self.down = tick + DOWN_FOR;
+        }
+    }
     fn is_in(&self) -> bool {
         self.base.wrapping_sub(self.ready) < u32::MAX / 2
     }
@@ -263,6 +292,10 @@ impl Server {
         self.players.values().find(|p| p.id == id).map(|p| p.bag)
     }
     /// How many seats are taken, those still being sent the ground among them.
+    /// How somebody is, of a hundred: none is fallen.
+    pub fn health_of(&self, id: u16) -> Option<f32> {
+        self.players.values().find(|p| p.id == id).map(|p| if p.down != 0 { 0.0 } else { p.health })
+    }
     /// What somebody has made and knows.
     pub fn kit_of(&self, id: u16) -> Option<terrain::craft::Kit> {
         self.players.values().find(|p| p.id == id).map(|p| p.kit)
@@ -416,7 +449,8 @@ impl Server {
     /// Takes note of how somebody is, for when they come back. Only of those who have shown who they are.
     fn remember(&mut self, sid: u32) {
         let Some(p) = self.players.get(&sid).filter(|p| p.proven && p.who != GUEST) else { return };
-        let now = Kept { at: p.body.pos, bag: p.bag, kit: p.kit };
+        // Somebody lying fallen is kept as they will wake: where everybody begins, and well.
+        let now = if p.down != 0 { Kept { at: self.spot(p.id), bag: p.bag, kit: p.kit, health: 100.0 } } else { Kept { at: p.body.pos, bag: p.bag, kit: p.kit, health: p.health } };
         if self.people.insert(p.who, now) != Some(now) {
             self.people_new = true;
         }
@@ -597,6 +631,7 @@ impl Server {
         self.tick += 1;
         self.listen();
         self.hold();
+        self.fare();
         let sids: Vec<u32> = self.players.keys().copied().collect();
         for sid in sids {
             self.move_player(sid);
@@ -773,6 +808,54 @@ impl Server {
         }
     }
 
+    /// Where somebody new is put, and the fallen wake: side by side, not inside each other.
+    fn spot(&self, id: u16) -> Vec3 {
+        let (x, y) = (self.start[0], self.start[1] + (id as f32 * 0.5).floor() * if id % 2 == 0 { 1.5 } else { -1.5 });
+        let z = match &self.country {
+            Some(c) => c.height(x, y) + 0.2,
+            None => self.top - 1.0 - self.world.raycast([x, y, self.top - 1.0], [0.0, 0.0, -1.0], self.top).unwrap_or(0.0) + 0.2,
+        };
+        [x, y, z]
+    }
+
+    /// What the world does to each body, and its getting over it: breath under water, mending, and the
+    /// fallen waking where everybody begins. (A hard landing is felt where the body is stepped.)
+    fn fare(&mut self) {
+        let tick = self.tick;
+        let sids: Vec<u32> = self.players.keys().copied().collect();
+        for sid in sids {
+            let p = &self.players[&sid];
+            if p.down != 0 {
+                if tick >= p.down {
+                    let at = self.spot(p.id);
+                    let country = self.country.is_some();
+                    let p = self.players.get_mut(&sid).unwrap();
+                    p.body = Body::at(at);
+                    p.placed = !country;
+                    (p.health, p.breath, p.down, p.hurt_at) = (100.0, 100.0, 0, tick);
+                    let id = p.id;
+                    self.news.push(format!("player {id} fell, and wakes where everybody begins"));
+                }
+                continue;
+            }
+            if tick % FARE_EVERY != sid % FARE_EVERY || !p.is_in() {
+                continue;
+            }
+            let eye = p.body.eye();
+            let (_, sea) = self.round(p.body.pos);
+            let under = sea.as_ref().or(self.pool.as_ref()).is_some_and(|w| w.over(eye) > 0.0);
+            let dt = FARE_EVERY as f32 * DT;
+            let p = self.players.get_mut(&sid).unwrap();
+            p.breath = (p.breath + dt * 100.0 * if under { -1.0 / BREATH_SECS } else { 0.5 }).clamp(0.0, 100.0);
+            if p.breath <= 0.0 {
+                p.harm(DROWN_HARM * dt, tick);
+            }
+            if tick.wrapping_sub(p.hurt_at) > MEND_UNHURT && p.down == 0 {
+                p.health = (p.health + MEND * dt).min(100.0);
+            }
+        }
+    }
+
     fn connect(&mut self, addr: SocketAddrV4, pkt: &[u8]) {
         let from = addr_bytes(addr.ip().octets(), addr.port());
         let Some(hdr) = self.keys.check_connect(&from, pkt, self.tick / HZ) else { return };
@@ -798,16 +881,11 @@ impl Server {
         let id = (1..).find(|i| self.players.values().all(|p| p.id != *i)).unwrap();
         let Some((accept, session)) = self.keys.accept(&open, sid, &id.to_le_bytes()) else { return };
         let _ = self.sock.send_to(&accept, addr);
-        // Side by side, not inside each other.
-        let (x, y) = (self.start[0], self.start[1] + (id as f32 * 0.5).floor() * if id % 2 == 0 { 1.5 } else { -1.5 });
-        let z = match &self.country {
-            Some(c) => c.height(x, y) + 0.2,
-            None => self.top - 1.0 - self.world.raycast([x, y, self.top - 1.0], [0.0, 0.0, -1.0], self.top).unwrap_or(0.0) + 0.2,
-        };
+        let [x, y, z] = self.spot(id);
         // Somebody who has been here before is as they left. Whoever only says they are that one is put there
         // too, and can neither hear nor say a thing: the session's keys need the identity's secret.
         let back = self.people.get(&open.id_pub).copied().filter(|_| open.id_pub != GUEST);
-        let new = Kept { at: [x, y, z], bag: terrain::bag::starting(), kit: Default::default() };
+        let new = Kept { at: [x, y, z], bag: terrain::bag::starting(), kit: Default::default(), health: 100.0 };
         let was = back.unwrap_or(new);
         let mut p = Player {
             id,
@@ -839,6 +917,10 @@ impl Server {
             bag: was.bag,
             chop: (0, 0),
             kit: was.kit,
+            health: was.health,
+            breath: 100.0,
+            hurt_at: self.tick,
+            down: 0,
         };
         if p.kit != Default::default() {
             p.push(&Frame::Kit(p.kit));
@@ -940,11 +1022,22 @@ impl Server {
             };
             p.allowed -= 1.0;
             p.done = n;
+            if p.down != 0 {
+                // Fallen, they do nothing until they wake.
+                p.last = i;
+                continue;
+            }
             let make = i.has(key::MAKE) && !p.last.has(key::MAKE);
             let trade = i.has(key::TRADE) && !p.last.has(key::TRADE);
             p.last = i;
             p.tool_wait = p.tool_wait.saturating_sub(1);
-            p.body.step(&place, &i.wish(), DT);
+            let felt = p.body.step(&place, &i.wish(), DT);
+            if felt.landed > FALL_HARMS {
+                p.harm((felt.landed - FALL_HARMS) * FALL_HARM, self.tick);
+            }
+            if p.down != 0 {
+                continue;
+            }
             if p.tool_wait == 0 && i.has(key::DIG | key::FILL | key::SMOOTH | key::FLATTEN) {
                 let body = p.body;
                 let wait = self.tool(sid, &body, &i);
@@ -1172,7 +1265,7 @@ impl Server {
                 } else {
                     break;
                 };
-                let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, ready: p.ready, at, bytes, others: others.clone(), bag: p.bag.map(|n| n as u16) });
+                let m = FromServer::State(State { tick: self.tick, done: p.done, body: p.body, ready: p.ready, at, bytes, others: others.clone(), bag: p.bag.map(|n| n as u16), health: if p.down != 0 { 0 } else { p.health.ceil().clamp(1.0, 100.0) as u8 } });
                 if p.session.seal(&m.encode(), &mut out) {
                     let _ = self.sock.send_to(&out, p.addr);
                 }

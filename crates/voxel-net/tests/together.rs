@@ -149,6 +149,46 @@ fn ore_is_sold_to_the_trader_and_nowhere_else() {
     assert_eq!(all[0].client.bag[COIN as usize], 12, "not told what is in the purse");
 }
 
+/// A hard landing hurts and health mends; a fall from far too high is the end, and they wake where everybody
+/// begins, well, with what they carried.
+#[test]
+fn a_long_fall_hurts_and_a_longer_one_is_woken_from() {
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    let mut all = vec![Settler::new(&s, 5, 0.0)];
+    rest(&mut s, &mut all);
+    let id = all[0].client.id;
+    let began = s.people()[0].1.pos;
+    assert_eq!((s.health_of(id), all[0].client.health), (Some(100.0), 100));
+    s.give(id, terrain::demo::GOLD, 3.0);
+    // Ten units up, a little way off: it hurts, and they are told so.
+    s.put(id, [began[0] + 12.0, began[1], began[2] + 10.0]);
+    live(&mut s, &mut all, 240);
+    let hurt = s.health_of(id).unwrap();
+    assert!(hurt > 0.0 && hurt < 95.0, "a fall of ten units left them at {hurt}");
+    assert!((all[0].client.health as f32 - hurt).abs() <= 1.0, "told {} of {hurt}", all[0].client.health);
+    assert!(apart(s.people()[0].1.pos, began) > 8.0, "they did not land where they fell");
+    // Left alone a while, they mend.
+    live(&mut s, &mut all, 1200);
+    let mended = s.health_of(id).unwrap();
+    assert!(mended > hurt + 20.0, "{hurt} mended only to {mended}");
+    // From a hundred and fifty up it is the end: down a moment, then awake where everybody begins.
+    s.put(id, [began[0] + 12.0, began[1], began[2] + 150.0]);
+    let mut lay = false;
+    for _ in 0..1500 {
+        live(&mut s, &mut all, 1);
+        lay |= s.health_of(id) == Some(0.0) && all[0].client.health == 0;
+        if lay && s.health_of(id) == Some(100.0) {
+            break;
+        }
+    }
+    assert!(lay, "they never fell: {:?}", s.health_of(id));
+    rest(&mut s, &mut all);
+    assert_eq!(s.health_of(id), Some(100.0));
+    assert!(apart(s.people()[0].1.pos, began) < 3.0, "woke at {:?}, not where everybody begins", s.people()[0].1.pos);
+    assert!(apart(all[0].client.body.pos, s.people()[0].1.pos) < 0.5, "they think they are elsewhere");
+    assert_eq!(s.bag_of(id).unwrap()[terrain::demo::GOLD as usize], 3.0);
+}
+
 /// Somebody who comes back is where they left, carrying what they carried and knowing what they knew: after
 /// leaving, after the server is started again, and whoever else has come and gone meanwhile. A guest is nobody.
 #[test]

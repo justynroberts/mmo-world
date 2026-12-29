@@ -218,7 +218,7 @@ var lamp: OmniLight3D
 var env: Environment
 var help: Label
 var hud: TerrainHud
-var health := 100.0               # ours alone for now: the server knows nothing of it
+var health := 100.0               # ours alone, or as the server says in a world it keeps
 var stamina := 100.0              # wind for running: it goes with Shift held and comes back at rest
 var breath := 100.0               # air, with the head under water
 var hurt := 0.0                   # just hurt, for the picture's edges
@@ -2737,6 +2737,16 @@ func _together() -> void:
 		return
 	_chop_along()
 	net = terrain.net_step(_keys(), yaw, pitch, brush, fill_with, _rocks_near() if country else PackedVector4Array())
+	if net.has("health"):
+		# Health is the server's: it knows of hard landings and of drowning, and puts the fallen where they wake.
+		var now := float(net["health"])
+		if now < health - 0.5:
+			hurt = clampf(hurt + (health - now) / 25.0, 0.25, 1.0)
+			unhurt_for = 0.0
+		if now <= 0.0 and health > 0.0 and fallen <= 0.0:
+			fallen = 0.001
+			falls += 1
+		health = now
 	var down: PackedInt64Array = net["down"]
 	for k in range(0, down.size(), 2):
 		trees.down(down[k], down[k + 1])
@@ -3044,12 +3054,12 @@ func _process(delta: float) -> void:
 	_help_line()
 	_took("words", t)
 
-## Hurt by so much. Health is the player's own affair for now: nothing of it goes to a server, so in a world
-## one keeps nobody falls for good (there is nowhere to put them: it says where everybody is).
+## Hurt by so much. Alone, health is the player's own affair; in a world a server keeps it is the server's
+## (`voxel_net::server` `fare`), which says how we are with every step.
 func harm(much: float) -> void:
-	if fallen > 0.0 or much <= 0.0:
+	if fallen > 0.0 or much <= 0.0 or online:
 		return
-	health = maxf(health - much, 1.0 if online else 0.0)
+	health = maxf(health - much, 0.0)
 	hurt = clampf(hurt + much / 25.0, 0.25, 1.0)
 	unhurt_for = 0.0
 	if health <= 0.0:
@@ -3063,7 +3073,7 @@ func _wellbeing(delta: float) -> void:
 	if fallen > 0.0:
 		# The picture goes dark, and they wake where they started.
 		fallen += delta
-		if fallen > 1.6 and health <= 0.0:
+		if fallen > 1.6 and health <= 0.0 and not online:
 			pos = start_pos
 			vel = Vector3.ZERO
 			health = 100.0
@@ -3082,7 +3092,7 @@ func _wellbeing(delta: float) -> void:
 		var dose := float(sky_now["fallout"]) * (1.0 - shut)
 		if dose > 0.25:
 			harm(dose * 2.2 * delta)
-		if unhurt_for > 6.0:
+		if unhurt_for > 6.0 and not online:
 			health = minf(health + delta * 2.5, 100.0)
 		hud.warning = "Fallout: get under a roof" if dose > 0.25 else ("Out of breath" if breath < 25.0 and underwater else "")
 		dig_note_for -= delta
