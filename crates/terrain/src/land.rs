@@ -71,6 +71,17 @@ impl Land {
         h.clamp(4.0, TOP - 8.0)
     }
 
+    /// What lies on top of the ground somewhere `h` high that slopes so much (rise over run).
+    pub fn cover(&self, x: f32, y: f32, h: f32, slope: f32) -> u8 {
+        if h < SEA + 2.2 || self.dry(x, y) {
+            SAND
+        } else if slope > 0.9 || (h > SEA + 170.0 && slope > 0.55) || h > SEA + 300.0 {
+            ROCK
+        } else {
+            GRASS
+        }
+    }
+
     /// Somewhere to begin: gentle ground a little above the sea, as near the middle of the country as there is.
     pub fn start(&self) -> [f32; 3] {
         let mid = self.size * 0.5;
@@ -214,13 +225,7 @@ impl Land {
                     let slope = (((hx - h) / v).powi(2) + ((hy - h) / v).powi(2)).sqrt();
                     let fall = (1.0 + slope * slope).sqrt();
                     let (x, y) = ((key.0 * CHUNK + ix as i32) as f32 * v, (key.1 * CHUNK + iy as i32) as f32 * v);
-                    let top = if h < SEA + 2.2 || self.dry(x, y) {
-                        SAND
-                    } else if slope > 0.9 || (h > SEA + 170.0 && slope > 0.55) || h > SEA + 300.0 {
-                        ROCK
-                    } else {
-                        GRASS
-                    };
+                    let top = self.cover(x, y, h, slope);
                     let rich = self.mountain(x, y);
                     for iz in 0..n {
                         let p = [x, y, (key.2 * CHUNK + iz as i32) as f32 * v];

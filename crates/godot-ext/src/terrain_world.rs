@@ -172,6 +172,55 @@ impl TerrainWorld {
         self.w.land().map_or(0.0, |l| l.height(x as f32, z as f32) as f64)
     }
 
+    /// A square of the country as it looks from far off: its heights alone, `cells` to a side, with a skirt hung
+    /// from its edges so no gap shows against a coarser or finer square beside it. `vertices` are from the
+    /// square's own corner (x0, 0, z0); `colors` are how much of grass, soil, rock and sand each is.
+    #[func]
+    fn far_tile(&self, x0: f64, z0: f64, size: f64, cells: i64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(l) = self.w.land() else { return d };
+        let n = cells.clamp(2, 128) as i32;
+        let step = size as f32 / n as f32;
+        // Heights one past the skirt each way, for the lie of the ground at the edges.
+        let wide = (n + 5) as usize;
+        let high: Vec<f32> = (0..wide * wide)
+            .map(|k| {
+                let (i, j) = ((k % wide) as i32 - 2, (k / wide) as i32 - 2);
+                l.height(x0 as f32 + i as f32 * step, z0 as f32 + j as f32 * step)
+            })
+            .collect();
+        let at = |i: i32, j: i32| high[(j + 2) as usize * wide + (i + 2) as usize];
+        let (mut vertices, mut normals, mut colors, mut indices) = (PackedVector3Array::new(), PackedVector3Array::new(), PackedColorArray::new(), PackedInt32Array::new());
+        let side = n + 3;
+        for j in -1..=n + 1 {
+            for i in -1..=n + 1 {
+                let (ci, cj) = (i.clamp(0, n), j.clamp(0, n));
+                let h = at(ci, cj);
+                let hung = if ci != i || cj != j { size as f32 * 0.04 + 2.0 } else { 0.0 };
+                vertices.push(Vector3::new(ci as f32 * step, h - hung, cj as f32 * step));
+                let (dx, dz) = ((at(ci + 1, cj) - at(ci - 1, cj)) / (2.0 * step), (at(ci, cj + 1) - at(ci, cj - 1)) / (2.0 * step));
+                normals.push(Vector3::new(-dx, 1.0, -dz).normalized());
+                let (x, y) = (x0 as f32 + ci as f32 * step, z0 as f32 + cj as f32 * step);
+                // Under the sea it is all sand; steep ground shows its rock from afar sooner than close to.
+                let m = if h < terrain::land::SEA { SAND } else { l.cover(x, y, h, (dx * dx + dz * dz).sqrt() * 1.25) };
+                colors.push(Color::from_rgba((m == GRASS) as u8 as f32, (m == SOIL) as u8 as f32, (m == ROCK) as u8 as f32, (m == SAND) as u8 as f32));
+            }
+        }
+        for j in 0..side - 1 {
+            for i in 0..side - 1 {
+                let a = j * side + i;
+                for k in [a, a + 1, a + side, a + 1, a + side + 1, a + side] {
+                    indices.push(k);
+                }
+            }
+        }
+        d.set("vertices", &vertices);
+        d.set("normals", &normals);
+        d.set("colors", &colors);
+        d.set("indices", &indices);
+        d
+    }
+
     /// Keeps the country's ground within `reach` columns of chunks of `at` held, and lets go of what is further
     /// off than that and three more. The making is done on other threads; `wait` holds this one until all that
     /// was asked for has come (for the start). Gives `mesh`, the chunks that can now be meshed (a chunk's mesh
@@ -257,7 +306,7 @@ impl TerrainWorld {
         if let Some(l) = self.w.land() {
             let at = l.start();
             d.set("at", to_godot([at[0], at[1], terrain::land::SEA]));
-            d.set("shore", &PackedFloat32Array::from(vec![900.0f32; terrain::body::SPOKES].as_slice()));
+            d.set("shore", &PackedFloat32Array::from(vec![14000.0f32; terrain::body::SPOKES].as_slice()));
         }
         if let Some(p) = &self.pool {
             d.set("at", to_godot(p.at));

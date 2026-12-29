@@ -1,0 +1,41 @@
+shader_type spatial;
+// The country far off: its shape and its colours, and nothing a walker would only see close to. The ground near
+// the player is the real thing, drawn by terrain_pbr; this is cut away under it.
+render_mode cull_back;
+
+uniform vec3 centre = vec3(0.0);   // the player
+uniform float hole = 150.0;        // nothing of this is drawn nearer than that: the real ground is there
+uniform float sea = 48.0;
+uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
+
+varying vec3 world_pos;
+varying float away;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	away = distance(world_pos.xz, centre.xz);
+	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
+	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away));
+}
+
+void fragment() {
+	if (away < hole) {
+		discard;
+	}
+	float big = texture(mottle, world_pos.xz / 420.0).r;
+	float small = texture(mottle, world_pos.xz / 57.0).r;
+	float patch = clamp((big * 0.6 + small * 0.4 - 0.5) * 2.4 + 0.5, 0.0, 1.0);
+	vec3 grass = mix(vec3(0.045, 0.085, 0.012), vec3(0.135, 0.14, 0.03), patch);
+	vec3 rock = mix(vec3(0.15, 0.13, 0.115), vec3(0.25, 0.225, 0.2), small);
+	vec3 sand = mix(vec3(0.40, 0.33, 0.21), vec3(0.50, 0.43, 0.29), patch);
+	vec3 soil = vec3(0.13, 0.09, 0.05);
+	vec4 w = COLOR / max(COLOR.r + COLOR.g + COLOR.b + COLOR.a, 0.001);
+	vec3 colour = grass * w.r + soil * w.g + rock * w.b + sand * w.a;
+	// The highest ground is bare and pale.
+	colour = mix(colour, vec3(0.30, 0.29, 0.27), smoothstep(sea + 250.0, sea + 330.0, world_pos.y + (small - 0.5) * 40.0) * 0.7);
+	// Under the sea the bed darkens with depth.
+	colour = mix(colour, vec3(0.05, 0.12, 0.13), smoothstep(sea, sea - 14.0, world_pos.y));
+	ALBEDO = colour;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.1;
+}

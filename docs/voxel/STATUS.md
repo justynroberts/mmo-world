@@ -223,8 +223,10 @@ In order:
 3. The server tells a client only of changes near it, and sends a changed chunk whole when it comes into the
    client's ring. Joining then costs what is near, not all that was ever dug.
 4. Saving by region: files of changed chunks, only the regions that changed written.
-5. Far country drawn from `Land::height` alone, in rings coarser with distance, out to several km. Diggings and
-   buildings beyond the ring are not seen from afar.
+5. **Done**: the far country (`TerrainWorld.far_tile`, `terrain_far.gdshader`, `terrain_demo.gd` `_far`):
+   squares of `Land::height` alone, 32 cells a side, 256 units across near the player and doubling with
+   distance to the whole country (about 200 squares), with skirts, cut away under the real ground. Diggings
+   and buildings past the ring are not seen in it.
 6. The sea and the meres as water (today there is one pond), and positions in packets wide enough for 16 km.
 
 **Limits that stay.** Positions are 32 bit: fine at 16 km (2 mm), grainy past about 30. Caves and overhangs do

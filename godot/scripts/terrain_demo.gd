@@ -152,6 +152,12 @@ const RING := 12                  # columns of chunks held each way round them: 
 var stream_wait := 0.0
 var first_ground := {}
 var low_mist: FogVolume
+const FAR_LEAST := 256.0          # the far country's finest squares, in units a side
+const FAR_CELLS := 32             # and how many cells each square is across, whatever its size
+var far_material: ShaderMaterial
+var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
+var far_wanted := {}
+var far_wait := 0.0
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
@@ -556,7 +562,7 @@ func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
 	env.fog_enabled = underwater or env.volumetric_fog_enabled
 	env.fog_light_color = Color(0.05, 0.16, 0.15) if underwater else haze
-	env.fog_density = 0.14 if underwater else 0.0008 + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
+	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
 
 func _grade() -> GradientTexture1D:
@@ -1099,7 +1105,7 @@ func _make_body() -> void:
 	camera = Camera3D.new()
 	camera.fov = 70.0
 	camera.near = 0.08
-	camera.far = 900.0
+	camera.far = 16000.0 if country else 900.0
 	# Eyes that take a moment to get used to the dark of a cave, and to the day outside it.
 	eyes = CameraAttributesPractical.new()
 	eyes.auto_exposure_enabled = true
@@ -1303,6 +1309,69 @@ func _stream(delta: float) -> void:
 	water.position = pond_at
 	low_mist.position = Vector3(pos.x, water_y + 30.0, pos.z)
 	material.set_shader_parameter("pond", Vector4(pos.x, water_y, pos.z, 1.0e6))
+
+func _far(delta: float) -> void:
+	# The country past the ring: squares of its heights alone, small near and bigger with distance, a quarter of
+	# the country at the coarsest. One square is made a frame; the old ones go when all the new are there, so
+	# there is never a hole in the land.
+	if not country:
+		return
+	if far_material == null:
+		far_material = ShaderMaterial.new()
+		far_material.shader = load("res://scripts/terrain_far.gdshader")
+		var n := FastNoiseLite.new()
+		n.frequency = 0.012
+		n.fractal_octaves = 4
+		var tex := NoiseTexture2D.new()
+		tex.width = 256
+		tex.height = 256
+		tex.seamless = true
+		tex.generate_mipmaps = true
+		tex.noise = n
+		far_material.set_shader_parameter("mottle", tex)
+		far_material.set_shader_parameter("sea", terrain.sea_level())
+		far_material.set_shader_parameter("hole", (RING - 3) * terrain.chunk_size())
+	far_material.set_shader_parameter("centre", pos)
+	far_wait -= delta
+	if far_wait <= 0.0:
+		far_wait = 0.5
+		far_wanted = {}
+		_far_split(16384.0, 0, 0)
+	for key: Vector3i in far_wanted:
+		if not far_tiles.has(key):
+			var size := float(key.x)
+			var d: Dictionary = terrain.far_tile(key.y * size, key.z * size, size, FAR_CELLS)
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = d["vertices"]
+			arrays[Mesh.ARRAY_NORMAL] = d["normals"]
+			arrays[Mesh.ARRAY_COLOR] = d["colors"]
+			arrays[Mesh.ARRAY_INDEX] = d["indices"]
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.material_override = far_material
+			mi.position = Vector3(key.y * size, 0.0, key.z * size)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.extra_cull_margin = 4.0
+			add_child(mi)
+			far_tiles[key] = mi
+			return
+	for key: Vector3i in far_tiles.keys():
+		if not far_wanted.has(key):
+			far_tiles[key].queue_free()
+			far_tiles.erase(key)
+
+func _far_split(size: float, ix: int, iz: int) -> void:
+	var lo := Vector2(ix * size, iz * size)
+	var near := Vector2(clampf(pos.x, lo.x, lo.x + size), clampf(pos.z, lo.y, lo.y + size))
+	if size > FAR_LEAST and near.distance_to(Vector2(pos.x, pos.z)) < size * 1.6:
+		for k in 4:
+			_far_split(size * 0.5, ix * 2 + k % 2, iz * 2 + k / 2)
+	else:
+		far_wanted[Vector3i(int(size), ix, iz)] = true
 
 func _forget(c: Vector3i) -> void:
 	var mi: MeshInstance3D = meshes.get(c)
@@ -2547,6 +2616,7 @@ func _process(delta: float) -> void:
 	_tools(delta)
 	t = _took("camera and tools", t)
 	_stream(delta)
+	_far(delta)
 	_mesh_some(MESH_MS)
 	t = _took("meshing", t)
 	_warmed()
