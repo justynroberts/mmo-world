@@ -259,6 +259,14 @@ impl TerrainWorld {
         d
     }
 
+    /// The nearest cave to somewhere in a country: its west mouth, two bends in its chamber and its east mouth.
+    /// Empty if there is none near.
+    #[func]
+    fn cave_near(&self, at: Vector3) -> PackedVector3Array {
+        let cave = self.w.land().and_then(|l| l.cave_near(at.x, at.z));
+        PackedVector3Array::from_iter(cave.into_iter().flatten().map(to_godot))
+    }
+
     /// Everything dug and built in the country, to keep: `country_restore` puts it back into a country of the
     /// same seed, before or after its ground is held. How many chunks went back, or -1 if the bytes are wrong.
     #[func]

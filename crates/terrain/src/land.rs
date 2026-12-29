@@ -216,7 +216,9 @@ impl Land {
                 let east = [mid[0] + way[0] * half + side[0] * half * 0.1, mid[1] + way[1] * half + side[1] * half * 0.1];
                 let (hw, he) = (self.height(west[0], west[1]), self.height(east[0], east[1]));
                 // Not one whose mouth the sea would come in at.
-                if hw.min(he) < SEA + 3.0 || self.water.river(west[0], west[1]).is_some() || self.water.river(east[0], east[1]).is_some() || self.water.river(mid[0], mid[1]).is_some() {
+                // Nor one under a lake or across a river, nor with one mouth far above the other: a shaft, not a cave.
+                let wet = |p: [f32; 2]| self.water.river(p[0], p[1]).is_some() || self.water.still(p[0], p[1]).is_some_and(|(level, _)| level > self.height(p[0], p[1]) - 14.0);
+                if hw.min(he) < SEA + 3.0 || (hw - he).abs() > 9.0 || wet(west) || wet(east) || wet(mid) {
                     continue;
                 }
                 let floor = (hw.min(he) - 9.0 - 8.0 * hash(i, j, s + 5)).max(6.0);
@@ -229,6 +231,23 @@ impl Land {
             }
         }
         out
+    }
+
+    /// The mouths of the nearest cave to somewhere, if one lies within a few hundred units.
+    pub fn cave_near(&self, x: f32, y: f32) -> Option<[[f32; 3]; 4]> {
+        let edge = CHUNK as f32 * self.voxel;
+        let mut best: Option<([[f32; 3]; 4], f32)> = None;
+        for j in -24..=24 {
+            for i in -24..=24 {
+                for cave in self.caves((x / edge) as i32 + i * 2, (y / edge) as i32 + j * 2) {
+                    let far = (cave[0][0] - x).powi(2) + (cave[0][1] - y).powi(2);
+                    if best.map_or(true, |b| far < b.1) {
+                        best = Some((cave, far));
+                    }
+                }
+            }
+        }
+        best.map(|b| b.0)
     }
 
     fn column(&self, cx: i32, cy: i32) -> Column {

@@ -13,7 +13,7 @@ const N: usize = 512;
 /// How many squares must drain through one for it to be a river.
 const RIVER: f32 = 260.0;
 /// A hollow shallower than this when full is only wet ground.
-const LAKE: f32 = 10.0;
+const LAKE: f32 = 16.0;
 /// A river shapes the ground this far either side of its middle.
 pub const REACH: f32 = 48.0;
 const BUCKET: f32 = 64.0;

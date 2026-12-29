@@ -39,7 +39,8 @@ void fragment() {
 	colour = mix(colour, vec3(0.05, 0.12, 0.13), smoothstep(sea, sea - 14.0, world_pos.y));
 	// Lakes and rivers, as they look from far off: dark, and bright where they catch the sky.
 	float water = smoothstep(0.35, 0.6, wet);
-	ALBEDO = mix(colour, vec3(0.03, 0.07, 0.08), water);
-	ROUGHNESS = mix(0.95, 0.12, water);
-	SPECULAR = mix(0.1, 0.6, water);
+	ALBEDO = mix(colour, vec3(0.012, 0.045, 0.07), water);
+	ROUGHNESS = mix(0.95, 0.06, water);
+	SPECULAR = mix(0.1, 0.8, water);
+	METALLIC = water * 0.35; // still water far off is mostly the sky in it
 }

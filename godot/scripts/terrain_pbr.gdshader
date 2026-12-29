@@ -340,7 +340,7 @@ void fragment() {
 			// looks back along the eye, as a lamp or a far opening would put there.
 			vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 			float gleam = pow(max(dot(bent, eye), 0.0), 5.0);
-			EMISSION += tint * bright * (0.015 + gleam * 0.10);
+			EMISSION += tint * bright * (0.006 + gleam * 0.035);
 		}
 		// Diamond: the ground it lies in is dark and blue, the stones themselves few, small and bright.
 		float blue = smoothstep(0.15, 0.4, gem);
