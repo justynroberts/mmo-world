@@ -275,7 +275,12 @@ than the scan) is 1.1 for them and their tint warmer. No change to the trees' sh
 **Turf with depth.** Within 30 units the ground under the grass is a mat of blades and the dark between them
 (the grass photograph's own relief taken to near black in its hollows, and less of the flat far-off meadow
 colour mixed in), and the short blades of a near tuft are 1.7 times as broad: a meadow looked down on is no
-longer blades standing on green felt.
+longer blades standing on green felt. Grass under a high sun is less bleached (less straw, less shine).
+
+**Small life.** `scripts/terrain_life.gd`: sixteen butterflies low over the ground within 34 units of the
+player and seven birds wheeling 46 units up, on a fair day only (not by night, in rain or much wind, in
+strange weather, under ground or under water). Two draws, moved from the game's own script; for the eye
+only, unknown to the server.
 
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,

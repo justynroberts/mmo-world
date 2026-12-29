@@ -252,6 +252,7 @@ var voices: Array[AudioStreamPlayer] = []
 var next_voice := 0
 var wind: AudioStreamPlayer
 var birds: AudioStreamPlayer
+var life: Node3D                  # butterflies and birds (`terrain_life.gd`)
 var crickets: AudioStreamPlayer   # the night: crickets and an owl
 var lapping: AudioStreamPlayer    # water on a shore near by
 var water_near := 0.0             # how near water is, 1 at its edge, and how loud that water is
@@ -703,6 +704,8 @@ func _make_air() -> void:
 	one_leaf.material = leafy
 	leaf_fall.draw_pass_1 = one_leaf
 	add_child(leaf_fall)
+	life = load("res://scripts/terrain_life.gd").new()
+	add_child(life)
 	# The finish, under the words on the screen.
 	var layer := CanvasLayer.new()
 	layer.layer = 0
@@ -3318,6 +3321,7 @@ func _process(delta: float) -> void:
 	t = _took("plants", t)
 	_weather(delta)
 	_light_air()
+	life.tend(delta, self)
 	_govern(delta)
 	t = _took("light", t)
 	_listen(delta)
