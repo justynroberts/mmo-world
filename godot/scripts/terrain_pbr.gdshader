@@ -275,12 +275,23 @@ void fragment() {
 	// What is built lies over whatever the ground would have been: masonry in courses, boards along the wall.
 	float laid = 0.0;
 	if (max(built.x, built.y) > 0.02) {
+		// A wall is drawn along itself: the ground is turned, by eighths, until the wall faces down one axis, so
+		// a wall across the grid has its courses whole and not two pictures of them laid over each other.
+		float way = length(n.xz) > 0.5 ? round(atan(n.z, n.x) / 0.7853982) * 0.7853982 : 0.0;
+		mat3 turn = mat3(vec3(cos(way), 0.0, -sin(way)), vec3(0.0, 1.0, 0.0), vec3(sin(way), 0.0, cos(way)));
+		vec3 bp = turn * world_pos;
+		vec3 bpx = turn * px;
+		vec3 bpy = turn * py;
+		vec3 bn = turn * n;
+		vec3 bside = pow(abs(bn), vec3(6.0));
+		bside /= bside.x + bside.y + bside.z;
 		float stone = smoothstep(0.4, 0.6, built.x);
 		float wood = smoothstep(0.4, 0.6, built.y) * (1.0 - stone);
 		vec3 cb = vec3(0.0); vec3 bb = n; vec3 ob = vec3(1.0, 0.8, 0.5);
 		if (stone > 0.01) {
 			vec3 c; vec3 b; vec3 oo;
-			layer(brick_colour, brick_normal, brick_orh, 3.2, world_pos, px, py, side, n, c, b, oo);
+			layer(brick_colour, brick_normal, brick_orh, 3.2, bp, bpx, bpy, bside, bn, c, b, oo);
+			b = b * turn;
 			// The photograph is of a warm sandstone in evening light: cooler and plainer here, joints kept dark.
 			c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.6);
 			cb = c * brick_tint * mix(0.55, 1.15, smoothstep(0.1, 0.6, oo.b));
@@ -289,7 +300,8 @@ void fragment() {
 		}
 		if (wood > 0.01) {
 			vec3 c; vec3 b; vec3 oo;
-			layer(timber_colour, timber_normal, timber_orh, 2.6, world_pos, px, py, side, n, c, b, oo);
+			layer(timber_colour, timber_normal, timber_orh, 2.6, bp, bpx, bpy, bside, bn, c, b, oo);
+			b = b * turn;
 			float both_laid = max(stone + wood, 0.001);
 			cb = (cb * stone + c * timber_tint * wood) / both_laid;
 			bb = normalize(bb * stone + b * wood);

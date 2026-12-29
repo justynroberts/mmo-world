@@ -29,6 +29,8 @@ pub mod key {
     pub const MAKE: u16 = 4096;
     /// Trade with the trader, standing by: which trade (`terrain::craft::TRADES`) is in `material`.
     pub const TRADE: u16 = 8192;
+    /// Blocks are laid an eighth of a turn round, for walls across the grid.
+    pub const TURNED: u16 = 16384;
 }
 
 /// One step's keys and looking, in the few bytes they travel in.
@@ -127,8 +129,8 @@ impl Op {
     pub fn fell(foot: Vec3, way: f32, roots: bool) -> Op {
         Op { what: FELL, at: foot, radius: 1.0 + way.rem_euclid(TAU), material: roots as u8, much: 0 }
     }
-    pub fn block(at: Vec3, half: f32, material: u8) -> Op {
-        Op { what: BLOCK, at, radius: half, material, much: 255 }
+    pub fn block(at: Vec3, half: f32, material: u8, turned: bool) -> Op {
+        Op { what: BLOCK, at, radius: half, material, much: if turned { 128 } else { 255 } }
     }
     /// How far from `at` it can touch the ground.
     pub fn reach(&self) -> f32 {
@@ -146,7 +148,7 @@ impl Op {
         }
         w.realise(self.at, self.reach());
         if self.what == BLOCK {
-            return w.apply(&Edit::block(self.at, self.radius, self.material));
+            return w.apply(&Edit::block(self.at, self.radius, self.material, self.much == 128));
         }
         match KINDS.get(self.what as usize) {
             Some(&kind) => w.apply(&Edit { kind, center: self.at, radius: self.radius, material: self.material, strength: self.much as f32 / 255.0 }),

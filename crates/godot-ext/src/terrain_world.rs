@@ -872,10 +872,11 @@ impl TerrainWorld {
     }
 
     /// Where a block of what is built (brick 10, timber 11) would be laid by somebody looking along `dir` at the
-    /// ground at `hit`: `at` its middle, on the grid, and `half` from there to each face.
+    /// ground at `hit`: `at` its middle, on the grid, and `half` from there to each face. `turned`: an eighth of
+    /// a turn round, on a lattice of its own.
     #[func]
-    fn block_where(&self, hit: Vector3, dir: Vector3, brush: f64) -> VarDictionary {
-        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel);
+    fn block_where(&self, hit: Vector3, dir: Vector3, brush: f64, turned: bool) -> VarDictionary {
+        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel, turned);
         let mut d = VarDictionary::new();
         d.set("at", to_godot(at));
         d.set("half", half as f64);
@@ -884,9 +885,9 @@ impl TerrainWorld {
 
     /// Lays it there, out of the bag. Returns the chunks to mesh again.
     #[func]
-    fn build(&mut self, hit: Vector3, dir: Vector3, brush: f64, material: i64) -> Array<Vector3i> {
-        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel);
-        self.carried(Edit::block(at, half, material.clamp(0, 255) as u8))
+    fn build(&mut self, hit: Vector3, dir: Vector3, brush: f64, material: i64, turned: bool) -> Array<Vector3i> {
+        let (at, half) = terrain::edit::block_at(to_engine(hit), to_engine(dir), brush as f32, self.w.voxel, turned);
+        self.carried(Edit::block(at, half, material.clamp(0, 255) as u8, turned))
     }
 
     /// Changes what the ground in a ball is made of. Returns the chunks to mesh again.

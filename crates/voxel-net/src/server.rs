@@ -1115,13 +1115,14 @@ impl Server {
         } else if i.has(key::FILL) {
             // Back from the surface a little, so the new ground stands on the old; and not over anybody.
             // What is built is laid as a block on the grid, the rest heaped as a ball.
-            let block = terrain::demo::built(material).then(|| terrain::edit::block_at(hit, dir, brush, self.land.voxel));
+            let block = terrain::demo::built(material).then(|| terrain::edit::block_at(hit, dir, brush, self.land.voxel, i.has(key::TURNED)));
             let at = block.map_or(on(t - brush * 0.4), |b| b.0);
             let buried = |b: &Body| {
                 let mid = [b.pos[0], b.pos[1], b.pos[2] + b.height() * 0.5];
                 match block {
                     // A block shuts in whoever its sides would close on.
-                    Some((_, half)) => (0..2).all(|k| (mid[k] - at[k]).abs() < half + RADIUS + 0.15) && (mid[2] - at[2]).abs() < half + b.height() * 0.5,
+                    // (Turned, its corners reach further: the same box, half as wide again.)
+                    Some((_, half)) => (0..2).all(|k| (mid[k] - at[k]).abs() < half * if i.has(key::TURNED) { 1.42 } else { 1.0 } + RADIUS + 0.15) && (mid[2] - at[2]).abs() < half + b.height() * 0.5,
                     None => (0..3).map(|k| (mid[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= brush + b.height() * 0.5 + RADIUS * 0.3,
                 }
             };
@@ -1129,7 +1130,7 @@ impl Server {
             if (has < 0.5 && !self.free) || self.players.values().any(|p| p.is_in() && buried(&p.body)) {
                 return TOOL_EVERY;
             }
-            (block.map_or(Op::edit(Kind::Fill, at, brush, material, 1.0), |(at, half)| Op::block(at, half, material)), true)
+            (block.map_or(Op::edit(Kind::Fill, at, brush, material, 1.0), |(at, half)| Op::block(at, half, material, i.has(key::TURNED))), true)
         } else if i.has(key::FLATTEN) {
             // Level with their own feet, so holding it while walking lays a path.
             (Op::edit(Kind::Flatten, [hit[0], hit[1], body.pos[2]], brush * 1.6, material, 0.6), false)

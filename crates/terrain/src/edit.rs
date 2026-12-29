@@ -42,13 +42,26 @@ const BLOCK_BLEND: f32 = 0.2;
 /// Where a block goes for somebody looking along `dir` at the ground at `hit` with a brush of `brush`: its middle
 /// and how far from there to each face. Blocks of a size lie on one lattice, so those laid side by side or one on
 /// another meet face to face and make a wall; the block is the empty place of the lattice that was looked into.
-/// A brush under 2 lays blocks a unit across, and each unit more of brush is another unit of block.
-pub fn block_at(hit: Vec3, dir: Vec3, brush: f32, voxel: f32) -> (Vec3, f32) {
+/// A brush under 2 lays blocks a unit across, and each unit more of brush is another unit of block. `turned`
+/// blocks lie on a lattice an eighth of a turn round, for walls that run across the grid.
+pub fn block_at(hit: Vec3, dir: Vec3, brush: f32, voxel: f32, turned: bool) -> (Vec3, f32) {
     let half = ((brush * 0.5 / voxel).floor().clamp(1.0, 4.0)) * voxel;
     let size = half * 2.0;
-    let middle: Vec3 = std::array::from_fn(|k| (((hit[k] - dir[k] * size * 0.25) / size).floor() + 0.5) * size);
+    let from: Vec3 = std::array::from_fn(|k| hit[k] - dir[k] * size * 0.25);
+    let snap = |c: f32| ((c / size).floor() + 0.5) * size;
+    let middle = if turned {
+        let (u, v) = (snap((from[0] + from[1]) * TURN), snap((from[1] - from[0]) * TURN));
+        [(u - v) * TURN, (u + v) * TURN, snap(from[2])]
+    } else {
+        [snap(from[0]), snap(from[1]), snap(from[2])]
+    };
     (middle, half)
 }
+
+/// An eighth of a turn: the sine and cosine of it.
+const TURN: f32 = std::f32::consts::FRAC_1_SQRT_2;
+/// The `strength` of a block that is turned.
+pub const TURNED: f32 = 0.5;
 
 /// One change: a ball at `center` (world units) of `radius`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,8 +86,8 @@ impl Edit {
     pub fn smooth(center: Vec3, radius: f32, strength: f32) -> Edit {
         Edit { kind: Kind::Smooth, center, radius, material: 0, strength }
     }
-    pub fn block(center: Vec3, half: f32, material: u8) -> Edit {
-        Edit { kind: Kind::Block, center, radius: half, material, strength: 1.0 }
+    pub fn block(center: Vec3, half: f32, material: u8, turned: bool) -> Edit {
+        Edit { kind: Kind::Block, center, radius: half, material, strength: if turned { TURNED } else { 1.0 } }
     }
     pub fn flatten(center: Vec3, radius: f32, material: u8, strength: f32) -> Edit {
         Edit { kind: Kind::Flatten, center, radius, material, strength }
@@ -129,7 +142,8 @@ impl World {
                             // A quarter of a voxel proud of its place in the lattice: the faces of blocks side by
                             // side fall on the same samples, and ground that is exactly at its surface there
                             // would be a crack between them.
-                            let s = dx.abs().max(dy.abs()).max(dz.abs()) - r - 0.25;
+                            let (du, dv) = if e.strength == TURNED { ((dx + dy) * TURN, (dy - dx) * TURN) } else { (dx, dy) };
+                            let s = du.abs().max(dv.abs()).max(dz.abs()) - r - 0.25;
                             (q(-smooth_max(-old, -s, BLOCK_BLEND)), if s < old { e.material } else { old_m })
                         }
                         Kind::Flatten => {
@@ -191,5 +205,39 @@ impl World {
             }
         }
         dirty.into_iter().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Blocks of a size lie on one lattice, turned or not: looked at from anywhere inside one place of it, the
+    /// same block is laid, and the next place along is a block's width on.
+    #[test]
+    fn blocks_lie_on_a_lattice_square_or_turned() {
+        let down = [0.0, 0.0, -1.0];
+        for turned in [false, true] {
+            let (a, half) = block_at([10.2, 20.3, 5.1], down, 1.5, 0.5, turned);
+            assert_eq!(half, 0.5);
+            // A little way off in the same place of the lattice is the same block.
+            let along: Vec3 = if turned { [TURN, TURN, 0.0] } else { [1.0, 0.0, 0.0] };
+            let (b, _) = block_at([a[0] + along[0] * 0.3, a[1] + along[1] * 0.3, 5.1], down, 1.5, 0.5, turned);
+            assert_eq!(a, b, "turned {turned}");
+            // A block's width along the wall is the next, exactly that far off.
+            let (c, _) = block_at([a[0] + along[0], a[1] + along[1], 5.1], down, 1.5, 0.5, turned);
+            let far = ((c[0] - a[0]).powi(2) + (c[1] - a[1]).powi(2)).sqrt();
+            assert!((far - 1.0).abs() < 1e-3 && c[2] == a[2], "turned {turned}: {a:?} then {c:?}");
+        }
+        // A turned block is a square across the grid: as wide corner to corner as a square one is side to
+        // side and half as much again.
+        let mut w = World::new(0.5);
+        let at = [8.0, 8.0, 8.0];
+        w.apply(&Edit::block(at, 1.0, crate::demo::BRICK, true));
+        let solid = |w: &World, x: f32, y: f32| w.distance([x, y, 8.0]) < 0.0;
+        assert!(solid(&w, 8.0 + 1.2, 8.0) && !solid(&w, 8.0 + 1.0, 8.0 + 1.0), "its corner is not along the grid");
+        let mut w = World::new(0.5);
+        w.apply(&Edit::block(at, 1.0, crate::demo::BRICK, false));
+        assert!(!solid(&w, 8.0 + 1.5, 8.0) && solid(&w, 8.0 + 0.9, 8.0 + 0.9));
     }
 }

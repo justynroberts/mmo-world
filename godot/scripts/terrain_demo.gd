@@ -2315,6 +2315,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_make(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				fill_with = event.physical_keycode - KEY_1
+			KEY_SLASH:
+				turned = not turned
+				dig_note = "Blocks laid across the grid" if turned else "Blocks laid along the grid"
+				dig_note_for = 2.0
 			KEY_0:
 				fill_with = 10 # brick
 			KEY_MINUS:
@@ -2338,6 +2342,7 @@ func _eye() -> Vector3:
 	return pos + Vector3.UP * (_height() - EYE_BELOW_TOP)
 
 var block_ghost: MeshInstance3D
+var turned := false              # blocks are laid an eighth of a turn round (/), for walls across the grid
 
 func _block_ghost() -> void:
 	# With brick or timber in hand, the edges of the block that a click would lay: building is exact work.
@@ -2366,9 +2371,9 @@ func _block_ghost() -> void:
 		block_ghost.material_override = look
 		block_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(block_ghost)
-	var b: Dictionary = terrain.block_where(_eye() + _look() * t, _look(), brush)
+	var b: Dictionary = terrain.block_where(_eye() + _look() * t, _look(), brush, turned)
 	var size: float = b["half"] * 2.0 + 0.04
-	block_ghost.transform = Transform3D(Basis.from_scale(Vector3(size, size, size)), b["at"])
+	block_ghost.transform = Transform3D(Basis(Vector3.UP, PI * 0.25 if turned else 0.0) * Basis.from_scale(Vector3(size, size, size)), b["at"])
 	# Pale when there is some to lay, red when the bag has none.
 	var have: bool = online or terrain.bag()[fill_with] >= 0.5
 	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.96, 0.86, 0.85) if have else Color(0.9, 0.25, 0.2, 0.85)
@@ -2432,14 +2437,14 @@ func _tools(delta: float) -> void:
 		var at := hit - dir * brush * 0.4
 		if fill_with >= 10:
 			# What is built is laid as a block on the grid, and not where it would close on the builder.
-			var b: Dictionary = terrain.block_where(hit, dir, brush)
+			var b: Dictionary = terrain.block_where(hit, dir, brush, turned)
 			var off: Vector3 = pos + Vector3.UP * _height() * 0.5 - b["at"]
 			var shut: bool = absf(off.x) < b["half"] + 0.5 and absf(off.z) < b["half"] + 0.5 and absf(off.y) < b["half"] + _height() * 0.5
 			if terrain.bag()[fill_with] < 0.5:
 				dig_note = "No %s: make some (Tab)" % MATERIALS[fill_with]
 				dig_note_for = 1.5
 			elif not shut:
-				_edited(terrain.build(hit, dir, brush, fill_with))
+				_edited(terrain.build(hit, dir, brush, fill_with, turned))
 				_play(fill_sound, -9.0, 1.3 if fill_with == 10 else 0.75)
 				body.act(TerrainFigure.FILL)
 				act_wait = 0.3
@@ -2623,6 +2628,8 @@ func _keys() -> int:
 		keys |= 64
 	if lamp.visible:
 		keys |= 2048
+	if turned:
+		keys |= 16384
 	if chop_key:
 		# One step of the key is one blow at a tree: the server takes the next when its own wait is done.
 		chop_key = false
@@ -3193,7 +3200,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

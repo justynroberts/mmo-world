@@ -271,7 +271,11 @@ but laid as blocks (`Kind::Block`, `edit::block_at`): cubes on a lattice of thei
 brush under 2, a unit more for each unit of brush), so blocks side by side or one on another meet face to face and
 make flat walls and floors along the grid; the block laid is the empty place of the lattice that was looked into.
 With one in hand the edges of the block a click would lay are drawn (`_block_ghost`; red with none to lay). They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
-A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
+`/` turns the blocks an eighth of a turn (`edit::block_at`'s `turned`, `key::TURNED` to a server): they lie on a
+lattice of their own across the grid, so a wall that way is as flat as one along it, and the shader draws a wall
+along itself whichever way it runs (courses whole, by eighths of a turn). Where a turned wall meets a square one
+the corner is the builder's to fill. A block stands where it was laid whatever is dug from under it, as the
+ground itself does over a cave: that is how this ground is, not something left undone.
 
 **A country is saved by region** (2026-12-29). `<world>` names it and lists the trees that are down; the ground is in
 `<world>.d/<rx>_<ry>`, a file for each 256 units square with anything changed in it (`keep::REGION`, 16 columns).
