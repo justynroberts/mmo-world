@@ -55,3 +55,11 @@ weather_time={
 "type": "float",
 "value": 0.0
 }
+canopy_map={
+"type": "sampler2D",
+"value": ""
+}
+canopy_at={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

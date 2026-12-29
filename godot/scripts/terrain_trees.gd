@@ -38,6 +38,7 @@ var stumps: Array = []           # kind -> what is left of one
 var shades: Array = []           # kind -> what throws its shadow: plain flakes, far cheaper than leaves cut from pictures
 var shades_far: Array = []       # kind -> the same from where the shadow is too coarse to show its gaps
 var standing := 0                # trees drawn, to report
+var changed := 0                 # goes up whenever the trees that stand have changed (the canopy map watches it)
 
 class Part:
 	var v := PackedVector3Array()
@@ -441,7 +442,22 @@ func _stand(one: Dictionary, i: int) -> Transform3D:
 	var b := Basis(Vector3.UP, float(one["more"][i].x) * TAU).scaled(Vector3(size * stout, size * lank, size * stout))
 	return Transform3D(b, Vector3(at.x, at.y, at.z))
 
+func crowns() -> PackedVector4Array:
+	# Every tree's crown as the canopy map wants it: where (x, z), how far it reaches, how thick. Where one was
+	# felled a little of its shade is kept: grass is slow to come back over what lay under it.
+	var out := PackedVector4Array()
+	for c: Vector2i in columns:
+		var one: Dictionary = columns[c]
+		var ids: PackedInt64Array = one["ids"]
+		for i in ids.size():
+			var at: Vector4 = one["at"][i]
+			var broad := int(one["more"][i].y) == BROAD
+			var reach := (1.2 + at.w * 3.8) if broad else (0.9 + at.w * 2.6)
+			out.append(Vector4(at.x, at.z, reach, (0.3 if felled.has(ids[i]) else 1.0) * (1.0 if broad else 0.8)))
+	return out
+
 func _draw(t: Vector2i) -> void:
+	changed += 1
 	for node: Node in tiles.get(t, []):
 		node.queue_free()
 	tiles.erase(t)

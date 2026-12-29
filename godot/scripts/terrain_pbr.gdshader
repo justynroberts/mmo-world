@@ -26,6 +26,11 @@ uniform sampler2D stones_colour : source_color, repeat_enable, filter_linear_mip
 uniform sampler2D stones_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D stones_orh : repeat_enable, filter_linear_mipmap_anisotropic;
 // What is built: cut stone laid in courses, and sawn boards.
+uniform sampler2D litter_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D litter_normal : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D litter_orh : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 litter_tint = vec3(0.50, 0.43, 0.34);
+uniform float wood_dark = 0.6; // how much of the sky's light is left under the crowns of trees
 uniform sampler2D brick_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_orh : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -54,6 +59,7 @@ uniform float glints = 1.0; // the sparkle of single grains in sand, rock and we
 uniform float roof_dark = 0.7; // how much of the sky's light is left under a roof
 uniform float seam = 0.18; // how much height decides a join between materials; small is sharp
 
+#include "terrain_canopy.gdshaderinc"
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float roofed;
@@ -236,7 +242,22 @@ void fragment() {
 	if (stones > LEAST) { both(stones_colour, stones_normal, stones_orh, stones_span, world_pos, px, py, side, n, off, c4, b4, o4); c4 *= stones_tint; }
 	// Standing grass seen from far off is a colour of its own, lusher and drier in patches, and the blades near to match it.
 	vec3 field = mix(meadow, meadow_dry, smoothstep(0.35, 0.7, noise(world_pos.xz * 0.045 + 5.0) * 0.6 + m * 0.4));
-	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.45, 0.88, smoothstep(8.0, 60.0, away)));
+	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.62, 0.88, smoothstep(8.0, 60.0, away)));
+	// Close to, the turf is seen between the blades that stand on it, and they keep the sun off it.
+	c0 *= mix(0.66, 1.0, smoothstep(5.0, 45.0, away));
+	// Under trees the turf gives way to what falls from them: last year's leaves, twigs and bare earth, thickest
+	// under the crowns and thinning to grass at the wood's edge.
+	float shaded = canopy(world_pos.xz) * (1.0 - cover);
+	float litter = smoothstep(0.22, 0.62, shaded + (fine - 0.5) * 0.3 + (m - 0.5) * 0.25);
+	if (litter > 0.02 && w.r > LEAST) {
+		vec3 cl; vec3 bl; vec3 ol;
+		both(litter_colour, litter_normal, litter_orh, 3.4, world_pos, px, py, side, n, off, cl, bl, ol);
+		// The photograph is of autumn: under summer trees last year's leaves have gone dull and dark.
+		cl = mix(vec3(dot(cl, vec3(0.3333))), cl, 0.42) * litter_tint;
+		c0 = mix(c0, cl, litter);
+		b0 = normalize(mix(b0, bl, litter));
+		o0 = mix(o0, ol, litter);
+	}
 	// Moss sits in the hollows of the rock, on what faces the sky.
 	float moss = mossy / max(w.b, 0.001) * smoothstep(0.75, 0.35, o2.b);
 	c2 = mix(c2, c0 * 0.8, moss * 0.85);
@@ -416,7 +437,7 @@ void fragment() {
 		ROUGHNESS = min(ROUGHNESS, shine);
 	}
 	// Little of the sky's light finds its way under a roof.
-	AO = o.r * mix(1.0, 0.6 + 0.4 * o.b, 0.7) * mix(1.0, roof_dark, cover);
+	AO = o.r * mix(1.0, 0.6 + 0.4 * o.b, 0.7) * mix(1.0, roof_dark, cover) * mix(1.0, wood_dark, shaded);
 	AO_LIGHT_AFFECT = 0.4;
 	// Turf is all small shadows, and does not shine however low the sun.
 	// Under a roof there is no sky to shine back off the rock, wet or dry.

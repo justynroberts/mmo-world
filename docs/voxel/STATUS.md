@@ -218,6 +218,19 @@ the far country is tinted where the woods are. Shadows are thrown by plain flake
 cut-out leaves in the shadow pass cost 60 ms a frame in a wood, the flakes under 1. Leaves are lit by their own
 `light()`: lit in front, glowing with what comes through from behind, green under the canopy.
 
+**What they cost, and the floor of a wood (2026-12-29, later).** Every picture a tree is drawn with must be
+imported with mipmaps and compressed for the card (`mipmaps/generate=true`, `compress/mode=2` in its `.import`,
+as the ground's are): the leaf and bark pictures were not, and every leaf drawn small read the whole picture,
+which was three quarters of what the woods cost (6.5 ms of a 21.8 ms frame at 720p; 1.5 with them) and why
+crowns looked blotched. A new picture copied in gets Godot's defaults, which are neither: set them. Past 112
+units a tree is a third of the sprays, each bigger (`plainer`), far leaves are one-sided, and the flakes that
+throw a shadow are a quarter as many past 56 units and none past where shadows end. The game keeps a canopy
+map (`terrain_demo.gd` `_tend_canopy`: `TerrainWorld.canopy` splats every standing tree's crown into a picture
+384 units across round the player, a dot a unit, made again when trees come, go or are felled or the player has
+walked 48 units; the global uniforms `canopy_map` and `canopy_at`, read through `terrain_canopy.gdshaderinc`).
+Under the crowns the ground shader lays leaf litter in place of turf (Poly Haven's Forest Leaves 02, dulled
+from its autumn colours) and lets in less of the sky's light, and the grass shader shrinks most tufts away.
+
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,
 and gives wood (9-11 for a tree of size 1, by the square of its size), carried in the bag as the tenth material.

@@ -768,6 +768,29 @@ impl TerrainWorld {
         "".into()
     }
 
+    /// How much of the sky the crowns of trees keep off a square of ground `n` units each way from (x0, z0), a
+    /// byte for each unit square, row by row: each of `crowns` is a tree's (x, z, how far its crown reaches, how
+    /// thick it is). For the game's canopy map, which the ground, the grass and the light in a wood read.
+    #[func]
+    fn canopy(&self, crowns: PackedVector4Array, x0: f64, z0: f64, n: i64) -> PackedByteArray {
+        let n = n.clamp(1, 1024) as usize;
+        let mut sum = vec![0.0f32; n * n];
+        for c in crowns.as_slice() {
+            let (x, z, r) = (c.x - x0 as f32, c.y - z0 as f32, c.z.max(0.5));
+            let (i0, i1) = (((x - r).floor().max(0.0)) as usize, ((x + r).ceil().min(n as f32 - 1.0)).max(-1.0) as i64);
+            let (j0, j1) = (((z - r).floor().max(0.0)) as usize, ((z + r).ceil().min(n as f32 - 1.0)).max(-1.0) as i64);
+            for j in j0 as i64..=j1 {
+                for i in i0 as i64..=i1 {
+                    let d = ((i as f32 + 0.5 - x).powi(2) + (j as f32 + 0.5 - z).powi(2)) / (r * r);
+                    if d < 1.0 {
+                        sum[j as usize * n + i as usize] += c.w * (1.0 - d) * (1.0 - d * 0.5);
+                    }
+                }
+            }
+        }
+        PackedByteArray::from_iter(sum.iter().map(|s| (s.min(1.0) * 255.0) as u8))
+    }
+
     /// Where the trader stands in a country, and whether there is one (`w` is 1).
     #[func]
     fn post(&self) -> Vector4 {

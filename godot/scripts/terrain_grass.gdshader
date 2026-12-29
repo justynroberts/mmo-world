@@ -18,10 +18,12 @@ global uniform vec4 weather_glow; // weather not of this world: the light it put
 uniform float fade_from = 42.0; // blades shrink into the ground from here
 uniform float fade_to = 60.0;   // to here, so the grass has no edge
 
+#include "terrain_canopy.gdshaderinc"
 varying float up;
 varying float side;
 varying float far;
 varying vec4 kind;
+varying float shaded;
 
 void vertex() {
 	up = UV.y;
@@ -35,6 +37,9 @@ void vertex() {
 	if (stalk && (COLOR.r < 0.72 || far > 30.0)) {
 		shrink = 0.0;
 	}
+	// Little grows in the shade of trees: under a crown most tufts are gone and the rest are short.
+	shaded = canopy(root.xz);
+	shrink *= 1.0 - smoothstep(0.15, 0.6, shaded - COLOR.r * 0.35) * mix(0.55, 1.0, step(0.3, COLOR.r));
 	VERTEX = mix(root - vec3(0.0, 0.1, 0.0), VERTEX, shrink);
 	// A blade is thinner than a pixel a few strides off: it is drawn wider the further it is, or it would sparkle.
 	VERTEX += across * side * (1.0 - up * 0.8) * 0.0014 * clamp(far - 4.0, 0.0, 34.0);
@@ -74,8 +79,8 @@ void fragment() {
 	c *= 1.0 - (1.0 - abs(side)) * 0.18 * (1.0 - smoothstep(2.0, 7.0, far));
 	// Down among the roots little light gets in.
 	float open = mix(0.72, 1.0, smoothstep(0.0, 0.5, up));
-	ALBEDO = c * open;
-	AO = open;
+	ALBEDO = c * open * mix(vec3(1.0), vec3(0.74, 0.86, 0.72), shaded);
+	AO = open * mix(1.0, 0.6, shaded);
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = mix(0.85, 0.5, weather_wet);
 	SPECULAR = mix(0.1, 0.3, weather_wet);

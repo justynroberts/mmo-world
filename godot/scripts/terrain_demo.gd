@@ -332,7 +332,7 @@ func _ready() -> void:
 	textured = ResourceLoader.exists(TEXTURES + "grass_colour.jpg")
 	if textured:
 		material.shader = load("res://scripts/terrain_pbr.gdshader")
-		for kind in ["grass", "soil", "rock", "sand", "stones", "brick", "timber"]:
+		for kind in ["grass", "soil", "rock", "sand", "stones", "brick", "timber", "litter"]:
 			for map in ["colour", "normal", "orh"]:
 				material.set_shader_parameter("%s_%s" % [kind, map], load("%s%s_%s.jpg" % [TEXTURES, kind, map]))
 	else:
@@ -2167,6 +2167,35 @@ func _uproot(c: Vector3i) -> void:
 	plants_old.erase(c)
 	stones_at.erase(c)
 
+const CANOPY := 384               # how far across the canopy map is, in units of ground and in dots
+var canopy_map: ImageTexture
+var canopy_wait := 0.0
+var canopy_seen := -1
+var canopy_mid := Vector2(INF, INF)
+
+func _tend_canopy(delta: float) -> void:
+	# Where the crowns of the trees round the player stand, for the ground (leaf litter, less of the sky's
+	# light), the grass (little grows in shade) to read: made again when trees come, go or are felled, and
+	# when the player has walked far enough that its edge is getting near.
+	canopy_wait -= delta
+	if canopy_wait > 0.0 or trees == null:
+		return
+	canopy_wait = 1.0
+	var here := Vector2(pos.x, pos.z)
+	if trees.changed == canopy_seen and here.distance_to(canopy_mid) < 48.0:
+		return
+	canopy_seen = trees.changed
+	canopy_mid = here
+	var corner := (here - Vector2.ONE * CANOPY * 0.5).floor()
+	var dots: PackedByteArray = terrain.canopy(trees.crowns(), corner.x, corner.y, CANOPY)
+	var picture := Image.create_from_data(CANOPY, CANOPY, false, Image.FORMAT_R8, dots)
+	if canopy_map == null:
+		canopy_map = ImageTexture.create_from_image(picture)
+		RenderingServer.global_shader_parameter_set("canopy_map", canopy_map)
+	else:
+		canopy_map.update(picture)
+	RenderingServer.global_shader_parameter_set("canopy_at", Vector3(corner.x, corner.y, CANOPY))
+
 func _tend_plants(delta: float) -> void:
 	# The nearest chunk that has none yet, or whose ground has changed.
 	plant_wait -= delta
@@ -3107,6 +3136,7 @@ func _process(delta: float) -> void:
 	_tend_grass(delta)
 	t = _took("grass", t)
 	_tend_plants(delta)
+	_tend_canopy(delta)
 	t = _took("plants", t)
 	_weather(delta)
 	_light_air()
