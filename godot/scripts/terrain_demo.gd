@@ -315,7 +315,10 @@ func _ready() -> void:
 		push_error("TerrainWorld is missing: build the extension with scripts/build_godot.sh")
 		get_tree().quit(1)
 		return
-	_draw_at(1.0)
+	# A window of more dots than a 1080p screen (a Retina one has over twice as many) starts drawn at about that
+	# many and sharpened up, which this machine holds; the governor takes it up from there if there is room.
+	var dots := Vector2(get_viewport().get_visible_rect().size)
+	_draw_at(clampf(snappedf(sqrt(2.1e6 / maxf(dots.x * dots.y, 1.0)), 0.01), 0.5, 1.0))
 	get_viewport().mesh_lod_threshold = 2.0 # coarser ground and rocks a little sooner than the engine would
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
