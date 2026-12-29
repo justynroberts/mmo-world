@@ -2326,7 +2326,45 @@ func _height() -> float:
 func _eye() -> Vector3:
 	return pos + Vector3.UP * (_height() - EYE_BELOW_TOP)
 
+var block_ghost: MeshInstance3D
+
+func _block_ghost() -> void:
+	# With brick or timber in hand, the edges of the block that a click would lay: building is exact work.
+	var t := -1.0
+	if fill_with >= 10:
+		t = terrain.raycast(_eye(), _look(), REACH)
+	if t < 0.0:
+		if block_ghost != null:
+			block_ghost.visible = false
+		return
+	if block_ghost == null:
+		var edges := ImmediateMesh.new()
+		edges.surface_begin(Mesh.PRIMITIVE_LINES)
+		for a in 8:
+			for axis in 3:
+				if a & (1 << axis) == 0:
+					var b: int = a | (1 << axis)
+					edges.surface_add_vertex(Vector3(a & 1, (a >> 1) & 1, (a >> 2) & 1) - Vector3(0.5, 0.5, 0.5))
+					edges.surface_add_vertex(Vector3(b & 1, (b >> 1) & 1, (b >> 2) & 1) - Vector3(0.5, 0.5, 0.5))
+		edges.surface_end()
+		var look := StandardMaterial3D.new()
+		look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		block_ghost = MeshInstance3D.new()
+		block_ghost.mesh = edges
+		block_ghost.material_override = look
+		block_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(block_ghost)
+	var b: Dictionary = terrain.block_where(_eye() + _look() * t, _look(), brush)
+	var size: float = b["half"] * 2.0 + 0.04
+	block_ghost.transform = Transform3D(Basis.from_scale(Vector3(size, size, size)), b["at"])
+	# Pale when there is some to lay, red when the bag has none.
+	var have: bool = online or terrain.bag()[fill_with] >= 0.5
+	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.96, 0.86, 0.85) if have else Color(0.9, 0.25, 0.2, 0.85)
+	block_ghost.visible = true
+
 func _tools(delta: float) -> void:
+	_block_ghost()
 	act_wait -= delta
 	if online:
 		return # the server digs: _keys tells it to

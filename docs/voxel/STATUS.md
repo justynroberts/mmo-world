@@ -263,7 +263,7 @@ from photographed cut stone and boards (`terrain_pbr.gdshader`, the mesh's `buil
 but laid as blocks (`Kind::Block`, `edit::block_at`): cubes on a lattice of their own size (a unit across with a
 brush under 2, a unit more for each unit of brush), so blocks side by side or one on another meet face to face and
 make flat walls and floors along the grid; the block laid is the empty place of the lattice that was looked into.
-They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
+With one in hand the edges of the block a click would lay are drawn (`_block_ghost`; red with none to lay). They stand as laid and do not slump. Keys 0 and - take brick and timber in hand. Digging one out gives it back.
 A wall across the grid's grain is stepped, and a block floats if what it stood on is dug away.
 
 Not done: tools do not wear; nothing is learned from things found; a server forgets a player's kit when they leave.
