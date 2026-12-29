@@ -442,6 +442,22 @@ func _stand(one: Dictionary, i: int) -> Transform3D:
 	var b := Basis(Vector3.UP, float(one["more"][i].x) * TAU).scaled(Vector3(size * stout, size * lank, size * stout))
 	return Transform3D(b, Vector3(at.x, at.y, at.z))
 
+func crowns_near(c: Vector2i) -> PackedVector4Array:
+	# The crowns standing over a column and those round it: what grows there asks (ferns keep to shade).
+	var out := PackedVector4Array()
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var one: Variant = columns.get(c + Vector2i(dx, dy))
+			if one == null:
+				continue
+			var ids: PackedInt64Array = one["ids"]
+			for i in ids.size():
+				if felled.has(ids[i]):
+					continue
+				var at: Vector4 = one["at"][i]
+				out.append(Vector4(at.x, at.z, (1.2 + at.w * 3.8) if int(one["more"][i].y) == BROAD else (0.9 + at.w * 2.6), 1.0))
+	return out
+
 func crowns() -> PackedVector4Array:
 	# Every tree's crown as the canopy map wants it: where (x, z), how far it reaches, how thick. Where one was
 	# felled a little of its shade is kept: grass is slow to come back over what lay under it.

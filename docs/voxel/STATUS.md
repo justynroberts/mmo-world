@@ -230,6 +230,9 @@ map (`terrain_demo.gd` `_tend_canopy`: `TerrainWorld.canopy` splats every standi
 walked 48 units; the global uniforms `canopy_map` and `canopy_at`, read through `terrain_canopy.gdshaderinc`).
 Under the crowns the ground shader lays leaf litter in place of turf (Poly Haven's Forest Leaves 02, dulled
 from its autumn colours) and lets in less of the sky's light, and the grass shader shrinks most tufts away.
+What grows there knows the shade too (`_scatter_plants` is given the crowns over its column and those round
+it, `TerrainTrees.crowns_near`): ferns three times as thick under trees and bushes twice, sorrel and dandelions
+an eighth.
 
 **Felling.** Aim at a trunk and dig: each blow is a recorded axe on wood, a tree of ordinary size takes six, a
 great one twelve; it comes down away from you over 3.2 s (to a recording of one), leaves a stump with its rings,

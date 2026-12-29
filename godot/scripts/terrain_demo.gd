@@ -2089,6 +2089,7 @@ func _scatter_plants(d: Dictionary, out: Dictionary) -> void:
 	var colors: PackedColorArray = d["colors"]
 	var indices: PackedInt32Array = d["indices"]
 	var found: Array[PackedFloat32Array] = []
+	var crowns: PackedVector4Array = out.get("crowns", PackedVector4Array())
 	for k in PLANTS.size():
 		found.append(PackedFloat32Array())
 	for t in range(0, indices.size(), 3):
@@ -2098,16 +2099,25 @@ func _scatter_plants(d: Dictionary, out: Dictionary) -> void:
 		if n.y < 0.72:
 			continue
 		var roll := _scatter(at, 61) # one thing at most to a triangle
+		if roll > 0.25:
+			continue
+		# How far under the crowns of trees this is: ferns and bushes keep to the shade, flowers to the open.
+		var shade := 0.0
+		for crown in crowns:
+			var off := Vector2(at.x - crown.x, at.z - crown.y).length_squared() / (crown.z * crown.z)
+			if off < 1.0:
+				shade += (1.0 - off) * (1.0 - off * 0.5)
+		shade = minf(shade, 1.0)
 		for k in PLANTS.size():
 			var kind: Array = PLANTS[k]
-			roll -= kind[3]
+			roll -= kind[3] * (lerpf(0.5, 3.4, shade) if k == 2 else lerpf(1.0, 2.2, shade) if k == 3 else lerpf(1.0, 0.12, shade) if k < 2 else 1.0)
 			if roll >= 0.0:
 				continue
 			var turf := colors[i].r
 			if (kind[2] == 0 and turf < 0.75) or _drowned(at):
 				break
 			# Kinds keep to patches of their own.
-			if _patch(at.x * 0.09 + k * 17.3, at.z * 0.09 - k * 9.1) * 0.75 + _patch(at.x * 0.4 + k * 5.0, at.z * 0.4) * 0.25 < 1.0 - kind[4] * 1.15:
+			if _patch(at.x * 0.09 + k * 17.3, at.z * 0.09 - k * 9.1) * 0.75 + _patch(at.x * 0.4 + k * 5.0, at.z * 0.4) * 0.25 < 1.0 - (kind[4] + (shade * 0.35 if k == 2 else 0.0)) * 1.15:
 				break
 			var size := lerpf(kind[5], kind[6], pow(_scatter(at, 67), 1.6))
 			var turn := _scatter(at, 71) * TAU
@@ -2232,7 +2242,7 @@ func _tend_plants(delta: float) -> void:
 		_set_plants(next, PLANTS.map(func(_k: Array) -> PackedFloat32Array: return PackedFloat32Array()))
 		return
 	planting[next] = true
-	var out := {}
+	var out := {"crowns": trees.crowns_near(Vector2i(next.x, next.z)) if trees != null else PackedVector4Array()}
 	_start("plants", next, out, _scatter_plants.bind(d, out))
 
 func _rocks_near() -> PackedVector4Array:
