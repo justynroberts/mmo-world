@@ -435,6 +435,8 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   (was 150). Runs since: **8 (two steps at once, before "one step" was added), 0 (held 0.51), 1 (0.60,
   then 0.65 held)** of 15,300; and one of 41 while the machine's load went to 22 from something else
   (nine frames over 27 ms: nothing a size drawn can answer). With the sync off nothing is changed.
+  Three more with the rules as they are (load 3 to 4): **0, 1 and 1 missed of 15,301**, at 0.60 (one of
+  them 0.65 from the third minute). Four runs of four at 1 or none, where it was 16 to 30.
 - **Counting late frames with the sync on, on the whole screen, measures this Mac's desktop and not the game**
   (found the same day, with the owner back at the machine). An empty scene, one camera, on the whole screen
   with the sync on has 6 to 18% of its frames over 20 ms (in a window 2 to 4%), whichever of the full-screen
