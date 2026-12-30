@@ -532,7 +532,7 @@ and 11 (at 0.60, its owner back at it by the end). So: 0, 1, 1, 1, 5, 11 under t
 in straight pieces with corners, facet by facet, under a hard white line (the water came to full strength
 over its first 8 cm of depth). The edge now wanders in and out by a hand's breadth with the lap of the
 water, thins away over 30 cm of depth, and the froth line is fainter (`edge` in `terrain_water.gdshader`).
-Seen in pictures at full and at 0.6 draw size; not yet seen on a river bank or at dusk.
+Seen in pictures at full and at 0.6 draw size, on a lake shore and a river bank, by day and at dusk.
 
 **The pick is in the hand (2026-12-30).** Through their own eyes a player saw nothing of themselves: the
 body is drawn only as its shadow. The pick is now held at the right of the view (`_held` in
