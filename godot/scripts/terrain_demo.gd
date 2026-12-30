@@ -4017,18 +4017,46 @@ func _held(delta: float) -> void:
 		var grey := dye.r * 0.3 + dye.g * 0.5 + dye.b * 0.2
 		sleeve.albedo_color = Color(lerpf(grey, dye.r, 0.6), lerpf(grey, dye.g, 0.6), lerpf(grey, dye.b, 0.6)) * 0.8
 		sleeve.roughness = 0.95
-		var fist := MeshInstance3D.new()
+		# A hand, not a ball: four fingers curled round the handle, the back of the hand behind them, a thumb
+		# laid across. Plain shapes still, but they read as a grip.
+		var finger := TorusMesh.new()
+		finger.inner_radius = 0.014
+		finger.outer_radius = 0.037
+		finger.rings = 14
+		finger.ring_segments = 8
+		for k in 4:
+			var one := MeshInstance3D.new()
+			one.mesh = finger
+			one.material_override = skin
+			one.position = Vector3(0.0, 0.034 + k * 0.024, 0.0)
+			one.scale = Vector3(1.0 - k * 0.04, 1.0, 1.0 - k * 0.04)
+			one.rotation_degrees = Vector3(4.0 - k * 2.0, 0.0, 3.0)
+			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			held.add_child(one)
+		var back := MeshInstance3D.new()
 		var knuckles := SphereMesh.new()
 		knuckles.radius = 0.04
-		knuckles.height = 0.085
+		knuckles.height = 0.08
 		knuckles.radial_segments = 12
 		knuckles.rings = 6
-		fist.mesh = knuckles
-		fist.material_override = skin
-		fist.scale = Vector3(0.9, 1.1, 1.2)
-		fist.position = Vector3(0.0, 0.07, 0.0)
-		fist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		held.add_child(fist)
+		back.mesh = knuckles
+		back.material_override = skin
+		back.scale = Vector3(0.95, 1.25, 0.7)
+		back.position = Vector3(0.006, 0.066, 0.03)
+		back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		held.add_child(back)
+		var thumb := MeshInstance3D.new()
+		var joint := CapsuleMesh.new()
+		joint.radius = 0.0125
+		joint.height = 0.07
+		joint.radial_segments = 8
+		joint.rings = 3
+		thumb.mesh = joint
+		thumb.material_override = skin
+		thumb.position = Vector3(-0.026, 0.094, -0.014)
+		thumb.rotation_degrees = Vector3(20.0, 0.0, 62.0)
+		thumb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		held.add_child(thumb)
 		var arm := MeshInstance3D.new()
 		var fore := CapsuleMesh.new()
 		fore.radius = 0.04
