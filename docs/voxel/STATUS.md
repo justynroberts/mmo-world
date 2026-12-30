@@ -553,6 +553,11 @@ the ambient energy did little for it, where a colour does: measured after, the e
 to 64), but it multiplies the sky's own light, and at sunset the sky overhead has little to give (the
 picture's brightness 0.127 with none, 0.161 at 8, 0.192 at 16). Seen at 17:45, 18:14, 18:43 and a moonlit 05:45; the last two a little lighter than they were.
 
+**Far hills at a low sun take more of the sky behind them (2026-12-30).** `LOW_SUN_SKY` 0.5 to 0.85: across a
+lake late in the day the far range was a flat peach shape with a hard edge; it is now paler and nearer the
+sky's own colour, so it sits in the air. Still one flat tone (the haze is whole at that distance), with
+nothing of its slopes showing. Seen side by side at 17:31 and at dawn.
+
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight

@@ -697,7 +697,7 @@ const LOW_MIST := 0.14
 const HAZE_BLUE := 0.32
 const HAZE_NIGHT := 1.7
 const HAZE_UNDER := 0.1  # under ground the air has no sky in it: down a tunnel the haze was a blue murk, brighter than the rock
-const LOW_SUN_SKY := 0.5 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
+const LOW_SUN_SKY := 0.85 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
 const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
 func _air() -> void:
