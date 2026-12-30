@@ -238,6 +238,17 @@ a wind), each a leaf shape cut in `terrain_leaffall_leaf.gdshader`. Broad-leaved
 darker and bluer in stands of its own (`_draw` puts which in the instance's custom blue), and footsteps on turf
 under a crown are those of earth.
 
+**A correction to the sizes below (2026-12-30).** Everything in the next four paragraphs that says "2880x1620",
+"4.7 million dots", "Retina" or "25 million dots" is wrong about the size, though right about the times. The
+viewport texture's `get_size()` answers in the stretched canvas's units (the project's canvas is 1280x720),
+so it read 1.5 times too big each way in a 1920x1080 window and 2.25 times on the whole screen; a saved
+picture shows the truth. A 1920x1080 window is 1920x1080 dots (2.07 million), and the whole of this screen
+2880x1740 (5 million). So, put right: **drawn in full at 1920x1080 the game takes 23.7 ms at noon (42 frames a
+second)**; it holds 60 drawn at about 0.64 of that each way, which is 1229x691, sharpened up to the window;
+on the whole screen it holds 60 at about 0.4 (1150x700). About 10 ms of a frame does not depend on size and
+about 6.7 ms is paid per million dots. The governor now counts the window's own dots (`_gov_dots`): it starts
+at about 0.85 million and may go as low as 0.6 million. The bench prints the size truly drawn.
+
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
 26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60

@@ -92,7 +92,7 @@ func _run() -> void:
 	if demo.governed:
 		for i in 2400: # long enough for it to find its level again after the world has come in
 			await process_frame
-	print("BENCH window %s, drawn at %s, scale %.2f, %dk ground triangles, %dk blades" % [DisplayServer.window_get_size(), root.get_texture().get_size(), root.scaling_3d_scale, demo.total_triangles / 1000, demo.blades / 1000])
+	print("BENCH window %s, drawn at %s, scale %.2f, %dk ground triangles, %dk blades" % [DisplayServer.window_get_size(), Vector2(DisplayServer.window_get_size()) * root.scaling_3d_scale, root.scaling_3d_scale, demo.total_triangles / 1000, demo.blades / 1000])
 	await _time("plain")
 	if a.has("shot"):
 		root.get_texture().get_image().save_png(a["shot"])

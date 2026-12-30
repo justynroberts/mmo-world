@@ -320,8 +320,8 @@ func _ready() -> void:
 		push_error("TerrainWorld is missing: build the extension with scripts/build_godot.sh")
 		get_tree().quit(1)
 		return
-	# A window of more dots than a 1080p screen (a Retina one has over twice as many) starts drawn at about that
-	# many and sharpened up, which this machine holds; the governor takes it up from there if there is room.
+	# It starts drawn at about as many dots as this machine holds at 60 and sharpened up; the governor takes
+	# it up from there if there is room.
 	_draw_at(_gov_start())
 	get_viewport().mesh_lod_threshold = 2.0 # coarser ground and rocks a little sooner than the engine would
 	terrain = ClassDB.instantiate("TerrainWorld")
@@ -2493,19 +2493,19 @@ func _rocks_near() -> PackedVector4Array:
 # ---- holding the frame rate ----
 
 func _gov_dots() -> float:
-	# The dots the picture is made of, which on a dense screen are more than the window says it has.
-	var dots := Vector2(get_viewport().get_texture().get_size())
-	if dots.x < 2.0:
-		dots = Vector2(get_viewport().get_visible_rect().size)
+	# The dots the picture is made of: the window's own size. (Not the viewport texture's `get_size`, which is
+	# in the stretched canvas's units and reads 1.5 times too big each way in a 1920x1080 window; a whole
+	# day's timings were written down as "2880x1620" on its word.)
+	var dots := Vector2(get_window().size)
 	return maxf(dots.x * dots.y, 1.0)
 
 func _gov_start() -> float:
-	return clampf(snappedf(sqrt(1.9e6 / _gov_dots()), 0.01), _gov_floor(), 1.0)
+	return clampf(snappedf(sqrt(0.85e6 / _gov_dots()), 0.01), _gov_floor(), 1.0) # what this machine holds at 60
 
 func _gov_floor() -> float:
-	# No coarser than about 1.2 million dots, or half the window each way if that is more: on a 6K screen at
-	# full size (25 million dots) half each way is still six million, and far too many.
-	return clampf(sqrt(1.2e6 / _gov_dots()), 0.25, 0.5)
+	# No coarser than about 0.6 million dots, or half the window each way if that is less: on the whole of a
+	# 2880x1740 screen half each way is still 1.25 million, and too many for this machine at 60.
+	return clampf(sqrt(0.6e6 / _gov_dots()), 0.25, 0.5)
 
 func _govern(delta: float) -> void:
 	# The 3D view is drawn at as much of the window's resolution as keeps the game smooth on this machine and
