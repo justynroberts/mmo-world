@@ -293,9 +293,10 @@ country, none of 510 over 33. What Mobile lacks and what stands in for it:
 
 Looked at since: under water (clearer than Forward+'s murk, and sound), a lightning stroke in a night storm
 (as it should be), the whole screen as played (sharp at 0.59), and a crown from underneath. Haze over
-distance was added for depth across the water (`FAR_HAZE`). Open: a stormy night between strokes is very
-dark, and lifted ten times over shows the ten bits as patches of colour (not seen at a screen's own
-brightness); the lamp far under ground on ore is still not looked at (a dug chamber with the lamp lit
+distance was added for depth across the water (`FAR_HAZE`). A stormy night between strokes was black on the screen (under Forward+ as much: measured the same), so with
+neither sun nor moon the sky's own light is made more of (`EYE_OPENS`, `_light_air`): the land can be made
+out and the cloud seen. It must be the light that is raised and not the exposure: at an exposure of 8 the
+ten bits show as bands of colour across the sky. Open: the lamp far under ground on ore is still not looked at (a dug chamber with the lamp lit
 looked the same as Forward+). Pictures shrunk by `sips` show fine upright stripes in dark places that are
 not in the picture: judge darks from a crop at full size.
 

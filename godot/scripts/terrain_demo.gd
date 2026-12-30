@@ -1097,7 +1097,16 @@ func _thunder(far: float) -> void:
 	v.pitch_scale = randf_range(0.92, 1.05)
 	v.play()
 
+const EYE_OPENS := 2.2
+
 func _light_air() -> void:
+	# With neither sun nor moon (a storm's cloud at night, the dark of the moon) the land was black on the
+	# screen: the sky's own light is made more of, as an eye grown used to the dark makes more of it, and the
+	# land can be made out. It is the light that is raised and not the exposure: the Mobile renderer keeps
+	# ten bits a colour, and a dark picture shown brighter comes out in bands.
+	var lit: float = sun.light_energy if sun.visible else 0.0
+	var eye := 1.0 + EYE_OPENS * (1.0 - smoothstep(0.01, 0.12, lit))
+	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye, 0.05)
 	if lite:
 		# The Mobile renderer shows a clear noon about 0.6 times as bright as Forward+ does; and where
 		# Forward+ has the mist's volume (low sun, night, weather) that volume is itself full of light, which
