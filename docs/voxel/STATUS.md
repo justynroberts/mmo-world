@@ -394,7 +394,10 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   (1507x910). It was drawn that small because the governor had gone down on the late frames of the first
   minute's loading and was waiting out its minute before going back up, with 25 frames a second in hand.
   So it no longer judges by frames while a pile of ground is being made, and far clear of 60 (over 70) it
-  goes up at once. That change has not had a clean run: on the busy machine it holds 68.4 fps at 0.53.
+  goes up at once. Its own clean run: the governor took the whole screen up to 0.64 (1830x1106, more dots than 1920x1080)
+  and held 62.5 fps there, half of frames under 16.1 ms, 99% under 19.1, worst 21.3. So on this Mac the whole
+  screen is 85 frames a second at 0.52 or 62 at 0.64, about 6.8 ms for each million dots drawn and sharpened
+  up; the governor spends what is over 60 on sharpness, as it was made to.
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
