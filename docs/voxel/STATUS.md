@@ -273,18 +273,27 @@ not kept in git: they have both now, and `godot/.gitignore` keeps every texture'
 clone draws what this machine does (it did not before for the trees' pictures either). No change to the
 frame's time here; less shimmer on ferns far off.
 
-**Godot's Mobile renderer, a trial (2026-12-30).** `godot --path godot --rendering-method mobile
-terrain_demo.tscn` draws the same noon at 1920x1080 in full in 15.0 ms where Forward+ takes 23.3: 67 frames
-a second against 43, the one change found that would give 60 at that size. The game knows it is so drawn
-(`lite`) and makes up two differences: the picture comes out about 0.6 times as bright by day (exposure
-1.65), and there is no volume for mist, so the mist is plain haze, thicker while it lies and bright toward
-the sun (`LOW_MIST`). By day it then looks much as Forward+ does, crisper and without the lit air of a misty
-dawn. It is not the default because the dark is not right: that renderer keeps its picture in ten bits a
-colour from 0 to 2, and a night comes out too dark and in faint bands; under ground is untried. Tried and
-not the cure: the camera's exposure multiplier with the tone map's exposure turned down by as much (the
-two do not cancel: the picture brightens with it under either renderer). What is left to do before it could
-be the default: night and caves (light levels raised in the scene itself, the tone map turned down), rain
-and the strange weathers, under water, and the governed benches.
+**The game is drawn by Godot's Mobile renderer (2026-12-30).** `renderer/rendering_method="mobile"` in
+`project.godot`; `--rendering-method forward_plus` on the command line still gives the old one, and every
+difference is behind `lite` in `terrain_demo.gd`. It draws the same noon at 1920x1080 in full in 15 ms where
+Forward+ took 23.3. As played: a 1920x1080 window is drawn in full (scale 1.00, no sharpening up): 62 frames
+a second standing, 69.5 crossing country, 99% of frames under 21.8 ms, none of 556 over 33. The whole
+2880x1740 screen settles at 0.60 (1722x1040, where Forward+ managed 1024x619): 60 standing, 64 crossing
+country, none of 510 over 33. What Mobile lacks and what stands in for it:
+
+- No volume for mist. The mist is plain haze, thicker while it lies and bright toward the sun (`LOW_MIST`,
+  `fog_sun_scatter`). Forward+'s volume is itself full of light, so where it would have been (`air_lit`: low
+  sun, night, weather) the exposure is raised to match: 1.65 at a clear noon (Mobile shows the same scene
+  about 0.6 times as bright) up to 3.1, fitted to Forward+'s picture at five hours of the day. Dawn, golden
+  hour, night, rain, fallout and the ethereal were compared side by side and are close; Forward+'s misty
+  dawn has more glow in the air, and its ethereal is bluer.
+- Rain is not stopped by the ground over a cave, so none falls while the player is under a roof.
+- It keeps its picture in ten bits a colour. A night lifted far past what a screen shows has no bands worth
+  the name; a first reading that it had was distant trunks in rows.
+
+Not looked at under Mobile: under water, lightning, the lamp far under ground on ore (a dug chamber with
+the lamp lit looked the same as Forward+). A trap met on the way: giving the camera a `CameraAttributes`
+changes the picture's brightness by itself, so it is no way to test exposure.
 
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
