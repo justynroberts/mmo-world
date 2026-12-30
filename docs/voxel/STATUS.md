@@ -377,6 +377,15 @@ Of the trees' 2.3 ms, 1.6 is the whole trees within 48 m (the plain ones beyond,
 throw the shadows are 0.1 to 0.3 each), and nearly all of that is dots, not corners. Leaves that take no
 shadows would give back 0.25 ms of it and lose a tree standing in another's shade: left as it is.
 
+**The bench carries its own control (2026-12-30).** After the run across country it measures again with
+nothing of the world drawn and the game's script stopped, and says how far the slow frames stand from the usual
+one in each. On this Mac as busy as it has been all through: nothing drawn, half of frames under 3.8 ms and
+99% under 19.2, worst 22.3 (the whole screen: 5.7, 14.8, 27.5); the game running, 14.0 and 18.3, worst 19.1
+(15.7, 19.2, 21.1). An empty frame is thrown 9 to 15 ms late by the machine and the game's frames 4: the
+spread in the game's numbers is the machine's and not the game's. It also gives the quickest tenth of the
+running frames as an estimate of an undisturbed machine: 12.1 ms (82 fps) at 1920x1080 in full, 14.3 ms
+(70 fps) on the whole screen at 0.62. An estimate, not a measurement: only a run with nothing else open is that.
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.

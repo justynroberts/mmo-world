@@ -62,6 +62,32 @@ func _run_across() -> void:
 	frames.sort()
 	print("BENCH %-14s %5.1f fps  half of frames under %.1f ms, 99%% under %.1f, worst %.1f, %d of %d over 33 ms" % ["running", frames.size() / 8.0,
 		frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], frames.filter(func(f): return f > 33.0).size(), frames.size()])
+	# The same again with nothing of the world drawn and the game's script stopped: what is left is the engine
+	# and the machine. How far its slow frames stand from its usual one is how far this machine, as busy as it
+	# is now, throws any frame; the game's own share of the spread above is what is over that.
+	var spread := frames[int(frames.size() * 0.99)] - frames[frames.size() / 2]
+	var quick := frames[frames.size() / 10]
+	demo.visible = false
+	demo.set_process(false)
+	demo.set_physics_process(false)
+	for i in 30:
+		await process_frame
+	var bare: Array[float] = []
+	last = Time.get_ticks_usec()
+	t0 = last
+	while last - t0 < 4000000:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		bare.append((now - last) / 1000.0)
+		last = now
+	demo.visible = true
+	demo.set_process(true)
+	demo.set_physics_process(true)
+	bare.sort()
+	var bare_spread := bare[int(bare.size() * 0.99)] - bare[bare.size() / 2]
+	print("BENCH %-14s half of frames under %.1f ms, 99%% under %.1f, worst %.1f: the machine by itself throws a frame %.1f ms late, the game running %.1f" % ["nothing drawn",
+		bare[bare.size() / 2], bare[int(bare.size() * 0.99)], bare[-1], bare_spread, spread])
+	print("BENCH %-14s the quickest tenth of the running frames took %.1f ms (%.0f fps): an estimate of what a machine left to the game would hold" % ["undisturbed", quick, 1000.0 / quick])
 
 func _run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
