@@ -19,8 +19,9 @@ void vertex() {
 	wet = UV.x;
 	wooded = UV.y;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
-	// (Not a lake's surface, which is level and meets the near water where it is.)
-	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away)) * (1.0 - step(0.5, wet));
+	// A lake's surface too, under the near water: lying in the same place the near water took itself for the
+	// shallows there and went clear, in a pale band along its far edge.
+	VERTEX.y -= mix(mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away)), 10.0 * (1.0 - smoothstep(hole * 1.35, hole * 1.9, away)), step(0.5, wet));
 }
 
 void fragment() {

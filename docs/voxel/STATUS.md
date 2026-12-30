@@ -422,6 +422,14 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   on, load 5 to 8: before, 0.41-0.46 with 5 of 15,272 frames late; after, **0.50 throughout (the panel's
   own 1920x1050, never sent down), 43 of 15,300 late (0.3%), one over 30 ms**. With the sync off the
   same picture takes 14.7 to 15.0 ms (0.46: 13.3 to 13.9).
+- **The built-in screen, taken apart again the same day** (whole screen at 0.64, sync off, 15.4 ms): the
+  script is free (stopped, the frame takes as long: the graphics card is what is waited for). 2.8 ms is there
+  with no 3D at all, sharpening 1.9, the sky 0.6, FXAA 0.9, sun shadows 1.1, fog 0.6, the sky's light
+  mirrored in surfaces 0.7, water 1.2; at a quarter of the size (dots nearly free) the whole is still 8.9,
+  and no one kind of thing is worth more than 0.75 of it. Unshaded it is 11.4: lighting is 4 ms in all.
+  Without FXAA the far trees and the grass come out of the sharpener in stair-steps: kept. And the panel is
+  2560x1600 showing a 2880x1800 desktop (the system's scaled mode), so everything on it is shrunk by the
+  system each frame, which is the likeliest cause of its jitter and nothing a game can change.
 - Two things the governor learnt from it: a window behind another, or on another desktop, runs frames that
   cost nothing, and going by them took the size drawn to 0.94 to stumble when the window came back. It now
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
@@ -432,8 +440,9 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
 the bed's height in the water's colour. `far_tile` now puts a lake's corners at its surface, level, and the
 far shader does not sink them where they meet the near water, and shows water dark when looked down on and
 the sky's only at a glancing angle, as the near water is. The far water mirrors the sky only gradually with distance from where it takes over, so the
-two are one deep blue there. Open: a thin pale band at the near water's outer edge (its own reflection of
-the far shore), seen only from a height.
+two are one deep blue there. The pale band left along the near water's far edge was the far surface lying in the same place under
+it (the near water took itself for shallows there and went clear): the far surface is sunk 10 m under the
+near water and comes up to level past it. A faint change of tone is left where one takes over.
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
