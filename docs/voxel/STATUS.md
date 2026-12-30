@@ -578,8 +578,10 @@ shore. `Land::water_by` now gives the lake's level under the low ground along it
 `BANK`, 1.5, over the water), and the surface is drawn out flat under that ground, so its edge is the
 ground's own shape and a hole dug there shows water, in which a body swims (the same on the server:
 `pool_at`). Seen: a hole dug a stride back from a lake fills. Rivers the same after (their far bank showed a sawtooth of the sheet's squares: the level now runs 2.5 out
-from the river's edge under ground no more than `BANK` over it; seen gone on the bank photographed). Not
-done: the sea's shore is as it was; a tunnel under such a bank counts as under water; water does not spread through what is dug
+from the river's edge under ground no more than `BANK` over it; seen gone on the bank photographed). The sea's
+shore needed no drawing (its edge is smooth, and a hole dug in the beach already showed the sea), but a body
+in such a hole did not swim: the sea's level now stands under beach no more than `BANK` over it as well
+(read back from the land: 48.0 under sand 0.8 to 1.4 over the sea, nothing under sand higher). Not done: a tunnel under such a bank counts as under water; water does not spread through what is dug
 further than that strip. And a trackpad's two-finger click was not coming through as the right button:
 E, or a click with Option held, lays what is in hand (`_lay_pressed`), alone and on a server; tried by a
 script with a brick. The server must be deployed again for swimming in such a hole to agree when playing

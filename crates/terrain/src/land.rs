@@ -181,7 +181,7 @@ impl Land {
             }
         }
         match self.water.still(x, y) {
-            Some((level, wet)) if wet != crate::hydro::Wet::Sea && self.height(x, y) < level + BANK => Some((level, [0.0, 0.0])),
+            Some((level, _)) if self.height(x, y) < level + BANK => Some((level, [0.0, 0.0])),
             _ => None,
         }
     }
