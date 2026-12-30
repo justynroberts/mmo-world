@@ -241,14 +241,17 @@ impl TerrainWorld {
                 let (ci, cj) = (i.clamp(0, n), j.clamp(0, n));
                 let h = at(ci, cj);
                 let hung = if ci != i || cj != j { size as f32 * 0.04 + 2.0 } else { 0.0 };
-                vertices.push(Vector3::new(ci as f32 * step, h - hung, cj as f32 * step));
-                let (dx, dz) = ((at(ci + 1, cj) - at(ci - 1, cj)) / (2.0 * step), (at(ci, cj + 1) - at(ci, cj - 1)) / (2.0 * step));
-                normals.push(Vector3::new(-dx, 1.0, -dz).normalized());
                 let (x, y) = (x0 as f32 + ci as f32 * step, z0 as f32 + cj as f32 * step);
+                // A lake far off is its surface, level, and not its bed: drawn at the bed's height and in the
+                // water's colour, every lake past the near ground was a stretch of blue dunes.
+                let lake = l.water(x, y).filter(|w| w.0 > terrain::land::SEA + 0.01).map(|w| w.0);
+                vertices.push(Vector3::new(ci as f32 * step, lake.unwrap_or(h) - hung, cj as f32 * step));
+                let (dx, dz) = ((at(ci + 1, cj) - at(ci - 1, cj)) / (2.0 * step), (at(ci, cj + 1) - at(ci, cj - 1)) / (2.0 * step));
+                normals.push(if lake.is_some() { Vector3::new(0.0, 1.0, 0.0) } else { Vector3::new(-dx, 1.0, -dz).normalized() });
                 // Under the sea it is all sand; steep ground shows its rock from afar sooner than close to.
                 let m = if h < terrain::land::SEA { SAND } else { l.cover(x, y, h, (dx * dx + dz * dz).sqrt() * 1.25) };
                 // Water wide enough to be seen from where this square is seen from.
-                let wet = l.water(x, y).is_some_and(|w| w.0 > terrain::land::SEA + 0.01)
+                let wet = lake.is_some()
                     || l.hydro().river(x, y).is_some_and(|r| r.far < (r.wide * 0.5).max(step * 0.45));
                 wets.push(Vector2::new(wet as u8 as f32, if m == GRASS { l.wooded(x, y) } else { 0.0 }));
                 colors.push(Color::from_rgba((m == GRASS) as u8 as f32, (m == SOIL) as u8 as f32, (m == ROCK) as u8 as f32, (m == SAND) as u8 as f32));

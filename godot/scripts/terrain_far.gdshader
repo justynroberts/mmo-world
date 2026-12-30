@@ -19,7 +19,8 @@ void vertex() {
 	wet = UV.x;
 	wooded = UV.y;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
-	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away));
+	// (Not a lake's surface, which is level and meets the near water where it is.)
+	VERTEX.y -= mix(2.5, 0.0, smoothstep(hole, hole * 4.0, away)) * (1.0 - step(0.5, wet));
 }
 
 void fragment() {
@@ -45,8 +46,10 @@ void fragment() {
 	colour = mix(colour, vec3(0.05, 0.12, 0.13), smoothstep(sea, sea - 14.0, world_pos.y));
 	// Lakes and rivers, as they look from far off: dark, and bright where they catch the sky.
 	float water = smoothstep(0.35, 0.6, wet);
-	ALBEDO = mix(colour, vec3(0.012, 0.045, 0.07), water);
-	ROUGHNESS = mix(0.95, 0.06, water);
-	SPECULAR = mix(0.1, 0.8, water);
-	METALLIC = water * 0.35; // still water far off is mostly the sky in it
+	// Looked down on, water is dark; only at a glancing angle is it the sky, as the water near at hand is.
+	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water);
+	ROUGHNESS = mix(0.95, 0.08, water);
+	SPECULAR = mix(0.1, mix(0.3, 0.8, glance), water);
+	METALLIC = water * 0.35 * glance;
 }

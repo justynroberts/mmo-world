@@ -417,6 +417,13 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
   with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
+**Lakes far off are level (2026-12-30).** Seen from above the trees for the first time
+(a camera 38 m up, four ways): every lake past the near ground was a stretch of blue dunes, its bed drawn at
+the bed's height in the water's colour. `far_tile` now puts a lake's corners at its surface, level, and the
+far shader does not sink them where they meet the near water, and shows water dark when looked down on and
+the sky's only at a glancing angle, as the near water is. Open: where the near water ends and the far begins
+still shows from a height as an edge, the far being paler.
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
