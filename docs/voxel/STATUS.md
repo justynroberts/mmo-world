@@ -533,6 +533,12 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**A ranger's clothes too (2026-12-30).** The pack's other outfit (hood, pauldron, bracers, tall boots) is a
+second kind of clothing: chosen on the first screen beside the peasant's ("Outfit"), and worn by half of
+those who chose nothing. The cloth's byte of a look now says both (the dye, once for each kind:
+`TerrainFigure.CHOICES`), so a client from before sees a ranger as a peasant in the same dye, and the server
+is unchanged. Under the hood no hair is drawn. A ranger is about 39,000 triangles with the body under it.
+
 **Looked for more of the frame, and what was not there (2026-12-30).** All switched back and forth within one
 run at 1920x1080, sync off, a frame about 14.3 ms. A frame with nothing in it at all (no game, no 3D, no
 HUD) is 3.9 ms here, so the picture is about 10.5. Triangles are not what costs: the small plants and grass

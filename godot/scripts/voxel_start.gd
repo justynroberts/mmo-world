@@ -207,6 +207,17 @@ func _who() -> Control:
 		bodies.add_child(b)
 		swatches[0].append(b)
 	rows.add_child(bodies)
+	rows.add_child(_label("Outfit"))
+	var kinds := HBoxContainer.new()
+	kinds.add_theme_constant_override("separation", 6)
+	swatches[9] = []
+	for k in TerrainFigure.KINDS:
+		var b := _button(["Peasant", "Ranger"][k], false)
+		b.custom_minimum_size = Vector2(80.0, 32.0)
+		b.pressed.connect(_choose.bind(9, k))
+		kinds.add_child(b)
+		swatches[9].append(b)
+	rows.add_child(kinds)
 	var of := [[], TerrainFigure.DYES.map(func(c: Color) -> Color: return Color(0.5, 0.48, 0.4) * c),
 		TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c),
 		TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.24, 0.17, 0.12) * c).clamp())]
@@ -228,7 +239,14 @@ func _who() -> Control:
 	return all
 
 func _choose(which: int, k: int) -> void:
-	look[which] = k
+	# (The cloth's byte is the dye and which outfit it is on: `TerrainFigure.CHOICES`.)
+	var dyes := TerrainFigure.DYES.size()
+	if which == 9:
+		look[1] = k * dyes + look[1] % dyes
+	elif which == 1:
+		look[1] = (look[1] / dyes) * dyes + k
+	else:
+		look[which] = k
 	_stand()
 
 ## Stands the figure up as chosen, and marks what is chosen.
@@ -242,8 +260,9 @@ func _stand() -> void:
 	for which: int in swatches:
 		for k in swatches[which].size():
 			var b: Button = swatches[which][k]
-			var on: bool = look[which] == (k + 1 if which == 0 else k)
-			if which == 0:
+			var dyes := TerrainFigure.DYES.size()
+			var on: bool = look[which] == (k + 1 if which == 0 else k) if which in [0, 2, 3] else (look[1] / dyes == k if which == 9 else look[1] % dyes == k)
+			if which == 0 or which == 9:
 				b.add_theme_stylebox_override("normal", _box(FIELD, GOLD if on else LINE))
 			else:
 				for state in ["normal", "hover", "pressed"]:
