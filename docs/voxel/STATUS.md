@@ -509,7 +509,7 @@ colour. The same body is now dressed by where on it each part lies: a tunic in t
 with a belt and long sleeves, breeches, boots, skin at the hands, neck and head, hair over the crown, the
 skin and hair differing from person to person (`terrain_person.gdshader`). The shader is handed vertices
 the bones have already moved, so `terrain_figure.gd` `_dressed` writes each vertex's place on the body as
-made into its colour, once for all figures. No new model, no new triangles; the face is still blank.
+made into its colour, once for all figures. No new model, no new triangles. A face the same way: eyes under brows and a mouth, plain marks that read as a face from a few steps off (close to, they are plain marks).
 
 **The stall has a canvas over it (2026-12-30).** The cloth over the trader's stall was a flat red board
 that glowed at noon (the lantern under it burned all day). It is striped canvas hanging slack between the

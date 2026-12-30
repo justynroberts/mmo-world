@@ -78,7 +78,7 @@ func _init(height: float, tint: Color) -> void:
 	coat.set_shader_parameter("tint", tint)
 	# Nobody the same: skin and hair by the colour they were given.
 	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
-	coat.set_shader_parameter("skin", Color(0.56, 0.41, 0.33).lerp(Color(0.28, 0.18, 0.13), fposmod(own * 3.0, 1.0) * 0.8))
+	coat.set_shader_parameter("skin", Color(0.47, 0.37, 0.31).lerp(Color(0.24, 0.17, 0.13), fposmod(own * 3.0, 1.0) * 0.8))
 	coat.set_shader_parameter("hair", [Color(0.09, 0.06, 0.04), Color(0.25, 0.14, 0.06), Color(0.03, 0.03, 0.03), Color(0.42, 0.30, 0.14), Color(0.35, 0.34, 0.33)][int(own * 11.0) % 5])
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := found as MeshInstance3D

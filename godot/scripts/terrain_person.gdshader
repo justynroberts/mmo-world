@@ -4,7 +4,7 @@ shader_type spatial;
 // colours: red its height over 1.9 m, green how far out from the middle, blue front to back.
 
 uniform vec3 tint : source_color = vec3(0.16, 0.22, 0.18);
-uniform vec3 skin : source_color = vec3(0.55, 0.40, 0.32);
+uniform vec3 skin : source_color = vec3(0.47, 0.37, 0.31);
 uniform vec3 hair : source_color = vec3(0.09, 0.06, 0.04);
 global uniform sampler2D noise_map;
 
@@ -43,6 +43,16 @@ void fragment() {
 	float crown = trunk * smoothstep(1.66, 1.69, up + fore * -0.9 + (fine - 0.5) * 0.03) * step(1.5, up);
 	colour = mix(colour, hair * (0.7 + 0.6 * fine), crown);
 	rough = mix(rough, 0.7, crown);
+	// A face: eyes under brows, and a mouth. Plain marks, but a blank head is a dummy's.
+	float face = (1.0 - step(0.09, out_)) * step(0.05, fore) * step(1.58, up);
+	float eye = 1.0 - smoothstep(0.6, 1.0, length(vec2((out_ - 0.033) / 0.013, (up - 1.722) / 0.007)));
+	float brow = 1.0 - smoothstep(0.6, 1.0, length(vec2((out_ - 0.035) / 0.021, (up - 1.741 - out_ * 0.08) / 0.0045)));
+	float mouth = (1.0 - smoothstep(0.018, 0.026, out_)) * (1.0 - smoothstep(0.0025, 0.005, abs(up - 1.648)));
+	colour = mix(colour, vec3(0.025, 0.02, 0.018), face * eye * 0.9);
+	colour = mix(colour, hair * 0.8, face * brow * 0.8);
+	colour = mix(colour, colour * vec3(0.55, 0.38, 0.36), face * mouth);
+	// The cheeks and under the brow a little darker, the nose's line lighter.
+	colour *= 1.0 - 0.12 * face * smoothstep(0.02, 0.07, out_) * (1.0 - smoothstep(1.66, 1.72, up));
 	ALBEDO = colour;
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;
