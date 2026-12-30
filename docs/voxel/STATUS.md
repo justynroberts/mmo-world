@@ -419,6 +419,11 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   both. So the built-in screen's "jitter", and the guess that its scaled desktop caused it, were this
   mistake (and a busier hour); the five runs "43, 205, 193, 4 late" on the monitor had 1, 2, 0 and 0 gaps
   over 30 ms between them. `gov.gd` in the scratchpad prints both counts now.
+  Twice more on each screen the same evening (load 3.4 to 4.4): the monitor **0 and 0 missed of 15,301**
+  (three runs of three with none), at its every dot throughout; the built-in screen **16 and 30 missed
+  of 15,301 (0.11%, 0.20%)**, drawn at 0.59 and at 0.65 to 0.70. What it misses there are the moments it
+  tries a size up and is sent back (0.64 to 0.59, 0.70 to 0.65; the second time in one run by the
+  steadiness step, 0.70 to 0.66).
 - **Counting late frames with the sync on, on the whole screen, measures this Mac's desktop and not the game**
   (found the same day, with the owner back at the machine). An empty scene, one camera, on the whole screen
   with the sync on has 6 to 18% of its frames over 20 ms (in a window 2 to 4%), whichever of the full-screen
