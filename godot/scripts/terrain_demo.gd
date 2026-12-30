@@ -2961,15 +2961,25 @@ func _govern(delta: float) -> void:
 	gov_t = 0.0
 	gov_n = 0
 
+# A little under the whole picture it is only smoothed up to size, not sharpened: Apple's sharpener costs about
+# 1.1 ms a frame at 1920x1080, which is more than drawing a tenth less each way saves beside it (switched
+# within one run: the whole 19.1 ms, 0.90 sharpened 18.5, 0.90 smoothed 17.4, 0.83 smoothed 16.7). So down to
+# SMOOTH_FROM it is smoothed, and the next size down is SHARP_TO, sharpened, the first at which sharpening
+# costs less than the last smoothed size: nothing is drawn in between, where less would cost more.
+const SMOOTH_FROM := 0.85
+const SHARP_TO := 0.75
+
 func _draw_at(share: float) -> void:
+	var top := _gov_top()
+	if top > 0.99 and share < SMOOTH_FROM - 0.001 and share > SHARP_TO + 0.001:
+		share = SMOOTH_FROM if share > gov_scale else SHARP_TO
 	gov_scale = share
 	var vp := get_viewport()
 	# Sharpened up to size by the machine's own scaler where there is one (Apple's is a little quicker than FSR
 	# and as good; its temporal one is far slower at this size).
 	var sharpen := Viewport.SCALING_3D_MODE_METALFX_SPATIAL if RenderingServer.get_current_rendering_driver_name() == "metal" else Viewport.SCALING_3D_MODE_FSR
 	# (Never on a screen that shows the window shrunk: see `_gov_top`.)
-	var top := _gov_top()
-	vp.scaling_3d_mode = sharpen if share < 0.99 and top > 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_mode = sharpen if share < SMOOTH_FROM - 0.001 and top > 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = share
 	# Drawn small and sharpened up, pictures are read as for the size shown, not the size drawn, or the ground
 	# and the bark go soft with the rest.

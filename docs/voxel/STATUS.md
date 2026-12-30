@@ -533,6 +533,16 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**A little under the whole picture, smoothed and not sharpened (2026-12-30).** Stepping from the whole picture
+down to nine tenths each way bought almost nothing: Apple's sharpener (MetalFX spatial) costs about 1.1 ms
+a frame at 1920x1080, beside 1.7 saved by drawing a fifth fewer dots. Switched within one run (a busy
+machine, so the sizes matter and not the numbers): the whole 19.1 ms; 0.90 sharpened 18.5; 0.90 only
+smoothed up (bilinear) 17.4; 0.95 smoothed 18.7; 0.83 smoothed 16.7; and in another, 0.83 sharpened 1.1
+under the whole. So 0.90 smoothed is cheaper than 0.83 sharpened, and looks a little softer than the whole
+picture where the sharpened one looks a little harsh. `_draw_at` now smooths down to 0.85 and sharpens from
+0.75 down, with nothing drawn between (there, less would cost more). Not yet seen in a run with the sync
+on: the machine was too busy to time one (load 70).
+
 **A run with the one-stopped-frame rule (2026-12-30).** 1920x1080, sync on, five minutes, the window seen
 throughout, the machine very busy at the start (load 20, 4 by the end). Down to 0.83 in the first minute
 (frames of 31 to 33 ms every few among 16s while the load was high), then 0.83 held for the four minutes
