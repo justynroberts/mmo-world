@@ -431,8 +431,9 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
 (a camera 38 m up, four ways): every lake past the near ground was a stretch of blue dunes, its bed drawn at
 the bed's height in the water's colour. `far_tile` now puts a lake's corners at its surface, level, and the
 far shader does not sink them where they meet the near water, and shows water dark when looked down on and
-the sky's only at a glancing angle, as the near water is. Open: where the near water ends and the far begins
-still shows from a height as an edge, the far being paler.
+the sky's only at a glancing angle, as the near water is. The far water mirrors the sky only gradually with distance from where it takes over, so the
+two are one deep blue there. Open: a thin pale band at the near water's outer edge (its own reflection of
+the far shore), seen only from a height.
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`

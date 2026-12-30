@@ -47,9 +47,10 @@ void fragment() {
 	// Lakes and rivers, as they look from far off: dark, and bright where they catch the sky.
 	float water = smoothstep(0.35, 0.6, wet);
 	// Looked down on, water is dark; only at a glancing angle is it the sky, as the water near at hand is.
-	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	// Where it takes over from the near water it is as dark as that is, and pales with distance from there.
+	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * smoothstep(hole * 1.2, hole * 6.0, away);
 	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water);
-	ROUGHNESS = mix(0.95, 0.08, water);
-	SPECULAR = mix(0.1, mix(0.3, 0.8, glance), water);
+	ROUGHNESS = mix(0.95, mix(0.5, 0.08, glance), water);
+	SPECULAR = mix(0.1, mix(0.0, 0.8, glance), water);
 	METALLIC = water * 0.35 * glance;
 }
