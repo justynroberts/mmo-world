@@ -152,6 +152,7 @@ var gov_cap := 1.0                # no higher than this until gov_cap_for runs o
 var gov_cap_for := 0.0
 var gov_hold := 60.0              # how long a size that proved too much is kept away from: longer each time it proves so again
 var gov_up_ago := 1000.0          # seconds since it last went up a step
+var gov_unseen := 0               # seconds the picture was not being shown, to report
 var blades := 0
 
 var pos := Vector3.ZERO
@@ -2737,6 +2738,15 @@ func _govern(delta: float) -> void:
 	if gov_t < 1.0:
 		return
 	var fps := gov_n / gov_t
+	# When the picture is not being shown (the window is behind another, or on another desktop: the system says
+	# so, or the game is held to the screen's beat and yet runs well past it) frames cost nothing and say nothing. Going by them took the
+	# size drawn to nearly the whole screen's, to stumble when the window came back.
+	var synced := DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED
+	if not DisplayServer.window_can_draw() or (synced and fps > DisplayServer.screen_get_refresh_rate() * 1.08):
+		gov_t = 0.0
+		gov_n = 0
+		gov_unseen += 1
+		return
 	gov_cap_for = maxf(0.0, gov_cap_for - gov_t)
 	gov_up_ago += gov_t
 	var least := _gov_floor()
@@ -2757,7 +2767,7 @@ func _govern(delta: float) -> void:
 		gov_wait = 4.0
 	elif fps > 58.0:
 		gov_wait -= gov_t
-		if fps > 70.0 and gov_scale < 1.0:
+		if fps > 70.0 and gov_scale < 1.0 and not synced:
 			# A long way clear: whatever sent it down is over. Up at once, and no waiting out the minute.
 			gov_cap_for = 0.0
 			gov_hold = 60.0

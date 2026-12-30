@@ -404,6 +404,17 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   a step under what the machine can just hold. Five minutes on the whole screen with the screen's sync on,
   walking and turning, the machine busy again: up to 0.65, down, and settled at 0.55 and then 0.50, with 232
   of 15,169 frames late (1.5%; an empty scene on this machine as busy had 6%).
+- **Counting late frames with the sync on, on the whole screen, measures this Mac's desktop and not the game**
+  (found the same day, with the owner back at the machine). An empty scene, one camera, on the whole screen
+  with the sync on has 6 to 18% of its frames over 20 ms (in a window 2 to 4%), whichever of the full-screen
+  kinds and sync kinds is asked for; the game drawn at 0.49 had 9 to 15% in the same hour, no more than the
+  empty scene. The clean run of that test (others paused) had 8.7% and settled at 0.49, which says as little:
+  paused programs' windows are still the desktop's to draw. What can be trusted is the run with the sync off
+  and its control (above): 62 fps at 0.64, 85 at 0.52, and no spread of the game's own.
+- Two things the governor learnt from it: a window behind another, or on another desktop, runs frames that
+  cost nothing, and going by them took the size drawn to 0.94 to stumble when the window came back. It now
+  asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
+  with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
