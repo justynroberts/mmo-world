@@ -533,6 +533,13 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**The sky's light, half the size (2026-12-30).** The game's own script costs under a millisecond of its own
+time, yet a frame with it running was 1.2 to 1.4 ms longer than with it stopped: the hours going by make the
+sky's light (what colours the shade and gleams on ore) be made again a little every frame, and at the size it
+comes at (256) that was the cost. At 128 it is nothing measurable (switched back and forth within one run at
+1920x1080: 15.6-15.8 ms at 256; 14.4 at 128, 14.3 at 64, 14.4 at 32; 14.6 with the script stopped), and the
+picture is the same.
+
 **People are people (2026-12-30).** The mannequin, however painted, was a strongman in a second skin. Its
 maker's base man and peasant outfit (CC0, the same 65 bones: `godot/models/people/README.md`) are hung on the
 mannequin's skeleton in its place (`terrain_figure.gd`): the bones are given the man's rests, so the clips

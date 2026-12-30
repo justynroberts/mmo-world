@@ -540,6 +540,9 @@ func _make_sky() -> void:
 	sky_air.shader = load("res://scripts/terrain_sky.gdshader")
 	sky.sky_material = sky_air
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL # the hours go by: its light is made again a little a frame
+	# Made again at half the size it comes at: at 256 the remaking was 1.2 ms of every frame at 1920x1080, at 128
+	# nothing that can be measured, and what it lights (the shade's colour, the gleam on ore) looks the same.
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	if photo_sky:
 		for sees_sky: ShaderMaterial in [sky_air, water_material]:
 			sees_sky.set_shader_parameter("evening", load(EVENING))
