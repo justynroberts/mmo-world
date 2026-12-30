@@ -65,7 +65,11 @@ const PLANTS := [
 	["wild_rooibos_bush", "_a,_b,_c", 0, 0.0045, 0.34, 1.6, 3.0, 0.03, 100.0, true, 1000, false],
 	["rock_moss_set_02", "", 2, 0.0016, 0.55, 0.25, 0.7, 0.12, 80.0, true, 700, true],
 	["rock_moss_set_01", "", 2, 0.0005, 0.50, 0.6, 1.5, 0.10, 190.0, true, 1300, true],
+	# Meadow flowers, tall enough to stand out of the grass. Not a scan: `_make_flower` makes them, a colour to a drift.
+	["wildflower", "", 0, 0.034, 0.30, 0.8, 1.3, 0.0, 46.0, false, 0, false],
 ]
+const WILD := 6           # which of PLANTS is the flowers
+const FLOWERS := [[Color(0.47, 0.46, 0.42), Color(0.60, 0.42, 0.05), 9, 0.046], [Color(0.72, 0.56, 0.05), Color(0.52, 0.42, 0.04), 5, 0.028], [Color(0.32, 0.24, 0.66), Color(0.20, 0.14, 0.42), 14, 0.036], [Color(0.66, 0.16, 0.14), Color(0.08, 0.06, 0.06), 4, 0.05]] # petals, the middle, how many petals, how long
 const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
 const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
@@ -2256,6 +2260,9 @@ func _make_plants() -> void:
 	for kind in PLANTS:
 		var meshes_of: Array[ArrayMesh] = []
 		var plainer: Array[ArrayMesh] = []
+		if kind[0] == "wildflower":
+			for f in FLOWERS.size():
+				meshes_of.append(_make_flower(f))
 		var path := "%s%s/%s.gltf" % [MODELS, kind[0], kind[0]]
 		if ResourceLoader.exists(path):
 			var set_of: Node = load(path).instantiate()
@@ -2270,6 +2277,89 @@ func _make_plants() -> void:
 			set_of.free()
 		plant_kinds.append(meshes_of)
 		plant_plain.append(plainer)
+
+func _make_flower(which: int) -> ArrayMesh:
+	# A clump of a few stems, each with a leaf or two and a head of petals round a middle: daisies, buttercups,
+	# knapweed, poppies. Half a metre and more, so the heads stand clear of all but the tallest grass.
+	var look: Array = FLOWERS[which]
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var green := Color(0.09, 0.16, 0.045, 0.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9100 + which
+	for s in 5:
+		var a := rng.randf() * TAU
+		var foot := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.02, 0.16)
+		var tall := rng.randf_range(0.42, 0.72)
+		var lean := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.03, 0.14)
+		var top := foot + lean + Vector3.UP * tall
+		# The stem: two thin leaves of it crossed, so it is seen from any side.
+		for turn in 2:
+			var across := Vector3(cos(a + turn * PI * 0.5), 0.0, sin(a + turn * PI * 0.5)) * 0.0035
+			var first := verts.size()
+			for v in [foot - across, foot + across, top - across, top + across]:
+				verts.append(v)
+				normals.append(Vector3.UP)
+				colors.append(green)
+			indices.append_array([first, first + 2, first + 1, first + 1, first + 2, first + 3])
+		# A leaf low on the stem.
+		var leaf_at := foot.lerp(top, rng.randf_range(0.15, 0.4))
+		var out := Vector3(cos(a + 2.0), 0.0, sin(a + 2.0))
+		var first_leaf := verts.size()
+		for v in [leaf_at, leaf_at + out * 0.05 + Vector3(-out.z, 0.0, out.x) * 0.012 + Vector3.UP * 0.03, leaf_at + out * 0.05 - Vector3(-out.z, 0.0, out.x) * 0.012 + Vector3.UP * 0.03, leaf_at + out * 0.11 + Vector3.UP * 0.035]:
+			verts.append(v)
+			normals.append(Vector3.UP)
+			colors.append(green)
+		indices.append_array([first_leaf, first_leaf + 1, first_leaf + 2, first_leaf + 1, first_leaf + 3, first_leaf + 2])
+		# The head, tipped a little the way the stem leans and towards the sky.
+		var face := (Vector3.UP + lean.normalized() * 0.55).normalized()
+		var u := face.cross(Vector3(0.3, 0.1, 0.9)).normalized()
+		var w := face.cross(u)
+		var many: int = look[2]
+		var long: float = look[3] * rng.randf_range(0.85, 1.15)
+		var wide := minf(long * 0.42, long * 2.6 / many)
+		var middle := long * (0.32 if many > 6 else 0.2)
+		for k in many:
+			var t := TAU * k / many + rng.randf() * 0.2
+			var dir := u * cos(t) + w * sin(t)
+			var side := face.cross(dir)
+			var cup := face * long * (0.22 if many <= 6 else 0.05)
+			var tint: Color = look[0] * rng.randf_range(0.88, 1.06)
+			tint.a = 1.0
+			var first := verts.size()
+			for v in [top + dir * middle * 0.5, top + dir * long * 0.6 + side * wide + cup * 0.6, top + dir * long * 0.6 - side * wide + cup * 0.6, top + dir * long + cup]:
+				verts.append(v)
+				normals.append((face + dir * 0.4).normalized())
+				colors.append(tint)
+			indices.append_array([first, first + 1, first + 2, first + 1, first + 3, first + 2])
+		# The middle: a low cone.
+		var heart: Color = look[1]
+		heart.a = 0.0
+		var first_mid := verts.size()
+		verts.append(top + face * middle * 0.45)
+		normals.append(face)
+		colors.append(heart)
+		for k in 6:
+			var t := TAU * k / 6.0
+			verts.append(top + (u * cos(t) + w * sin(t)) * middle)
+			normals.append((face + u * cos(t) + w * sin(t)).normalized())
+			colors.append(heart * 0.8)
+		for k in 6:
+			indices.append_array([first_mid, first_mid + 1 + k, first_mid + 1 + (k + 1) % 6])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://scripts/terrain_flower.gdshader")
+	mesh.surface_set_material(0, m)
+	return mesh
 
 func _lighter(from: Mesh, most: int, leaf: Shader) -> ArrayMesh:
 	# A scanned model with no more triangles than it needs, and plainer ones still for further off.
@@ -2393,7 +2483,7 @@ func _scatter_plants(d: Dictionary, out: Dictionary) -> void:
 		shade = minf(shade, 1.0)
 		for k in PLANTS.size():
 			var kind: Array = PLANTS[k]
-			roll -= kind[3] * (lerpf(0.5, 3.4, shade) if k == 2 else lerpf(1.0, 2.2, shade) if k == 3 else lerpf(1.0, 0.12, shade) if k < 2 else 1.0)
+			roll -= kind[3] * (lerpf(0.5, 3.4, shade) if k == 2 else lerpf(1.0, 2.2, shade) if k == 3 else lerpf(1.0, 0.12, shade) if k < 2 or k == WILD else 1.0)
 			if roll >= 0.0:
 				continue
 			var turf := colors[i].r
