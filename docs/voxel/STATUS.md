@@ -273,6 +273,19 @@ not kept in git: they have both now, and `godot/.gitignore` keeps every texture'
 clone draws what this machine does (it did not before for the trees' pictures either). No change to the
 frame's time here; less shimmer on ferns far off.
 
+**Godot's Mobile renderer, a trial (2026-12-30).** `godot --path godot --rendering-method mobile
+terrain_demo.tscn` draws the same noon at 1920x1080 in full in 15.0 ms where Forward+ takes 23.3: 67 frames
+a second against 43, the one change found that would give 60 at that size. The game knows it is so drawn
+(`lite`) and makes up two differences: the picture comes out about 0.6 times as bright by day (exposure
+1.65), and there is no volume for mist, so the mist is plain haze, thicker while it lies and bright toward
+the sun (`LOW_MIST`). By day it then looks much as Forward+ does, crisper and without the lit air of a misty
+dawn. It is not the default because the dark is not right: that renderer keeps its picture in ten bits a
+colour from 0 to 2, and a night comes out too dark and in faint bands; under ground is untried. Tried and
+not the cure: the camera's exposure multiplier with the tone map's exposure turned down by as much (the
+two do not cancel: the picture brightens with it under either renderer). What is left to do before it could
+be the default: night and caves (light levels raised in the scene itself, the tone map turned down), rain
+and the strange weathers, under water, and the governed benches.
+
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
 26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60

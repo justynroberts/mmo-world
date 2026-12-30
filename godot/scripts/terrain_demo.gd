@@ -129,6 +129,8 @@ var motes: GPUParticles3D         # pollen and dust on the air
 var leaf_fall: GPUParticles3D     # leaves coming down in a wood
 var finish: ColorRect             # the finish on the picture
 var mist_on := true               # the mist's volume may be drawn (F): it is, whenever there is any to see
+var lite := false                 # drawn by Godot's Mobile renderer: no volume for the mist, two thirds of the frame's time
+var mist_low := 0.0               # how thick the mist lies in the hollows, for the renderer that has no volume to put it in
 var air_clear := 0.0              # how far the mist's volume has given way to plain haze, 1 when it can be put away
 var sun_high := 0.0               # how high the sun stands, 1 overhead, below 0 at night
 var glare := 0.0                  # how much the low sun makes of them: most near either end of the day
@@ -513,6 +515,7 @@ func _make_sky() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.set("tonemap_mode", 4) # AgX; 3 is ACES
 	env.tonemap_white = 6.0
+	lite = RenderingServer.get_current_rendering_method() == "mobile"
 	env.set("tonemap_agx_contrast", 1.45)
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.2
@@ -623,7 +626,10 @@ func _set_day() -> void:
 	# puts the volume away once nothing is left in it.
 	var thick_air: float = float(sky_now["rain"]) + float(sky_now["mist"]) + fallout + ether
 	air_clear = smoothstep(0.42, 0.6, height) * (1.0 - smoothstep(0.2, 0.35, thick_air))
-	mist.set_shader_parameter("thickness", (lerpf(0.013, 0.0, smoothstep(0.1, 0.58, height)) * (1.0 + strange_air) + 0.003 * strange_air) * (1.0 - air_clear))
+	mist_low = lerpf(0.013, 0.0, smoothstep(0.1, 0.58, height)) * (1.0 + strange_air) + 0.003 * strange_air
+	mist.set_shader_parameter("thickness", mist_low * (1.0 - air_clear))
+	if lite:
+		air_clear = 1.0 # no volume: all of it is plain haze, and the hollows' mist is haze that thickens downward
 	_air()
 
 func _sun_out() -> void:
@@ -632,6 +638,8 @@ func _sun_out() -> void:
 	sun.light_energy = sun_energy * (1.0 - shade)
 	sun.light_color = sun_colour.lerp(Color(0.86, 0.88, 0.92), shade * 0.8).lerp(Color(0.80, 1.0, 0.55), float(sky_now["fallout"]) * 0.5).lerp(Color(0.66, 0.86, 1.0), float(sky_now["ether"]) * 0.5)
 	sun.visible = sun.light_energy > 0.0
+
+const LOW_MIST := 0.14
 
 func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
@@ -642,6 +650,11 @@ func _air() -> void:
 	if not underwater:
 		env.fog_density += env.volumetric_fog_density * air_clear * 0.3
 		env.volumetric_fog_density *= 1.0 - air_clear
+	if lite and not underwater:
+		# What the volume did with light, plain haze must do with colour: thicker while the mist lies, and
+		# bright toward the sun.
+		env.fog_density += mist_low * LOW_MIST
+		env.fog_sun_scatter = 0.25 + minf(mist_low * 30.0, 0.5)
 
 func _grade() -> GradientTexture1D:
 	# What each tone becomes, dark to light: shadows leaned cool, lights warm, and a little more between them.
@@ -1077,6 +1090,10 @@ func _thunder(far: float) -> void:
 	v.play()
 
 func _light_air() -> void:
+	if lite:
+		# The Mobile renderer (a trial: `--rendering-method mobile`) shows a noon about 0.6 times as bright as
+		# Forward+ does. Its night is not right yet: too dark, and in bands (see STATUS.md).
+		env.tonemap_exposure = 1.65
 	_fill()
 	# Rays and motes go with the camera, and are nothing in a cave, under water or without a sun.
 	rays.position = camera.position
