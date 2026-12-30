@@ -21,6 +21,9 @@ uniform float fade_to = 60.0;   // to here, so the grass has no edge
 global uniform sampler2D noise_map : repeat_enable, filter_linear;
 
 #include "terrain_canopy.gdshaderinc"
+#define HAS_NOISE_MAP
+#include "terrain_cloud.gdshaderinc"
+varying float under_cloud;
 varying float up;
 varying float side;
 varying float far;
@@ -29,6 +32,7 @@ varying float shaded;
 varying float by_rock;
 
 void vertex() {
+	under_cloud = cloud_lit(MODEL_MATRIX[3].xz + VERTEX.xz);
 	up = UV.y;
 	side = UV.x;
 	kind = COLOR;
@@ -99,7 +103,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = mix(0.85, 0.5, weather_wet);
 	SPECULAR = mix(0.04, 0.3, weather_wet); // dry blades under a high sun do not shine white
-	ALBEDO *= 1.0 - weather_wet * 0.12;
+	ALBEDO *= (1.0 - weather_wet * 0.12) * under_cloud;
 	// Dew on the tips of some blades, near enough to see.
 	float dew = step(0.86, fract(kind.a * 13.7 + kind.r * 5.1)) * smoothstep(0.62, 0.72, up) * (1.0 - smoothstep(0.80, 0.92, up)) * (1.0 - smoothstep(7.0, 14.0, far));
 	ROUGHNESS = mix(ROUGHNESS, 0.22, dew);

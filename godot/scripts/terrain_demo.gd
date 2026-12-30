@@ -663,6 +663,11 @@ func _sun_out() -> void:
 	# The sun for the hour, as much of it as the cloud lets through.
 	var shade := smoothstep(0.35, 1.0, float(sky_now["cloud"])) * (0.80 + 0.16 * float(sky_now["rain"]))
 	sun.light_energy = sun_energy * (1.0 - shade)
+	# Clouds' shadows go over the land when there are clouds with sky between them and a sun to be cut off:
+	# fewer on a fair day (whose sky has cloud in it all the same), none under an overcast one (all of that is
+	# one shadow already), none at night.
+	var broken := lerpf(0.65, 1.0, smoothstep(0.03, 0.35, float(sky_now["cloud"]))) * (1.0 - shade)
+	RenderingServer.global_shader_parameter_set("cloud_shade", CLOUD_SHADE * broken * smoothstep(0.3, 1.5, sun.light_energy) * (1.0 if sun.visible else 0.0))
 	sun.light_color = sun_colour.lerp(Color(0.86, 0.88, 0.92), shade * 0.8).lerp(Color(0.80, 1.0, 0.55), float(sky_now["fallout"]) * 0.5).lerp(Color(0.66, 0.86, 1.0), float(sky_now["ether"]) * 0.5)
 	sun.visible = sun.light_energy > 0.0
 
@@ -1136,6 +1141,7 @@ func _thunder(far: float) -> void:
 	v.pitch_scale = randf_range(0.92, 1.05)
 	v.play()
 
+const CLOUD_SHADE := 0.62        # how much darker the land is under a cloud's shadow
 const EYE_OPENS := 2.2
 const EYE_MOON := 2.5
 var moon_eye := 1.0

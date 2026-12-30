@@ -29,6 +29,10 @@ theme/custom_font="res://fonts/body.tres"
 
 [shader_globals]
 
+cloud_shade={
+"type": "float",
+"value": 0.0
+}
 weather_wind={
 "type": "float",
 "value": 0.3

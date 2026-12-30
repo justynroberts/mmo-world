@@ -447,6 +447,14 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
   with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
+**Clouds' shadows go over the land (2026-12-30).** Wide soft patches, a hundred metres and more across,
+drifting with the wind over the ground, the grass, the trees, the plants and the far hills
+(`terrain_cloud.gdshaderinc`, `cloud_shade`): from a height they are what makes the far country look lit by a
+sky. Worked out at the corners of things, not by the dot: 0.2 ms a frame at 1920x1080 (14.94 to 15.13,
+half of frames, a busy machine). Strongest under broken cloud, less on a fair day, none under an overcast
+sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
+only the sun). Open: the scattered stones are drawn by the engine's own material and stay lit in a shadow.
+
 **A low sun's sky is not plain white (2026-12-30).** With the exposure raised for a low sun under the
 Mobile renderer, the sky toward the sun was white from the horizon half way up, at dawn and at golden hour.
 The sky is shown 0.65 times as bright then (`SKY_HELD`) and the land given that light back in `_fill`: cloud

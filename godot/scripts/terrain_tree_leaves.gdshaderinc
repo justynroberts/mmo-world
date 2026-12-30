@@ -17,6 +17,7 @@ varying float far_off;
 void vertex() {
 	leaf = COLOR.a;
 	shade = COLOR.b;
+	under_cloud = cloud_lit(MODEL_MATRIX[3].xz);
 	// Each tree a little its own green.
 	hue = mix(vec3(0.82, 0.92, 0.80), vec3(1.12, 1.06, 0.82), INSTANCE_CUSTOM.r) * mix(0.8, 1.1, INSTANCE_CUSTOM.g);
 	// And its kind: the lighter, yellower green, or the darker and bluer (`TerrainTrees._draw` says which).
@@ -34,7 +35,7 @@ void fragment() {
 	// Far off the picture is small and its gaps blur into it: cut less away, or crowns thin to nothing.
 	float cut = mix(0.42, 0.14, smoothstep(12.0, 90.0, far_off));
 	if (leaf < 0.5) {
-		ALBEDO = bark;
+		ALBEDO = bark * under_cloud;
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		AO = 0.5;
@@ -51,7 +52,7 @@ void fragment() {
 		// Darker in the heart of the crown, where less light gets.
 		// The scans are of leaves laid flat under a lamp: greener than that on the tree.
 		vec3 green = mix(vec3(dot(c.rgb, vec3(0.3333))), c.rgb, richer);
-		ALBEDO = green * tint * hue * mix(0.3, 1.0, shade) * mix(1.0, 0.8, weather_wet);
+		ALBEDO = green * tint * hue * mix(0.3, 1.0, shade) * mix(1.0, 0.8, weather_wet) * under_cloud;
 		ROUGHNESS = mix(0.8, 0.4, weather_wet);
 		SPECULAR = mix(0.03, 0.25, weather_wet); // dry leaves seen edge on do not mirror the sky
 		// Less of the sky gets into the heart of a crown, or under it, and less of the sun.

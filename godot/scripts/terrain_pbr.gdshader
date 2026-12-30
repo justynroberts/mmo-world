@@ -96,6 +96,9 @@ float noise3(vec3 p) {
 }
 
 #include "res://scripts/terrain_rain.gdshaderinc"
+#define HAS_NOISE_MAP
+#include "terrain_cloud.gdshaderinc"
+varying float under_cloud;
 
 float mottle(vec2 p) {
 	return noise(p * 0.07) * 0.6 + noise(p * 0.31) * 0.4;
@@ -103,6 +106,7 @@ float mottle(vec2 p) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	under_cloud = cloud_lit(world_pos.xz);
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	roofed = UV.x;
 	gem = UV.y;
@@ -456,7 +460,7 @@ void fragment() {
 	// A stone keeps the light off the ground at its foot.
 	float stone_shade = smoothstep(0.0, 0.75, by_stone(world_pos.xz));
 	AO *= mix(1.0, 0.35, stone_shade);
-	ALBEDO *= mix(1.0, 0.62, stone_shade);
+	ALBEDO *= mix(1.0, 0.62, stone_shade) * under_cloud;
 	AO_LIGHT_AFFECT = 0.4;
 	// Turf is all small shadows, and does not shine however low the sun.
 	// Under a roof there is no sky to shine back off the rock, wet or dry.

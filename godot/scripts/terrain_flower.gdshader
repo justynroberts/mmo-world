@@ -5,6 +5,8 @@ render_mode cull_disabled;
 
 uniform vec2 wind = vec2(0.8, 0.6);
 uniform float sway = 0.14;
+#include "terrain_cloud.gdshaderinc"
+varying float under_cloud;
 global uniform float weather_wind;
 global uniform float weather_wet;
 varying float petal;
@@ -12,6 +14,7 @@ varying float petal;
 void vertex() {
 	petal = COLOR.a;
 	vec3 root = MODEL_MATRIX[3].xyz;
+	under_cloud = cloud_lit(root.xz);
 	float along = dot(root.xz, wind);
 	float gust = 0.5 + 0.3 * sin(TIME * 0.9 - along * 0.13 + root.z * 0.05) + 0.2 * sin(TIME * 1.7 - along * 0.31 + root.x * 0.17);
 	float h = max(VERTEX.y, 0.0);
@@ -23,7 +26,7 @@ void vertex() {
 void fragment() {
 	// The corners' colours are as they look on a screen; the light wants them as they are.
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
-	ALBEDO = c * (1.0 - weather_wet * 0.1);
+	ALBEDO = c * (1.0 - weather_wet * 0.1) * under_cloud;
 	ROUGHNESS = mix(0.8, 0.5, weather_wet);
 	SPECULAR = 0.1;
 	BACKLIGHT = c * 0.18 * petal;

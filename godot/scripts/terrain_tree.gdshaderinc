@@ -1,5 +1,7 @@
 // What a tree's bark and its leaves share: the wind bends both alike.
 uniform vec2 wind = vec2(0.8, 0.6);
+#include "terrain_cloud.gdshaderinc"
+varying float under_cloud;
 global uniform float weather_wind; // how hard it blows, 0 to 1: a breeze is 0.3
 
 vec3 tree_lean(mat4 model, vec3 at) {

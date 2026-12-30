@@ -8,6 +8,8 @@ uniform float hole = 150.0;        // nothing of this is drawn nearer than that:
 uniform float sea = 48.0;
 uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
 
+#include "terrain_cloud.gdshaderinc"
+varying float under_cloud;
 varying vec3 world_pos;
 varying float away;
 varying float wet;
@@ -16,6 +18,7 @@ varying float wooded;
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	away = distance(world_pos.xz, centre.xz);
+	under_cloud = cloud_lit(world_pos.xz);
 	wet = UV.x;
 	wooded = UV.y;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
@@ -50,7 +53,7 @@ void fragment() {
 	// Looked down on, water is dark; only at a glancing angle is it the sky, as the water near at hand is.
 	// Where it takes over from the near water it is as dark as that is, and pales with distance from there.
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * smoothstep(hole * 1.2, hole * 6.0, away);
-	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water);
+	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water) * under_cloud;
 	ROUGHNESS = mix(0.95, mix(0.5, 0.08, glance), water);
 	SPECULAR = mix(0.1, mix(0.0, 0.8, glance), water);
 	METALLIC = water * 0.35 * glance;
