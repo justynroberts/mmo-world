@@ -533,6 +533,15 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**People are people (2026-12-30).** The mannequin, however painted, was a strongman in a second skin. Its
+maker's base man and peasant outfit (CC0, the same 65 bones: `godot/models/people/README.md`) are hung on the
+mannequin's skeleton in its place (`terrain_figure.gd`): the bones are given the man's rests, so the clips
+made for the mannequin move him at his own proportions, and every clip the game uses (walk, run, swim, dig,
+plant, throw) carried over untouched. Cloth in one of three colours and a light dye, skin and hair by the
+person's colour. The painted-clothes shader and its pushed-out cloth, below, are gone with the mannequin's
+skin. One man only so far: the pack has a woman and a ranger's outfit too. The hand held in view through
+one's own eyes is still plain shapes.
+
 **Clothes stand off the body (2026-12-30).** Painted on, a tunic was a second skin over the mannequin's
 muscles. It is pushed out along the body's normals in `terrain_person.gdshader` (breeches a finger, the
 tunic two, its skirt belling out below the belt to the hem). The body is made in pieces with hard edges, and

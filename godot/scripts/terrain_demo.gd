@@ -4010,12 +4010,10 @@ func _held(delta: float) -> void:
 		held.add_child(tool)
 		# The hand that holds it, and the sleeve behind: their own skin and their own tunic.
 		var skin := StandardMaterial3D.new()
-		skin.albedo_color = body.coat.get_shader_parameter("skin")
+		skin.albedo_color = Color(0.62, 0.44, 0.36) * body.skin_colour
 		skin.roughness = 0.6
 		var sleeve := StandardMaterial3D.new()
-		var dye: Color = body.coat.get_shader_parameter("tint")
-		var grey := dye.r * 0.3 + dye.g * 0.5 + dye.b * 0.2
-		sleeve.albedo_color = Color(lerpf(grey, dye.r, 0.6), lerpf(grey, dye.g, 0.6), lerpf(grey, dye.b, 0.6)) * 0.8
+		sleeve.albedo_color = body.sleeve_colour
 		sleeve.roughness = 0.95
 		# A hand, not a ball: four fingers curled round the handle, the back of the hand behind them, a thumb
 		# laid across. Plain shapes still, but they read as a grip.

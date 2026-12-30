@@ -6,6 +6,9 @@ extends Node3D
 
 const MODEL := "res://models/people/mannequin.glb"
 const MOVES := "res://models/people/moves_1.res"
+const BODY := "res://models/people/male.glb"
+const OUTFIT := "res://models/people/Male_Peasant.gltf"
+const CLOTHS := ["res://models/people/T_Peasant_BaseColor.png", "res://models/people/T_Peasant_2_BaseColor.png", "res://models/people/T_Peasant_3_BaseColor.png"]
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle"]
 const TALL := 1.83          # the mannequin's own height, in metres
 const BLEND := 0.22         # seconds from one clip into the next
@@ -25,7 +28,8 @@ var clip := ""
 var busy_until := 0.0       # a clip played once (a blow, a landing) has the body until then
 var clock := 0.0
 var was_in_air := false
-var coat: ShaderMaterial
+var skin_colour := Color.WHITE   # what their skin is tinted by, and the colour of their sleeve: the hand held
+var sleeve_colour := Color.WHITE # in view through their own eyes is theirs
 var pick: Node3D            # in the right hand while it digs
 
 # How the pick sits in the hand: turned and moved so, in the hand bone's own space.
@@ -33,37 +37,12 @@ const PICK_TURN := Vector3(90.0, 0.0, 0.0)
 const PICK_AT := Vector3(0.0, 0.0, 0.0)
 
 static var scene: PackedScene
-static var dressed := {}    # the mannequin's meshes with where each vertex lies on the body written into its colour
+static var body_scene: PackedScene   # the man, and what he wears (`models/people/README.md`)
+static var outfit_scene: PackedScene
+static var cloths: Array = []         # the outfit's cloth, in its three colours
 
 # The mesh again, each vertex's colour saying where on the body it was made (the shader is handed vertices already
 # moved by the bones, and cannot tell a sleeve from a boot without).
-static func _dressed(mesh: Mesh) -> Mesh:
-	if dressed.has(mesh):
-		return dressed[mesh]
-	var out := ArrayMesh.new()
-	for s in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(s)
-		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var where := PackedColorArray()
-		where.resize(at.size())
-		for i in at.size():
-			where[i] = Color(clampf(at[i].y / 1.9, 0.0, 1.0), clampf(absf(at[i].x), 0.0, 1.0), clampf(at[i].z + 0.5, 0.0, 1.0))
-		arrays[Mesh.ARRAY_COLOR] = where
-		# One normal for every corner that shares a place: the body is made in pieces with hard edges between
-		# them, and cloth pushed out along the pieces' own normals came apart at every joint.
-		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var shared := {}
-		for i in at.size():
-			var key := Vector3i((at[i] * 2000.0).round())
-			shared[key] = shared.get(key, Vector3.ZERO) + normals[i]
-		for i in at.size():
-			normals[i] = (shared[Vector3i((at[i] * 2000.0).round())] as Vector3).normalized()
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		var flags: int = mesh.surface_get_format(s) & (Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
-	dressed[mesh] = out
-	return out
-
 func _init(height: float, tint: Color) -> void:
 	if scene == null:
 		scene = load(MODEL)
@@ -82,22 +61,59 @@ func _init(height: float, tint: Color) -> void:
 				clips.add_animation(name, more.get_animation(name))
 		for name in ROUND:
 			clips.get_animation(name).loop_mode = Animation.LOOP_LINEAR
-	# Its clothes in this person's colour, its joints darker.
-	coat = ShaderMaterial.new()
-	coat.shader = load("res://scripts/terrain_person.gdshader")
-	coat.set_shader_parameter("tint", tint)
-	# Nobody the same: skin and hair by the colour they were given.
-	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
-	coat.set_shader_parameter("skin", Color(0.47, 0.37, 0.31).lerp(Color(0.24, 0.17, 0.13), fposmod(own * 3.0, 1.0) * 0.8))
-	coat.set_shader_parameter("hair", [Color(0.09, 0.06, 0.04), Color(0.25, 0.14, 0.06), Color(0.03, 0.03, 0.03), Color(0.42, 0.30, 0.14), Color(0.35, 0.34, 0.33)][int(own * 11.0) % 5])
+	# The mannequin is only the bones and the clips. On them goes a man (Quaternius' base character, of the same
+	# skeleton) and a peasant's clothes over him: the bones take his proportions, and his parts are hung on them.
+	if body_scene == null:
+		body_scene = load(BODY)
+		outfit_scene = load(OUTFIT)
+		for file in CLOTHS:
+			cloths.append(load(file))
+	var bones := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
-		var part := found as MeshInstance3D
-		meshes.append(part)
-		part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-		part.extra_cull_margin = 1.0 # the bones carry it out of the box it was made in
-		part.mesh = _dressed(part.mesh)
-		for s in part.mesh.get_surface_count():
-			part.set_surface_override_material(s, coat)
+		found.queue_free()
+	# Nobody the same: cloth, skin and hair by the colour they were given.
+	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
+	skin_colour = Color(1.0, 1.0, 1.0).lerp(Color(0.42, 0.33, 0.29), fposmod(own * 3.0, 1.0) * 0.85)
+	var hair: Color = [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7)][int(own * 11.0) % 5]
+	var cloth: Texture2D = cloths[int(own * 17.0) % cloths.size()]
+	var dye := Color(1.0, 1.0, 1.0).lerp((Color(tint.r, tint.g, tint.b) * 2.4).clamp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)), 0.4)
+	sleeve_colour = Color(0.36, 0.34, 0.27) * dye
+	var first := true
+	for from: PackedScene in [body_scene, outfit_scene]:
+		var made := from.instantiate() as Node3D
+		if first:
+			var his := made.find_child("Skeleton3D", true, false) as Skeleton3D
+			for b in bones.get_bone_count():
+				var same := his.find_bone(bones.get_bone_name(b))
+				if same >= 0:
+					bones.set_bone_rest(b, his.get_bone_rest(same))
+			bones.reset_bone_poses()
+			first = false
+		for found: Node in made.find_children("*", "MeshInstance3D", true, false):
+			var part := found as MeshInstance3D
+			part.get_parent().remove_child(part)
+			part.owner = null
+			bones.add_child(part)
+			part.skeleton = NodePath("..")
+			part.transform = Transform3D.IDENTITY
+			meshes.append(part)
+			part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+			part.extra_cull_margin = 1.0 # the bones carry it out of the box it was made in
+			for k in part.mesh.get_surface_count():
+				var as_made := part.mesh.surface_get_material(k) as BaseMaterial3D
+				if as_made == null:
+					continue
+				var mine := as_made.duplicate() as BaseMaterial3D
+				var what := String(as_made.resource_name)
+				if what.contains("Peasant"):
+					mine.albedo_texture = cloth
+					mine.albedo_color = dye
+				elif what.contains("Hair"):
+					mine.albedo_color = hair
+				elif what.contains("Human"):
+					mine.albedo_color = skin_colour
+				part.set_surface_override_material(k, mine)
+		made.free()
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand_r"
 	(model.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(hand)

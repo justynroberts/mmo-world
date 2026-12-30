@@ -11,4 +11,13 @@ The body and its clips are Quaternius' two **Universal Animation Libraries** (St
   skeleton, in centimetres). <https://opengameart.org/content/universal-animation-library>
 - Author: Quaternius, <https://quaternius.com>
 
-`godot/scripts/terrain_figure.gd` stands the body up, tints it and chooses its clip.
+The person drawn on those bones is Quaternius' too, both CC0 1.0, both made for that skeleton:
+
+- `male.glb`: **Universal Base Characters** (Standard), `Exports/Godot - UE/Male.glb`, unchanged: a man with
+  eyes, brows and hair. <https://quaternius.itch.io/universal-base-characters>
+- `Male_Peasant.gltf`, `.bin` and `T_Peasant_*.png`: **Modular Character Outfits - Fantasy** (Standard), the
+  peasant's outfit and its cloth in three colours; the pictures made 2048 across from 4096.
+  <https://quaternius.itch.io/modular-character-outfits-fantasy>
+
+`godot/scripts/terrain_figure.gd` stands the mannequin's bones up, gives them the man's proportions, hangs him
+and his clothes on them, tints cloth, skin and hair, and chooses the clip. The mannequin itself is not drawn.
