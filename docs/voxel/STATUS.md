@@ -497,6 +497,13 @@ half of frames, a busy machine). Strongest under broken cloud, less on a fair da
 sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
 only the sun). The scattered stones take them too: their models' own materials are done again as `terrain_stone.gdshader` (`_clouded`), the same close up.
 
+**No pale blobs in the meadow, no leaf in the face (2026-12-30).** Two things a close look at the
+forest picture showed. Turf "worn thin" was all earth, and the join by height cut it out as pale blobs with
+sharp edges, lying about a meadow like stepping stones: it is thin, yellowed turf now with a little earth
+only at the heart of a patch (`thin` and `worn` in `terrain_pbr.gdshader`). And a falling leaf an arm's
+length off was a flat gold sticker a tenth of the picture wide: leaves are two thirds the size, duller, and
+none is drawn within 1.6 m of the eye (`terrain_leaffall_leaf.gdshader`).
+
 **A moonlit night can be walked in (2026-12-30).** Nine pictures on one sheet showed the night as the
 one poor one: a lit sky over black ground. A full moon's light is 0.8 where it was 0.42 (`MOONLIGHT`;
 `check_terrain` holds it under a quarter of the noon sun's, and 1.1 failed that), which lights the meadow

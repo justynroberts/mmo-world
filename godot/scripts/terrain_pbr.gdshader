@@ -198,7 +198,10 @@ void fragment() {
 	stones += strip * smoothstep(0.3, 0.7, fine);
 	w.g += strip * (1.0 - smoothstep(0.3, 0.7, fine)) * 0.7;
 	// Turf worn thin here and there.
-	float worn = smoothstep(0.66, 0.84, noise(world_pos.xz * 0.23 + 11.0) * 0.6 + fine * 0.4) * 0.55 * w.r;
+	// Thin, and dry: mostly still turf, yellowed, with earth showing through only at the heart of a patch. (All
+	// of it earth made pale blobs with cut edges, lying about a meadow like stepping stones.)
+	float thin = smoothstep(0.66, 0.84, noise(world_pos.xz * 0.23 + 11.0) * 0.6 + fine * 0.4);
+	float worn = thin * smoothstep(0.55, 0.95, thin * (0.6 + fine * 0.8)) * 0.4 * w.r;
 	w.r -= worn;
 	w.g += worn;
 	// Under a roof: no turf, and the floor is trodden earth and fallen stone where the walls are bare rock.
@@ -221,7 +224,7 @@ void fragment() {
 	// Most of the ground is one or two materials, so most of it pays for no more.
 	const float LEAST = 0.08;
 	float mossy = w.b * smoothstep(0.66, 0.86, n.y + (ragged - 0.5) * 0.5) * 0.8 * (1.0 - cover);
-	if (max(w.r, mossy) > LEAST) { both(grass_colour, grass_normal, grass_orh, spans.x, world_pos, px, py, side, n, off, c0, b0, o0); c0 *= grass_tint; }
+	if (max(w.r, mossy) > LEAST) { both(grass_colour, grass_normal, grass_orh, spans.x, world_pos, px, py, side, n, off, c0, b0, o0); c0 *= grass_tint * mix(vec3(1.0), vec3(1.10, 0.98, 0.70), thin * 0.7); }
 	if (w.g > LEAST) { both(soil_colour, soil_normal, soil_orh, spans.y, world_pos, px, py, side, n, off, c1, b1, o1); c1 *= soil_tint; }
 	if (w.b > LEAST) {
 		// Rock is laid two ways, at two sizes, in patches: down a tunnel or along a cliff no stretch is the
