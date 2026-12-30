@@ -249,6 +249,12 @@ on the whole screen it holds 60 at about 0.4 (1150x700). About 10 ms of a frame 
 about 6.7 ms is paid per million dots. The governor now counts the window's own dots (`_gov_dots`): it starts
 at about 0.85 million and may go as low as 0.6 million. The bench prints the size truly drawn.
 
+And the "floor" spoken of below (the machine "drawing nothing at all" in 4 to 8 ms) is no cost of drawing: with
+the screen's sync off this machine still shows no more than 120 frames a second, so no frame reads under 8.33
+ms whatever is in it (the game deleted and 3D turned off: 8.33). Nothing under that can be measured by
+hiding things, and the tables of what an empty frame costs were tables of that cap. What can be said: at a
+quarter size the whole game is 9.4 ms, at half 13.4, at 0.667 15.7 and in full at 1920x1080 23.7.
+
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
 26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60
