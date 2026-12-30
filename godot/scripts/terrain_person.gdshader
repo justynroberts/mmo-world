@@ -22,14 +22,16 @@ void fragment() {
 	float fine = texture(noise_map, vec2(out_ * 17.0 + fore * 13.0, up * 19.0)).r;
 	float trunk = 1.0 - step(0.24, out_);
 	// Breeches, and boots to under the knee.
-	vec3 colour = mix(tint, vec3(0.10, 0.085, 0.07), 0.85) * (0.8 + 0.4 * n);
+	// (Their colour is a dye on wool, not paint: duller than given.)
+	vec3 dyed = mix(vec3(dot(tint, vec3(0.3, 0.5, 0.2))), tint, 0.6) * 0.8;
+	vec3 colour = mix(dyed, vec3(0.04, 0.034, 0.03), 0.85) * (0.8 + 0.4 * n);
 	float rough = 0.9;
 	float boots = 1.0 - smoothstep(0.36, 0.38, up + (n - 0.5) * 0.03);
 	colour = mix(colour, vec3(0.045, 0.03, 0.022) * (0.7 + 0.6 * fine), boots);
 	rough = mix(rough, 0.55, boots);
 	// The tunic: over the hips, sleeves to the wrist, its cloth unevenly dyed and creased.
 	float tunic = smoothstep(0.76, 0.79, up + (n - 0.5) * 0.04) * (1.0 - step(0.69, out_));
-	colour = mix(colour, tint * (0.75 + 0.5 * n) * (0.92 + 0.16 * fine), tunic);
+	colour = mix(colour, dyed * (0.75 + 0.5 * n) * (0.92 + 0.16 * fine), tunic);
 	// A hem and a collar a shade darker, and a belt.
 	colour *= 1.0 - 0.3 * tunic * trunk * (1.0 - smoothstep(0.79, 0.82, up));
 	float belt = trunk * smoothstep(0.985, 0.995, up) * (1.0 - smoothstep(1.045, 1.055, up));
