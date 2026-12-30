@@ -566,8 +566,10 @@ sun, and at a low sun the sky behind, read from the sky's own shader with the ev
 `sky_soft`, for which that picture now has mipmaps), but never more than 0.78 of it (`haze_most`). From 60 m
 up at noon the ridges and slopes of the far ranges show where they were a silhouette; at a low sun they
 show faintly in the mist; near to, the join with the real ground looks as it did. Different on purpose: by
-night the far land has no glow toward the moon (the engine's was a white blot over the whole lake). Not
-timed; the sky is read for each far dot only while the sun is low.
+night the far land has no glow toward the moon (the engine's was a white blot over the whole lake). Timed
+after, old shader against new switched within one run at 1920x1080 from the ground: 0.1 ms a frame more at
+noon (10.05 to 10.14), 0.2 at a low sun (10.84 to 11.03), where the sky is read for each far dot. Not timed
+from a height, where far land fills more of the picture.
 
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
