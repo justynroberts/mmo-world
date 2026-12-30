@@ -152,6 +152,7 @@ var gov_cap := 1.0                # no higher than this until gov_cap_for runs o
 var gov_cap_for := 0.0
 var gov_hold := 60.0              # how long a size that proved too much is kept away from: longer each time it proves so again
 var gov_up_ago := 1000.0          # seconds since it last went up a step
+var gov_top := 1.0                # the most of the window worth drawing on the screen it is on
 var gov_unseen := 0               # seconds the picture was not being shown, to report
 var blades := 0
 
@@ -2720,13 +2721,21 @@ func _gov_dots() -> float:
 	var dots := Vector2(get_window().size)
 	return maxf(dots.x * dots.y, 1.0)
 
+func _gov_top() -> float:
+	# The most of the window worth drawing. On a Mac with a fine screen and a plain one, a window on the plain
+	# one is still made of the fine one's dots (3840x2100 on a 1920x1080 monitor) and the system shrinks it to
+	# fit: anything drawn past half each way is thrown away there, and so is sharpening up to it, which cost
+	# 2.8 ms a frame for nothing.
+	var finest := DisplayServer.screen_get_max_scale()
+	return clampf(DisplayServer.screen_get_scale(DisplayServer.window_get_current_screen()) / finest, 0.25, 1.0) if finest > 0.0 else 1.0
+
 func _gov_start() -> float:
-	return clampf(snappedf(sqrt((2.1e6 if lite else 0.85e6) / _gov_dots()), 0.01), _gov_floor(), 1.0) # what this machine holds at 60
+	return clampf(snappedf(sqrt((2.1e6 if lite else 0.85e6) / _gov_dots()), 0.01), _gov_floor(), _gov_top()) # what this machine holds at 60
 
 func _gov_floor() -> float:
 	# No coarser than about 0.6 million dots, or half the window each way if that is less: on the whole of a
 	# 2880x1740 screen half each way is still 1.25 million, and too many for this machine at 60.
-	return clampf(sqrt((1.2e6 if lite else 0.6e6) / _gov_dots()), 0.25, 0.5)
+	return minf(clampf(sqrt((1.2e6 if lite else 0.6e6) / _gov_dots()), 0.25, 0.5), _gov_top())
 
 func _govern(delta: float) -> void:
 	# The 3D view is drawn at as much of the window's resolution as keeps the game smooth on this machine and
@@ -2756,8 +2765,10 @@ func _govern(delta: float) -> void:
 	gov_up_ago += gov_t
 	var least := _gov_floor()
 	# A window made bigger or put on the whole screen starts again from what its size calls for.
-	if absf(_gov_dots() - gov_dots) > gov_dots * 0.2:
+	var top := _gov_top()
+	if absf(_gov_dots() - gov_dots) > gov_dots * 0.2 or absf(top - gov_top) > 0.01: # or moved to another screen
 		gov_dots = _gov_dots()
+		gov_top = top
 		gov_hold = 60.0
 		_draw_at(minf(gov_scale, _gov_start()))
 	if fps < 57.0 and gov_scale > least: # one frame in twenty late is seen
@@ -2772,14 +2783,14 @@ func _govern(delta: float) -> void:
 		gov_wait = 4.0
 	elif fps > 58.0:
 		gov_wait -= gov_t
-		if fps > 70.0 and gov_scale < 1.0 and not synced:
+		if fps > 70.0 and gov_scale < top and not synced:
 			# A long way clear: whatever sent it down is over. Up at once, and no waiting out the minute.
 			gov_cap_for = 0.0
 			gov_hold = 60.0
-			_draw_at(minf(1.0, gov_scale + 0.05))
+			_draw_at(minf(top, gov_scale + 0.05))
 			gov_wait = 2.0
-		elif gov_wait <= 0.0 and gov_scale < 1.0 and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
-			_draw_at(minf(1.0, gov_scale + 0.05))
+		elif gov_wait <= 0.0 and gov_scale < top and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
+			_draw_at(minf(top, gov_scale + 0.05))
 			gov_wait = 4.0
 			gov_up_ago = 0.0
 	gov_t = 0.0
@@ -2791,11 +2802,13 @@ func _draw_at(share: float) -> void:
 	# Sharpened up to size by the machine's own scaler where there is one (Apple's is a little quicker than FSR
 	# and as good; its temporal one is far slower at this size).
 	var sharpen := Viewport.SCALING_3D_MODE_METALFX_SPATIAL if RenderingServer.get_current_rendering_driver_name() == "metal" else Viewport.SCALING_3D_MODE_FSR
-	vp.scaling_3d_mode = sharpen if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	# (Never on a screen that shows the window shrunk: see `_gov_top`.)
+	var top := _gov_top()
+	vp.scaling_3d_mode = sharpen if share < 0.99 and top > 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = share
 	# Drawn small and sharpened up, pictures are read as for the size shown, not the size drawn, or the ground
 	# and the bark go soft with the rest.
-	vp.texture_mipmap_bias = clampf(log(share) / log(2.0), -1.0, 0.0)
+	vp.texture_mipmap_bias = clampf(log(share / top) / log(2.0), -1.0, 0.0)
 	vp.fsr_sharpness = 0.2
 	vp.msaa_3d = Viewport.MSAA_DISABLED # over this much grass it cost more than anything else in the picture
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA

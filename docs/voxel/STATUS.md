@@ -412,6 +412,16 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   empty scene. The clean run of that test (others paused) had 8.7% and settled at 0.49, which says as little:
   paused programs' windows are still the desktop's to draw. What can be trusted is the run with the sync off
   and its control (above): 62 fps at 0.64, 85 at 0.52, and no spread of the game's own.
+- **On the 1920x1080 monitor beside it the game holds 60 at the panel's every dot (2026-12-30).** That
+  screen has none of the built-in one's jitter (an empty scene, whole screen, sync on: 0 of 1,800 frames
+  late), so it is where steadiness can be measured with the owner's programs running. A window there is
+  still made of the fine screen's dots (3840x2100, which the system shrinks to fit), and the governor took
+  it for an 8-million-dot window: drawn at 0.41 to 0.46 and sharpened up to dots nobody sees, 2.8 ms a
+  frame for nothing. It now knows the most worth drawing on the screen the window is on (`_gov_top`: half
+  each way there) and does not sharpen on such a screen. Five minutes across country, whole screen, sync
+  on, load 5 to 8: before, 0.41-0.46 with 5 of 15,272 frames late; after, **0.50 throughout (the panel's
+  own 1920x1050, never sent down), 43 of 15,300 late (0.3%), one over 30 ms**. With the sync off the
+  same picture takes 14.7 to 15.0 ms (0.46: 13.3 to 13.9).
 - Two things the governor learnt from it: a window behind another, or on another desktop, runs frames that
   cost nothing, and going by them took the size drawn to 0.94 to stumble when the window came back. It now
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
