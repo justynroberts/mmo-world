@@ -549,8 +549,9 @@ plain white behind the trees: it was held back by how strong the sun's light was
 with the exposure still raised; it is now held by where the sun stands, to well under the horizon. And the
 wood itself was near black, with no lamp on it at all: the land now takes a cool light from no side
 (`TWILIGHT`, added to the ambient colour) from the sun touching the horizon until well after. Turning up
-the ambient energy did nothing for it (26, then 95: no change to see), where a colour does; why is not
-found. Seen at 17:45, 18:14, 18:43 and a moonlit 05:45; the last two a little lighter than they were.
+the ambient energy did little for it, where a colour does: measured after, the energy does act (no limit
+to 64), but it multiplies the sky's own light, and at sunset the sky overhead has little to give (the
+picture's brightness 0.127 with none, 0.161 at 8, 0.192 at 16). Seen at 17:45, 18:14, 18:43 and a moonlit 05:45; the last two a little lighter than they were.
 
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
