@@ -263,6 +263,16 @@ size. The ground's noise is now read from a picture of random dots (`noise_map`:
 hashes, some two dozen times a dot) and glow is scaled up plainly, about 0.4 ms each. To find a shader's
 cost, give it a `uniform int probe` and switch parts off within one run: runs differ by half a millisecond.
 
+Later that day. The sky's air and cloud are worked out at half size each way (`use_half_res_pass`; the sun,
+stars and moon still at full): a frame that is all sky cost 1.3 ms of sky and now 0.7. To time what sits
+under the screen's cap, hide the scene and draw at `scaling_3d_scale = 2.0`: four times the dots lift sky and
+finish above 8.33 ms. Broad-leaved trunks wear a furrowed bark (ambientCG `Bark012`, darkened in its furrows
+by its own occlusion picture) in place of the mossy one that read as blotched plaster. And the pictures of
+the plant, rock and pick models had been imported with no mipmaps and no compression, their `.import` files
+not kept in git: they have both now, and `godot/.gitignore` keeps every texture's `.import`, so a fresh
+clone draws what this machine does (it did not before for the trees' pictures either). No change to the
+frame's time here; less shimmer on ferns far off.
+
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
 26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60

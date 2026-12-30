@@ -2,5 +2,6 @@
 bin/
 *.import
 default_server.txt
-# ground textures keep their import settings (mipmaps, VRAM compression)
-!textures/terrain/*.import
+# textures keep their import settings (mipmaps, VRAM compression)
+!textures/**/*.import
+!models/**/textures/*.import

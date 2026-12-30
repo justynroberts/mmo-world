@@ -61,7 +61,7 @@ class Part:
 		return a
 
 func _init() -> void:
-	var barks := [_bark("jolcham_oak_bark_01", Vector3(0.5, 0.54, 0.56)), _bark("pine_bark", Vector3(0.5, 0.47, 0.45))]
+	var barks := [_bark("furrowed_bark", Vector3(0.36, 0.37, 0.41)), _bark("pine_bark", Vector3(0.5, 0.47, 0.45))]
 	var leaves := []
 	var far_leaves := []
 	for far in [false, true]:
