@@ -533,6 +533,13 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**A server away from home (2026-12-30).** `Dockerfile.voxel` and `docker-compose.voxel.yml` run `voxel-server`
+by itself (UDP 7870 published, its key and world in the `/data` volume; `VOXEL_ARGS` adds flags). On Coolify
+it is the app `mmo-world`, apart from Hibernia's `mmo-engine` (its own container, volume and port), built
+from this repository's `main`. It runs, but nobody outside can reach it until the host's upstream cloud
+firewall lets UDP 7870 in (it allows 80, 443 and 7607): joined from a home link it gave no answer. Then the
+address for the start screen is `voxel.apps.fintonlabs.com`.
+
 **Timed again after the day's look changes (2026-12-30).** The bench at 1080p, the start of the day against
 now, twice each in both orders: 14.6, 12.8, 14.3, 18.1 ms before and 18.1, 13.4, 13.2, 16.2 after, on a
 machine in use: the noise is far larger than any difference (best 12.8 against 13.2). Two more five-minute
