@@ -533,6 +533,13 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**With the sync on, after the sky's light (2026-12-30).** Five minutes walking, the window seen throughout,
+other programs running (load 4 to 5). In a 1280x720 window: the whole picture at full scale from start to
+end, 2 of 15,301 beats of the screen missed, 4 frames late. In a 1920x1080 window: 0.85, then 0.81, then 0.63
+from 75 s to the end, 36 of 15,302 beats missed (0.23%), 78 frames late, one over 30 ms; the window was
+without the keyboard for a third of it. So 1920x1080 at full scale is still not held on this M1 with the
+sync on: with it off a frame there is 14.4 ms of the 16.7 there are, which is no room.
+
 **A name and a look of one's own (2026-12-30).** The first screen asks a name and shows the player as others
 will see them, with what may be chosen: man or woman, six cloths, five skins, five hairs (`voxel_start.gd`,
 kept in `user://voxel.me`; `TerrainFigure.CHOICES`). It goes to the server as a message of its own
