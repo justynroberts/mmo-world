@@ -405,6 +405,20 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   a step under what the machine can just hold. Five minutes on the whole screen with the screen's sync on,
   walking and turning, the machine busy again: up to 0.65, down, and settled at 0.55 and then 0.50, with 232
   of 15,169 frames late (1.5%; an empty scene on this machine as busy had 6%).
+- **CORRECTION to everything below about "late frames" (2026-12-30, evening): they were mostly not
+  missed frames.** Those counts were of gaps over 20 ms between one frame's start and the next, by the clock.
+  With the sync on a gap of 25 ms followed by one of 8 is two frames in two beats of the screen: the main
+  thread was let run a little late (a busy machine) and nothing was missed. The engine's own frame time,
+  which the governor goes by, is smoothed to whole beats and never saw them (20 s of it: 0 to 2 late of
+  1,200 while the clock counted 15 to 35). What is missed is told by counting: frames shown against the
+  screen's beats in the same time. By that measure, five minutes across country, whole screen, sync on,
+  governed, the owner's programs running:
+  **the built-in screen (2880x1740): 15,272 frames in 15,300 beats, 28 missed (0.19%), none over 27 ms,
+  drawn at 0.65 to 0.70** (load 3.6 to 4); **the 1920x1080 monitor at its every dot: 15,301 frames in
+  15,301 beats, none missed** (load 5 to 8). An empty scene, a minute on each: 3,600 frames in 60.00 s on
+  both. So the built-in screen's "jitter", and the guess that its scaled desktop caused it, were this
+  mistake (and a busier hour); the five runs "43, 205, 193, 4 late" on the monitor had 1, 2, 0 and 0 gaps
+  over 30 ms between them. `gov.gd` in the scratchpad prints both counts now.
 - **Counting late frames with the sync on, on the whole screen, measures this Mac's desktop and not the game**
   (found the same day, with the owner back at the machine). An empty scene, one camera, on the whole screen
   with the sync on has 6 to 18% of its frames over 20 ms (in a window 2 to 4%), whichever of the full-screen
