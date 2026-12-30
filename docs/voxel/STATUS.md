@@ -533,6 +533,10 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**Shadows softened with fewer readings (2026-12-30).** The sun's shadow edges were softened at the engine's
+"low"; at "very low" a frame is 0.3 ms shorter at 1920x1080 (switched within one run: 14.5-14.7 ms as it
+was, 14.2 at very low, 14.3 hard, 15.05 at medium) and the two pictures side by side cannot be told apart.
+
 **One stopped frame no longer shrinks the picture (2026-12-30).** Two more five-minute runs at 1920x1080 with
 the sync on, the window seen throughout, the machine busy with other things (load 7 to 8). One held 0.82 for
 three minutes, then fell to 0.63 in a burst of 29 slow frames. The other, which printed the frames before

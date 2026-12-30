@@ -530,6 +530,8 @@ func _make_sky() -> void:
 		# showed: the edges came out in dots.)
 		sun.directional_shadow_blend_splits = false
 	RenderingServer.directional_shadow_atlas_set_size(2048, true) # 3072 cost 0.6 ms more a frame for edges the blur hides
+	# Softened with the fewest readings: the next up cost 0.3 ms a frame at 1920x1080 for edges not to be told apart.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 	sun.light_angular_distance = 0.0 # edges that soften with distance cost 2 ms a frame
 	sun.shadow_blur = 1.6
 	add_child(sun)
