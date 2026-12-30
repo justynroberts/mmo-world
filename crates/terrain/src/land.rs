@@ -336,7 +336,9 @@ impl Land {
                 let cold = smooth(SEA + 45.0, SEA + 95.0, h + (noise(x / 240.0, y / 240.0, s + 3) - 0.5) * 50.0);
                 let kind = (hash(gx, gy, s + 4) < cold) as u8;
                 // Most of a wood is middling trees; a few are old and great, and there are always young ones.
-                let size = 0.55 + 0.9 * hash(gx, gy, s + 5).powf(1.6);
+                // And one in eight or so is a giant of twice the common height.
+                let age = hash(gx, gy, s + 5);
+                let size = 0.55 + 0.9 * age.powf(1.6) + 0.75 * age.powi(8);
                 out.push(Tree { at: [x, y, h], kind, size, turn: hash(gx, gy, s + 6), id: (gx as u32).wrapping_mul(0x9E37_79B1) ^ (gy as u32).wrapping_mul(0x85EB_CA77) });
             }
         }

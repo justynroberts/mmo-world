@@ -297,7 +297,14 @@ distance was added for depth across the water (`FAR_HAZE`). Open: a stormy night
 dark, and lifted ten times over shows the ten bits as patches of colour (not seen at a screen's own
 brightness); the lamp far under ground on ore is still not looked at (a dug chamber with the lamp lit
 looked the same as Forward+). Pictures shrunk by `sips` show fine upright stripes in dark places that are
-not in the picture: judge darks from a crop at full size. A trap met on the way: giving the camera a `CameraAttributes`
+not in the picture: judge darks from a crop at full size.
+
+**Great trees (2026-12-30).** A wood was all young trees of 6 to 9 units: a tree's size only scaled the one
+grown shape, so a bigger tree was the same tree with bigger leaves. Now one tree in eight or so is a giant
+(`land.rs` `trees`: size up to 2.2, where 1.45 was the most), and a broad-leaved tree of size 1.12 or more
+is drawn from a shape of its own (`terrain_trees.gd` `GRAND`: grown 1.7 times the size with more limbs,
+boughs and sprays of the same leaves, and drawn that much smaller to fit its size). 67.6 frames a second
+crossing country at 1920x1080 in full, as before. Firs still scale as they did. A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
 
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is

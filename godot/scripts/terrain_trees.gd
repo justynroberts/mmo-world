@@ -17,6 +17,9 @@ const MARGIN := 8.0
 const BROAD := 0
 const FIR := 1
 const SHAPES := [3, 2]           # how many shapes of each kind are grown
+const GRAND := 1.7               # a great broad-leaved tree is grown this much bigger, with more leaves and not bigger ones,
+const GRAND_FROM := 1.12         # and stands for any tree of at least this size (drawn that much smaller to fit)
+const GRAND_SHAPES := 2
 const TALL := [10.5, 15.0]       # how tall a tree of size 1 is
 const GIRTH := [0.30, 0.24]      # half the width of its trunk at the foot
 const WOOD := [9.0, 11.0]        # what a tree of size 1 gives when felled
@@ -31,6 +34,7 @@ var tiles := {}                  # tile (Vector2i) -> the nodes that draw it
 var dirty := {}                  # tiles to draw again
 var felled := {}                 # a tree's own number -> 1 if a stump is left, 2 if it went roots and all
 var falling: Array = []
+var grown := 1.0                 # how much bigger than life the shape being grown is
 var whole: Array = [[], []]      # kind -> its shapes, each an ArrayMesh of bark and leaves
 var plain: Array = []            # kind -> the tree seen from far off
 var plainer: Array = []          # kind -> and from further still
@@ -75,7 +79,7 @@ func _init() -> void:
 			var bark := Part.new()
 			var leaf := Part.new()
 			if kind == BROAD:
-				_grow_broad(rng, bark, leaf)
+				_grow_broad(rng, bark, leaf, 1.0)
 			else:
 				_grow_fir(rng, bark, leaf)
 			var mesh := ArrayMesh.new()
@@ -84,6 +88,19 @@ func _init() -> void:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaf.arrays(false))
 			mesh.surface_set_material(1, leaves[kind])
 			whole[kind].append(mesh)
+		if kind == BROAD:
+			for shape in GRAND_SHAPES:
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 15485863 + shape * 104729
+				var bark := Part.new()
+				var leaf := Part.new()
+				_grow_broad(rng, bark, leaf, GRAND)
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bark.arrays(true))
+				mesh.surface_set_material(0, barks[kind])
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, leaf.arrays(false))
+				mesh.surface_set_material(1, leaves[kind])
+				whole[kind].append(mesh)
 		var far := Part.new()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 31337 + kind
@@ -219,9 +236,10 @@ func _aside(rng: RandomNumberGenerator, dir: Vector3, by: float) -> Vector3:
 	side = side.rotated(dir, rng.randf() * TAU)
 	return (dir * cos(by) + side * sin(by)).normalized()
 
-func _grow_broad(rng: RandomNumberGenerator, bark: Part, leaf: Part) -> void:
-	var tall: float = TALL[BROAD]
-	var g: float = GIRTH[BROAD]
+func _grow_broad(rng: RandomNumberGenerator, bark: Part, leaf: Part, grand: float) -> void:
+	grown = grand
+	var tall: float = TALL[BROAD] * grand
+	var g: float = GIRTH[BROAD] * grand * (1.2 if grand > 1.0 else 1.0)
 	var heart := Vector3(0, tall * 0.68, 0)
 	var top := tall * rng.randf_range(0.6, 0.7)
 	var fork := tall * rng.randf_range(0.24, 0.34)
@@ -238,7 +256,7 @@ func _grow_broad(rng: RandomNumberGenerator, bark: Part, leaf: Part) -> void:
 		radii.append(g * lerpf(1.0, 0.3, pow(t, 0.9)) * (1.7 if y < 0.0 else (1.32 if y < 0.2 else (1.1 if y < 0.6 else 1.0))))
 	_tube(bark, pts, radii, 8)
 	# Limbs off it, round and round, the low ones long and level, the high ones short and steep.
-	var limbs := rng.randi_range(5, 6)
+	var limbs := rng.randi_range(5, 6) if grand <= 1.0 else rng.randi_range(8, 10)
 	var turn := rng.randf() * TAU
 	for i in limbs:
 		var up := float(i) / (limbs - 1)
@@ -267,24 +285,25 @@ func _bough(rng: RandomNumberGenerator, bark: Part, leaf: Part, from: Vector3, d
 		pts.append(pts[i] + way * length / steps)
 		radii.append(r * lerpf(1.0, 0.22, float(i + 1) / steps))
 	_tube(bark, pts, radii, 5 if depth == 1 else 3)
-	var shade := Vector2(clampf((from.distance_to(heart) / (TALL[BROAD] * 0.3)) - 0.25, 0.0, 1.0), 1.0)
+	var shade := Vector2(clampf((from.distance_to(heart) / (TALL[BROAD] * grown * 0.3)) - 0.25, 0.0, 1.0), 1.0)
 	if depth == 1:
 		# Three or four lesser boughs off each limb, and it goes on as one itself.
-		var n := rng.randi_range(3, 4)
+		var n := rng.randi_range(3, 4) if grown <= 1.0 else rng.randi_range(5, 6)
 		for k in n:
 			var t := lerpf(0.35, 0.95, float(k) / (n - 1))
 			var at := _along(pts, t)
 			_bough(rng, bark, leaf, at, _aside(rng, _way(pts, t), rng.randf_range(0.55, 0.95)), length * rng.randf_range(0.5, 0.68), r * lerpf(0.55, 0.3, t), 2, heart)
 		_bough(rng, bark, leaf, pts[steps], way, length * 0.45, r * 0.25, 2, heart)
 		# And leaves on the limb itself, out past where it is bare.
-		for k in 3:
-			var t := lerpf(0.45, 0.9, k / 2.0)
+		var on_limb := 3 if grown <= 1.0 else 5
+		for k in on_limb:
+			var t := lerpf(0.45, 0.9, k / float(on_limb - 1))
 			var out := (_aside(rng, _way(pts, t), rng.randf_range(0.6, 1.2)) + Vector3.DOWN * 0.1).normalized()
 			var long := rng.randf_range(1.8, 2.4)
 			_card(leaf, _along(pts, t), out, out.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 0.4), rng.randf_range(-1, 1))).normalized(), long, long * 0.95, BOUGHS[rng.randi() % 4], true, false, heart, rng.randf(), Vector2(shade.x * 0.7, 0.85), 0.22)
 	else:
 		# Twigs too thin to see, each a spray of leaves, all along it and a fan at its end.
-		var n := 8
+		var n := 8 if grown <= 1.0 else 12
 		for k in n:
 			var t := lerpf(0.12, 1.0, float(k) / (n - 1))
 			var at := _along(pts, t)
@@ -431,8 +450,14 @@ func tick(delta: float) -> void:
 	for f: Dictionary in falling.duplicate():
 		_fall(f, delta)
 
-func _shape_of(id: int, kind: int) -> int:
+func _shape_of(id: int, kind: int, size := 1.0) -> int:
+	if kind == BROAD and size >= GRAND_FROM:
+		return int(SHAPES[kind]) + (id >> 3) % GRAND_SHAPES
 	return (id >> 3) % int(SHAPES[kind])
+
+# A tree as it stands, for the mesh of its whole shape: the great shapes are grown big and drawn smaller.
+func _whole_stand(xf: Transform3D, kind: int, size: float) -> Transform3D:
+	return xf.scaled_local(Vector3.ONE / GRAND) if kind == BROAD and size >= GRAND_FROM else xf
 
 func _stand(one: Dictionary, i: int) -> Transform3D:
 	# Each tree turned its own way and a little taller or stouter than the next.
@@ -504,7 +529,8 @@ func _draw(t: Vector2i) -> void:
 					if felled[id] == 1:
 						_put(cut, stumps[kind], xf, own)
 					continue
-				_put(near, whole[kind][_shape_of(id, kind)], xf, own)
+				var size: float = one["at"][i].w
+				_put(near, whole[kind][_shape_of(id, kind, size)], _whole_stand(xf, kind, size), own)
 				_put(far, plain[kind], xf, own)
 				_put(further, plainer[kind], xf, own)
 				_put(dark, shades[kind], xf, own)
@@ -660,9 +686,10 @@ func fell(tree: Dictionary, away: Vector3, roots := false) -> float:
 	_draw(t)
 	dirty.erase(t)
 	var node := MeshInstance3D.new()
-	node.mesh = whole[kind][_shape_of(id, kind)]
+	var size: float = one["at"][tree["i"]].w
+	node.mesh = whole[kind][_shape_of(id, kind, size)]
 	var stand := _stand(one, tree["i"])
-	node.transform = stand
+	node.transform = _whole_stand(stand, kind, size)
 	add_child(node)
 	var flat := Vector3(away.x, 0.0, away.z)
 	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
