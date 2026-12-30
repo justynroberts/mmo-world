@@ -447,6 +447,14 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
   with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
+**The bench after the day's changes (2026-12-30, the machine busy: load 7 to 9).** Crossing country,
+governed, sync off. 1920x1080 window at every dot: **79.6 fps, half of frames under 12.5 ms, 99% under
+15.3**, worst 19.7 (the same bench, as busy, that morning: 71 fps, half under 14.0, 99% under 17.3 to
+18.3; with the owner's programs paused 76.9 and 16.9). The whole built-in screen: 62.2 fps at 0.63, half
+under 15.9, 99% under 19.4: the governor spends what was saved on a bigger picture, as it is meant to with
+the sync off. Tried and left: fewer steps in the water's mirror (0.1 ms with a lake in view), a smaller
+map of the sky's light (nothing).
+
 **The haze's sky tint is worked out once a frame, not by the dot (2026-12-30).** Under the Mobile
 renderer the haze took a third of its colour from the sky behind each dot (`fog_aerial_perspective`), 0.4 ms
 a frame on the whole screen at 0.64. It is 0 there now, and `_air` gives the haze the sky's blue by how high
