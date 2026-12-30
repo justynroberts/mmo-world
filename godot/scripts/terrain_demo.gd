@@ -2982,7 +2982,8 @@ const SHARP_TO := 0.75
 func _draw_at(share: float) -> void:
 	var top := _gov_top()
 	if top > 0.99 and share < SMOOTH_FROM - 0.001 and share > SHARP_TO + 0.001:
-		share = SMOOTH_FROM if share > gov_scale else SHARP_TO
+		# (Coming down, the last smoothed size is tried first: 0.88 less a twentieth went straight to 0.75.)
+		share = SMOOTH_FROM if share > gov_scale or gov_scale > SMOOTH_FROM + 0.001 else SHARP_TO
 	if absf(share - gov_scale) > 0.001:
 		gov_settle = 1.5
 	gov_scale = share

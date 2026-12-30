@@ -538,7 +538,11 @@ the first 92 seconds, every frame on the beat; then somebody came back to the ma
 for 82 s of the rest, so the run says nothing as a whole), and the size went 0.91, 0.87, and a second later
 0.75. That last step answered the stumble the step before it had made: changing the size is itself a few
 frames of 18 to 33 ms. `_govern` now goes by nothing for a second and a half after any change
-(`gov_settle`); a step up's trial second begins after it. Not yet seen in a run.
+(`gov_settle`); a step up's trial second begins after it. Not yet seen in a run. Then a run with the machine in use by
+somebody else throughout (the window seen all five minutes, the keyboard elsewhere for 74 s): frames of 20
+to 21 ms at the whole picture from the start, so 0.88 at 7 s, and at 28 s 0.75, where it stayed; 2 of
+15,302 beats missed, 33 frames late. The second step was a twentieth that fell in the gap between the
+smoothed and sharpened sizes and so became an eighth; coming down, 0.85 is now tried first.
 
 **No rock at the lip of a hole (2026-12-30).** A hole dug in a meadow showed a band of grey rock round its lip:
 the ground shader bares steep turf to stones and then rock, right for a cliff and wrong for turf over earth.
