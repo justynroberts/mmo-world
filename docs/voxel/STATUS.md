@@ -306,7 +306,17 @@ grown shape, so a bigger tree was the same tree with bigger leaves. Now one tree
 (`land.rs` `trees`: size up to 2.2, where 1.45 was the most), and a broad-leaved tree of size 1.12 or more
 is drawn from a shape of its own (`terrain_trees.gd` `GRAND`: grown 1.7 times the size with more limbs,
 boughs and sprays of the same leaves, and drawn that much smaller to fit its size). 67.6 frames a second
-crossing country at 1920x1080 in full, as before. Firs still scale as they did. A trap met on the way: giving the camera a `CameraAttributes`
+crossing country at 1920x1080 in full, as before. Firs still scale as they did.
+
+**Every timing above was taken on a busy machine (found 2026-12-30).** Counting frames that miss the screen's
+sync while standing still gave about 100 in 1,800 whatever the drawing size, and whether the hour moved or
+not: and an empty scene (one camera, nothing else) gives 113 in 1,800 the same, 301 over 12 ms with sync
+off, worst 37 ms. The Mac was running a browser, a music workstation and more beside (load average 6 to 7,
+its window server at half a core). So late frames counted here are the machine's, not the game's, and the
+frame times written down in this file are ceilings: on a machine left to the game they will be lower.
+`bench_terrain.gd` prints the load beside its numbers; a count of late frames means nothing without an
+empty scene's count taken at the same time (the game's own script is half a millisecond a frame, and of 96
+late frames 84 had nothing of the game's in them). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
 
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is

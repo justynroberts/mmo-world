@@ -92,6 +92,10 @@ func _run() -> void:
 	if demo.governed:
 		for i in 2400: # long enough for it to find its level again after the world has come in
 			await process_frame
+	# What else the machine is doing decides half of what is read here: say so beside the numbers.
+	var busy := []
+	OS.execute("sysctl", ["-n", "vm.loadavg"], busy)
+	print("BENCH machine load %s (over about 3 on this Mac, an empty scene drops frames by itself)" % ("".join(busy).strip_edges() if not busy.is_empty() else "unknown"))
 	print("BENCH window %s, drawn at %s, scale %.2f, %dk ground triangles, %dk blades" % [DisplayServer.window_get_size(), Vector2(DisplayServer.window_get_size()) * root.scaling_3d_scale, root.scaling_3d_scale, demo.total_triangles / 1000, demo.blades / 1000])
 	await _time("plain")
 	if a.has("shot"):
