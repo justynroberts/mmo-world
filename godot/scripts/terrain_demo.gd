@@ -19,7 +19,7 @@ extends Node3D
 ##   1-4       material (grass, soil, rock, sand)                    [ ]  brush size
 ##   B         throw a boulder                   L      lamp
 ##   , .       earlier and later in the day      G      bounce light (SDFGI)      F  fog
-##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help
+##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help   F2  credits
 ##   C         the cinematic finish on the picture
 ##   R         automatic resolution, which holds the frame rate (on to begin with)
 
@@ -227,6 +227,7 @@ var body: TerrainFigure
 var lamp: OmniLight3D
 var env: Environment
 var help: Label
+var credits: Control              # who made what is seen and heard: F2
 var hud: TerrainHud
 var health := 100.0               # ours alone, or as the server says in a world it keeps
 var stamina := 100.0              # wind for running: it goes with Shift held and comes back at rest
@@ -1334,6 +1335,21 @@ func _make_help() -> void:
 	help.add_theme_font_size_override("font_size", 13)
 	help.visible = false # the long line of numbers and every key: F1
 	layer.add_child(help)
+	# The credits: a plain dark page over the middle of the view, in the HUD's own colours.
+	credits = ColorRect.new()
+	credits.color = Color(0.05, 0.06, 0.07, 0.86)
+	credits.set_anchors_preset(Control.PRESET_FULL_RECT)
+	credits.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	credits.visible = false
+	var page := Label.new()
+	page.text = CREDITS_PAGE + "\n\nF2 closes this"
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	page.add_theme_font_size_override("font_size", 17)
+	page.add_theme_color_override("font_color", Color(0.93, 0.93, 0.90))
+	credits.add_child(page)
+	layer.add_child(credits)
 	hud = TerrainHud.new()
 	layer.add_child(hud)
 	notice = Label.new()
@@ -2644,6 +2660,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_draw_at(1.0)
 			KEY_F1:
 				help.visible = not help.visible
+			KEY_F2:
+				credits.visible = not credits.visible
 			KEY_TAB:
 				hud.making_open = not hud.making_open
 				trading = false
@@ -3596,7 +3614,28 @@ func _under_water() -> void:
 
 # Who is owed a word for what is heard (the CC-BY recordings this game plays; `sounds/ambience/CREDITS.md` has
 # every source). Shown with the help.
-const CREDITS := "Sounds: \"riviere-river\" by Glaneur de sons and \"light forest rain\" by tim.kahn (freesound.org), CC BY 4.0, excerpted, looped and levelled. All else heard and every picture: public domain (CC0).\n"
+const CREDITS := "F2 shows who made what is seen and heard.\n"
+
+# The whole of it, on a page of its own (F2). The recordings marked CC BY must be named wherever credits are
+# shown; the rest is public domain and named because it is owed all the same.
+const CREDITS_PAGE := """Seen
+
+Ground, rock, bark and leaves: photographed materials from ambientCG and Poly Haven (CC0)
+Plants, stones, the pick and the evening sky: scans from Poly Haven (CC0)
+The body and how it moves: Universal Animation Library 1 and 2 by Quaternius (CC0)
+Lettering: Alegreya and Uncial Antiqua (SIL Open Font License)
+
+Heard
+
+"riviere-river" by Glaneur de sons (freesound.org), CC BY 4.0
+"light forest rain" by tim.kahn (freesound.org), CC BY 4.0
+"Water Wading" by Motion_S (freesound.org), CC BY 4.0
+Each excerpted, looped and levelled. Every other sound is a real recording in the public domain (CC0);
+the sounds folder's CREDITS files name each one.
+
+Built with Godot Engine (MIT)
+
+Made by FintonLabs"""
 
 func _help_line() -> void:
 	if not help.visible:

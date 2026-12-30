@@ -61,6 +61,7 @@ uniform float seam = 0.18; // how much height decides a join between materials; 
 
 #include "terrain_canopy.gdshaderinc"
 #include "terrain_shore.gdshaderinc"
+uniform vec4 ore_show = vec4(0.0); // for looking at ore without finding a seam: so much of each in all the rock
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float roofed;
@@ -105,7 +106,7 @@ void vertex() {
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	roofed = UV.x;
 	gem = UV.y;
-	ore = CUSTOM0;
+	ore = CUSTOM0 + ore_show;
 	built = UV2;
 }
 

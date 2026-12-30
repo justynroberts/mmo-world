@@ -297,8 +297,11 @@ Looked at since: under water (clearer than Forward+'s murk, and sound), a lightn
 distance was added for depth across the water (`FAR_HAZE`). A stormy night between strokes was black on the screen (under Forward+ as much: measured the same), so with
 neither sun nor moon the sky's own light is made more of (`EYE_OPENS`, `_light_air`): the land can be made
 out and the cloud seen. It must be the light that is raised and not the exposure: at an exposure of 8 the
-ten bits show as bands of colour across the sky. Open: the lamp far under ground on ore is still not looked at (a dug chamber with the lamp lit
-looked the same as Forward+). Pictures shrunk by `sips` show fine upright stripes in dark places that are
+ten bits show as bands of colour across the sky. The lamp on ore thirty metres down was looked at under both renderers (2026-12-30: a shaft and a gallery
+dug, and the ground shader's `ore_show` putting gold, bronze and coal in all the rock, since a seam is rare):
+the same picture, gold and bronze catching the lamp as metal. Credits have a page of their own (F2,
+`CREDITS_PAGE`), which also names "Water Wading" by Motion_S, a CC BY recording the wading steps use that
+the old line in the help left out. Pictures shrunk by `sips` show fine upright stripes in dark places that are
 not in the picture: judge darks from a crop at full size.
 
 **Great trees (2026-12-30).** A wood was all young trees of 6 to 9 units: a tree's size only scaled the one
