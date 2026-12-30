@@ -102,11 +102,8 @@ func _ready() -> void:
 	close.pressed.connect(func() -> void: about.visible = false)
 	lines.add_child(close)
 	add_child(about)
-	about.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	about.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	about.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	about.offset_right = -16.0
-	about.offset_bottom = -60.0
+	about.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	about.position.y -= 44.0
 	(server if server.text == "" else alone).grab_focus()
 
 func _unhandled_key_input(event: InputEvent) -> void:
