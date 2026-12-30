@@ -504,6 +504,13 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**The stall has a canvas over it (2026-12-30).** The cloth over the trader's stall was a flat red board
+that glowed at noon (the lantern under it burned all day). It is striped canvas hanging slack between the
+posts, stirring a little, the day coming through it (`terrain_cloth.gdshader`), and the lantern is lit only
+as the light goes. The trader is still the plain green mannequin: the weakest thing in the picture now.
+(Also tried: asking the engine for the GPU's time a frame, so the governor could know its headroom with
+the sync on and not have to try a size to find out. Under Metal it answers 0.)
+
 **Far rock is scree, not snow; far shores are wet (2026-12-30).** From a hill, the bare slopes of the far
 mountains were pale blobs like snow patches on green (far rock was twice as bright as far grass, and haze
 took it to white): it is two thirds as bright. And far ground beside water darkens as wet ground does, so

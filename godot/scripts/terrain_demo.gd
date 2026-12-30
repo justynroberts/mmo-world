@@ -613,6 +613,9 @@ func _set_day() -> void:
 	var moon_lit := (0.5 - 0.5 * cos(moon * TAU)) * clampf(moon_height * 5.0, 0.0, 1.0)
 	# One lamp throws shadows: the sun's while it is up, the moon's after.
 	by_moon = sun_energy <= 0.0 and moon_lit > 0.01
+	if lantern != null:
+		lantern.light_energy = 1.6 * (1.0 - smoothstep(0.04, 0.22, height))
+		lantern.visible = lantern.light_energy > 0.01
 	if by_moon:
 		sun_energy = MOONLIGHT * moon_lit
 		sun_colour = Color(0.60, 0.72, 1.0)
@@ -3121,6 +3124,7 @@ func _tools(delta: float) -> void:
 # ---- the trader ----
 
 var trader: Node3D
+var lantern: OmniLight3D         # at the stall: lit as the light goes
 var stall: Node3D
 var trading := false             # the panel shows what the trader offers, not what can be made
 
@@ -3155,10 +3159,9 @@ func _stand_trader() -> void:
 	wood.roughness = 0.85
 	wood.uv1_triplanar = true
 	wood.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.30, 0.12, 0.10)
-	cloth.roughness = 0.95
-	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var cloth := ShaderMaterial.new()
+	cloth.shader = load("res://scripts/terrain_cloth.gdshader")
+	cloth.set_shader_parameter("noise_map", noise_map)
 	var piece := func(size: Vector3, at: Vector3, look: Material, tilt := 0.0) -> void:
 		var box := BoxMesh.new()
 		box.size = size
@@ -3173,7 +3176,17 @@ func _stand_trader() -> void:
 		piece.call(Vector3(0.1, 0.95, 0.7), Vector3(x, 0.47, -1.0), wood)
 		for z: float in [-1.45, 0.9]:
 			piece.call(Vector3(0.1, 2.5 if z < 0.0 else 2.9, 0.1), Vector3(x * 1.13, 1.25 if z < 0.0 else 1.45, z), wood)
-	piece.call(Vector3(3.0, 0.04, 2.7), Vector3(0.0, 2.72, -0.28), cloth, -0.17)
+	var awning := PlaneMesh.new()
+	awning.size = Vector2(3.0, 2.7)
+	awning.subdivide_width = 24
+	awning.subdivide_depth = 20
+	var over := MeshInstance3D.new()
+	over.mesh = awning
+	over.material_override = cloth
+	over.position = Vector3(0.0, 2.76, -0.28)
+	over.rotation.x = -0.17
+	over.extra_cull_margin = 0.5
+	stall.add_child(over)
 	# What is traded, laid out: a few lumps of ore on the counter.
 	for k in 5:
 		var lump := MeshInstance3D.new()
@@ -3190,7 +3203,7 @@ func _stand_trader() -> void:
 		lump.material_override = shine
 		lump.position = Vector3(-0.9 + k * 0.45, 1.05, -1.0 + 0.1 * (k % 2))
 		stall.add_child(lump)
-	var lantern := OmniLight3D.new()
+	lantern = OmniLight3D.new()
 	lantern.light_color = Color(1.0, 0.72, 0.42)
 	lantern.light_energy = 1.6
 	lantern.omni_range = 9.0
