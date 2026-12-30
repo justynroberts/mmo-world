@@ -573,7 +573,7 @@ func _make_sky() -> void:
 	env.volumetric_fog_detail_spread = 2.2
 	env.volumetric_fog_ambient_inject = 0.12
 	env.fog_sun_scatter = 0.25
-	env.fog_aerial_perspective = 0.35
+	env.fog_aerial_perspective = 0.0 if lite else 0.35
 	env.fog_sky_affect = 0.0
 	mist = ShaderMaterial.new()
 	mist.shader = load("res://scripts/terrain_mist.gdshader")
@@ -672,12 +672,21 @@ func _sun_out() -> void:
 	sun.visible = sun.light_energy > 0.0
 
 const LOW_MIST := 0.14
+const HAZE_BLUE := 0.32
+const HAZE_NIGHT := 1.7
 const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
 func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
 	env.fog_enabled = underwater or mist_on
 	env.fog_light_color = Color(0.05, 0.16, 0.15) if underwater else haze
+	if lite and not underwater:
+		# The haze took a third of its colour from the sky behind each dot, looked up dot by dot: 0.4 ms a
+		# frame. Under this renderer it is given the sky's blue here instead, by how high the sun stands.
+		var grey := smoothstep(0.4, 1.0, float(sky_now["cloud"]))
+		env.fog_light_color = haze.lerp(Color(0.40, 0.58, 0.90) * day_light, HAZE_BLUE * smoothstep(0.15, 0.55, sun_high) * (1.0 - grey))
+		# And at night, the lifted night sky's share of light (`EYE_OPENS`), or far trees go darker than they were.
+		env.fog_light_color *= lerpf(HAZE_NIGHT, 1.0, smoothstep(-0.05, 0.08, sun_high))
 	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
 	if not underwater:

@@ -447,6 +447,14 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
   with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
+**The haze's sky tint is worked out once a frame, not by the dot (2026-12-30).** Under the Mobile
+renderer the haze took a third of its colour from the sky behind each dot (`fog_aerial_perspective`), 0.4 ms
+a frame on the whole screen at 0.64. It is 0 there now, and `_air` gives the haze the sky's blue by how high
+the sun stands (`HAZE_BLUE`) and the lifted night sky's share at night (`HAZE_NIGHT`). Noon, golden hour,
+dawn and the view from a height compared side by side: the same but for a little more blue on far hills.
+Night by the numbers: far trees as before (0.024 for 0.026 in a storm, 0.016 fair); the ground in a storm
+at night a little darker (0.011 for 0.015).
+
 **Clouds' shadows go over the land (2026-12-30).** Wide soft patches, a hundred metres and more across,
 drifting with the wind over the ground, the grass, the trees, the plants and the far hills
 (`terrain_cloud.gdshaderinc`, `cloud_shade`): from a height they are what makes the far country look lit by a
