@@ -42,6 +42,12 @@ void fragment() {
 		if (c.a < cut) {
 			discard;
 		}
+		// A spray is given the crown's own roundness to be lit by (`TerrainTrees._card`), whichever side of it
+		// is seen: the engine turns a picture's back to face the eye, which lit half of every crown as if it
+		// were the far side, and the whole tree came out one even green.
+		if (!FRONT_FACING) {
+			NORMAL = -NORMAL;
+		}
 		// Darker in the heart of the crown, where less light gets.
 		// The scans are of leaves laid flat under a lamp: greener than that on the tree.
 		vec3 green = mix(vec3(dot(c.rgb, vec3(0.3333))), c.rgb, richer);

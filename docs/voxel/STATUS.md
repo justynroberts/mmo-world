@@ -337,7 +337,13 @@ tending the grass and 9.5 ms meshing, and those are the game's, busy machine or 
 - `TerrainWorld.mesh` handed its six lists to the engine an element at a time; it hands them over whole.
 No part is now over 3.1 ms in 2,400 frames walking. Crossing country, same busy machine: 1920x1080 in full
 66.4 fps, 99% of frames under 18.0 ms and the worst 19.2 (before: 22.1 and 23 or more); the whole screen
-62.8 fps at 0.58, 99% under 19.0, worst 20.2 (before: 20.6 and 23.2). To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
+62.8 fps at 0.58, 99% under 19.0, worst 20.2 (before: 20.6 and 23.2). **Crowns have a lit side and a shaded one (2026-12-30).** A spray of leaves is given the roundness of its
+crown to be lit by, but the engine turns the back of a two-sided picture to face the eye, so half the sprays of
+every crown were lit as if on its far side and a tree came out one even green. The leaf shader turns it back
+(`terrain_tree_leaves.gdshaderinc`, `FRONT_FACING`): tops and sunward sides bright, undersides and far sides
+dark.
+
+To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
 
