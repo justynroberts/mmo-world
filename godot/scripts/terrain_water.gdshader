@@ -120,16 +120,22 @@ void fragment() {
 	ROUGHNESS = mix(0.04, 0.16, smoothstep(10.0, 80.0, away));
 	SPECULAR = 0.5;
 	// Where it laps the shore: a thin, broken line of froth that comes a little way up and goes back.
-	if (above && through < 0.4) {
-		float lap = 0.5 + 0.5 * sin(TIME * 0.8 + world_pos.x * 0.31 + world_pos.z * 0.23);
+	// The water's edge is not the ground's: left to where the flat sheet meets the ground it ran in straight
+	// pieces with corners, facet by facet of the ground. It wanders in and out by a hand's breadth, with the lap
+	// of the water, and thins away over more of its depth.
+	float lap = 0.5 + 0.5 * sin(TIME * 0.8 + world_pos.x * 0.31 + world_pos.z * 0.23);
+	float wander = sin(world_pos.x * 1.9 + sin(world_pos.z * 1.3) * 2.0) * sin(world_pos.z * 2.3 + sin(world_pos.x * 0.9) * 2.0) * 0.5
+		+ sin(world_pos.x * 5.3 + world_pos.z * 4.1) * sin(world_pos.z * 6.7 - world_pos.x * 3.1) * 0.25;
+	float edge = above ? max(through - 0.07 - wander * 0.09 - lap * 0.05, 0.0) : through;
+	if (above && edge < 0.4) {
 		float broken = 0.5 + 0.5 * sin(world_pos.x * 7.3 + sin(world_pos.z * 5.1 + TIME * 0.6) * 1.7) * sin(world_pos.z * 6.1 - world_pos.x * 2.3);
-		float froth = smoothstep(0.0, 0.03, through) * (1.0 - smoothstep(0.05, 0.10 + 0.14 * lap, through)) * mix(0.35, 1.0, broken) * 0.6;
+		float froth = smoothstep(0.0, 0.05, edge) * (1.0 - smoothstep(0.06, 0.12 + 0.14 * lap, edge)) * mix(0.25, 1.0, broken) * 0.45;
 		ALBEDO = mix(ALBEDO, vec3(0.82, 0.84, 0.82), froth);
 		EMISSION *= 1.0 - froth;
 		ROUGHNESS = mix(ROUGHNESS, 0.7, froth);
 	}
 	// No hard line where it meets the shore.
-	ALPHA = smoothstep(0.0, 0.08, through);
+	ALPHA = smoothstep(0.0, 0.3, edge);
 	// Nor where it gives way to the far country's water: its last few metres thin out in a ring round the eye,
 	// or the edge is wherever the squares of ground held happen to end, in steps across a lake.
 	if (gives_way > 0.0) {

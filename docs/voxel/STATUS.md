@@ -522,6 +522,12 @@ than the sky over it. Not the sun's own glint (turned off, the picture was the s
 dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
 is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
 
+**The water's edge is soft (2026-12-30).** Played, the shore read as jagged: the flat sheet met the ground
+in straight pieces with corners, facet by facet, under a hard white line (the water came to full strength
+over its first 8 cm of depth). The edge now wanders in and out by a hand's breadth with the lap of the
+water, thins away over 30 cm of depth, and the froth line is fainter (`edge` in `terrain_water.gdshader`).
+Seen in pictures at full and at 0.6 draw size; not yet seen on a river bank or at dusk.
+
 **The pick is in the hand (2026-12-30).** Through their own eyes a player saw nothing of themselves: the
 body is drawn only as its shadow. The pick is now held at the right of the view (`_held` in
 `terrain_demo.gd`, the same scanned pick the body carries, hung on the camera), goes a little with the
