@@ -386,6 +386,16 @@ spread in the game's numbers is the machine's and not the game's. It also gives 
 running frames as an estimate of an undisturbed machine: 12.1 ms (82 fps) at 1920x1080 in full, 14.3 ms
 (70 fps) on the whole screen at 0.62. An estimate, not a measurement: only a run with nothing else open is that.
 
+**A clean run at last (2026-12-30, the browser, the music workstation and the rest paused for it; the
+machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing country, as played:
+- 1920x1080 in full: 76.9 fps, half of frames under 12.4 ms, 99% under 16.9, the worst 17.6. Every frame
+  inside a 60th of a second but the last in a hundred.
+- The whole screen (2880x1740): 85.2 fps, half under 11.7 ms, 99% under 14.0, worst 15.7, drawn at 0.52
+  (1507x910). It was drawn that small because the governor had gone down on the late frames of the first
+  minute's loading and was waiting out its minute before going back up, with 25 frames a second in hand.
+  So it no longer judges by frames while a pile of ground is being made, and far clear of 60 (over 70) it
+  goes up at once. That change has not had a clean run: on the busy machine it holds 68.4 fps at 0.53.
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.

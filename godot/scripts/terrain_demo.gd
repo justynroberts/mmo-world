@@ -2724,7 +2724,9 @@ func _govern(delta: float) -> void:
 	# The 3D view is drawn at as much of the window's resolution as keeps the game smooth on this machine and
 	# sharpened up to size; the help and the dot stay at full size. As main.gd's does it: down at once, by as
 	# much as the frame rate says is wanted, back up a step only after it has run well for a while.
-	if not governed or _making():
+	# Not while a pile of ground is being made (a new place, the first minute): those frames are late whatever
+	# size is drawn, and going by them left the whole screen drawn small with 85 frames a second in hand.
+	if not governed or _making() or queue.size() > MESH_RUSH:
 		gov_t = 0.0
 		gov_n = 0
 		return
@@ -2746,7 +2748,12 @@ func _govern(delta: float) -> void:
 		gov_wait = 4.0
 	elif fps > 58.0:
 		gov_wait -= gov_t
-		if gov_wait <= 0.0 and gov_scale < 1.0 and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
+		if fps > 70.0 and gov_scale < 1.0:
+			# A long way clear: whatever sent it down is over. Up at once, and no waiting out the minute.
+			gov_cap_for = 0.0
+			_draw_at(minf(1.0, gov_scale + 0.05))
+			gov_wait = 2.0
+		elif gov_wait <= 0.0 and gov_scale < 1.0 and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
 			_draw_at(minf(1.0, gov_scale + 0.05))
 			gov_wait = 4.0
 	gov_t = 0.0
