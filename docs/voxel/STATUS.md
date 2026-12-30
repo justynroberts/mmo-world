@@ -571,6 +571,11 @@ after, old shader against new switched within one run at 1920x1080 from the grou
 noon (10.05 to 10.14), 0.2 at a low sun (10.84 to 11.03), where the sky is read for each far dot. Not timed
 from a height, where far land fills more of the picture.
 
+**Far land goes into a storm's cloud (2026-12-30).** In heavy rain a far range stood pale and whole, with a hard
+edge, against the dark deck of cloud behind it. Its haze now takes the colour of the sky behind it by how
+overcast it is (`terrain_far.gdshader` `behind`): the range darkens into the cloud toward its top. A thin
+pale line is left along the very crest. Seen in a storm at noon, before and after.
+
 **A hide glove on the hand that holds the pick (2026-12-30).** The fingers of the figure are plain shapes in one
 flat skin colour, and so near the eye, beside a photographed pick, they were a toy's. In first person the
 hand now wears a worn hide glove to the wrist, with a turned cuff (`terrain_arm.gdshader` `glove`, where the

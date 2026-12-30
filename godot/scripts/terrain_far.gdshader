@@ -72,8 +72,10 @@ void fragment() {
 	METALLIC = water * 0.35 * glance;
 	vec3 way = normalize(world_pos - CAMERA_POSITION_WORLD);
 	vec3 fc = haze_colour + haze_sun * (pow(max(dot(way, normalize(toward)), 0.0), 8.0) * haze_scatter);
-	if (haze_sky > 0.001) {
-		fc = mix(fc, sky_toward(normalize(vec3(way.x, max(way.y, 0.0) + 0.03, way.z))) * sky_shown, haze_sky * 0.6);
+	// Under a deck of cloud far land goes into it: a range stood pale and whole against a storm's dark sky.
+	float behind = max(haze_sky * 0.6, overcast * 0.92);
+	if (behind > 0.001) {
+		fc = mix(fc, sky_toward(normalize(vec3(way.x, max(way.y, 0.0) + 0.03, way.z))) * sky_shown, behind);
 	}
 	FOG = vec4(fc, min(1.0 - exp(-length(VERTEX) * haze_density), haze_most));
 }
