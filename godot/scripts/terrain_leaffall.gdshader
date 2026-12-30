@@ -45,7 +45,7 @@ void process() {
 	mat3 about_up = mat3(vec3(cos(a), 0.0, -sin(a)), vec3(0.0, 1.0, 0.0), vec3(sin(a), 0.0, cos(a)));
 	mat3 over = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, cos(b), sin(b)), vec3(0.0, -sin(b), cos(b)));
 	// It comes out of the crown and settles into the ground small, not all at once.
-	float size = mix(0.10, 0.17, CUSTOM.z) * smoothstep(0.0, 0.05, CUSTOM.y) * (1.0 - smoothstep(0.92, 1.0, CUSTOM.y));
+	float size = mix(0.07, 0.12, CUSTOM.z) * smoothstep(0.0, 0.05, CUSTOM.y) * (1.0 - smoothstep(0.92, 1.0, CUSTOM.y));
 	mat3 turned = about_up * over * size;
 	TRANSFORM[0].xyz = turned[0];
 	TRANSFORM[1].xyz = turned[1];
