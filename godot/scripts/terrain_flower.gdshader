@@ -26,7 +26,7 @@ void fragment() {
 	ALBEDO = c * (1.0 - weather_wet * 0.1);
 	ROUGHNESS = mix(0.8, 0.5, weather_wet);
 	SPECULAR = 0.1;
-	BACKLIGHT = c * 0.35 * petal;
+	BACKLIGHT = c * 0.18 * petal;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

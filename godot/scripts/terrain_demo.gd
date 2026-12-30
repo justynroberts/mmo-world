@@ -69,7 +69,7 @@ const PLANTS := [
 	["wildflower", "", 0, 0.034, 0.30, 0.8, 1.3, 0.0, 46.0, false, 0, false],
 ]
 const WILD := 6           # which of PLANTS is the flowers
-const FLOWERS := [[Color(0.80, 0.79, 0.74), Color(0.80, 0.58, 0.10), 9, 0.046], [Color(0.86, 0.70, 0.10), Color(0.66, 0.52, 0.08), 5, 0.028], [Color(0.46, 0.32, 0.74), Color(0.30, 0.20, 0.50), 14, 0.036], [Color(0.78, 0.16, 0.12), Color(0.10, 0.08, 0.08), 6, 0.05]] # petals, the middle, how many petals, how long
+const FLOWERS := [[Color(0.70, 0.69, 0.64), Color(0.80, 0.58, 0.10), 9, 0.046], [Color(0.86, 0.70, 0.10), Color(0.66, 0.52, 0.08), 5, 0.028], [Color(0.46, 0.32, 0.74), Color(0.30, 0.20, 0.50), 14, 0.036], [Color(0.78, 0.16, 0.12), Color(0.10, 0.08, 0.08), 6, 0.05]] # petals, the middle, how many petals, how long
 const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
 const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
