@@ -599,6 +599,9 @@ Seen on a peasant (bare forearm) and a ranger (bracer). Others see the figure as
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight
 after, load 7: the whole picture throughout again, no beat missed, 4 frames late (1 over 30 ms).
+A third with everything since in (the far land's haze, twilight, the lake under its banks), the installed
+game open behind on its start screen, load 4: the whole picture throughout, every one of 15,301 beats
+shown, not one frame late.
 
 **The ground's shader, taken apart (2026-12-30).** Of the 1.9 ms it costs over a flat colour at 1920x1080
 (switched within one run, 15.3 ms the frame): every read of the materials' pictures together 0.85 (the
