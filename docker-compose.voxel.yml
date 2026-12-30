@@ -1,5 +1,6 @@
 # The voxel world's server on Coolify (or anywhere with Docker): UDP 7870 published, nothing over HTTP.
-# Players give the host's address in the game's start screen. VOXEL_ARGS adds flags (--most 64, --free).
+# Players give the host's address in the game's start screen. VOXEL_ARGS adds flags (--most 64, --free);
+# VOXEL_PORT is the port on the host (7870; players add :PORT to the address for any other).
 services:
   voxel:
     build:
@@ -7,7 +8,7 @@ services:
       dockerfile: Dockerfile.voxel
     command: ${VOXEL_ARGS:-}
     ports:
-      - "7870:7870/udp"
+      - "${VOXEL_PORT:-7870}:7870/udp"
     volumes:
       - voxel-data:/data
     healthcheck:
