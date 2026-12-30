@@ -1417,7 +1417,10 @@ func _make_body() -> void:
 	camera.far = 16000.0 if country else 900.0
 	# Eyes that take a moment to get used to the dark of a cave, and to the day outside it.
 	eyes = CameraAttributesPractical.new()
-	eyes.auto_exposure_enabled = true
+	# Off: it cost half a millisecond a frame at 1920x1080 to change nothing. Measured at noon, a low sun, dawn
+	# and night, looking at the sky, the ground and the sun, the picture was as bright with it as without (to
+	# 2 in 100 at most): held between its limits, it never moved. (The key that switches it still does.)
+	eyes.auto_exposure_enabled = false
 	eyes.auto_exposure_speed = 0.7
 	eyes.auto_exposure_scale = 0.4
 	eyes.auto_exposure_min_sensitivity = 90.0 # eyes open so far and no further (a higher number: less far), so a cave stays dim and wants the lamp

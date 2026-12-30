@@ -533,6 +533,12 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**The eye's adapting turned off: it did nothing (2026-12-30).** Automatic exposure cost about 0.5 ms a frame at
+1920x1080. Measured with it and without at noon (level, down at the ground, up at the sky, toward the sun),
+under a low sun toward it and away, at dawn and at night: the picture's mean brightness the same to 2 in
+100 at most, and to 1 in 100 in eight of nine. It is off. Not measured in a cave (the darkest view
+measured, the ground at night, is as dark).
+
 **The ground's shader, taken apart (2026-12-30).** Of the 1.9 ms it costs over a flat colour at 1920x1080
 (switched within one run, 15.3 ms the frame): every read of the materials' pictures together 0.85 (the
 normal maps alone 0.15, roughness and height alone 0.15, drawing fewer sides of a slope 0.1); the strange
