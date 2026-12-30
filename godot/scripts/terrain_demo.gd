@@ -27,7 +27,8 @@ const ACROSS := 16        # chunks along each side of the ground: 16 units each 
 const UP_CHUNKS := 4      # chunks high: 64 units
 const SEED := 7
 const EDIT_MS := 7.0      # how long one change to the ground may spend meshing there and then
-const MESH_MS := 6.0      # how long a frame may spend meshing
+const MESH_MS := 6.0      # how long a frame may spend meshing when there is a pile of it to do
+const MESH_RUSH := 96     # chunks waiting that make a pile (crossing into a new chunk brings some 56)
 
 # The body's own measures: as in crates/terrain/src/body.rs, which moves it.
 const RADIUS := 0.35
@@ -227,6 +228,8 @@ var body: TerrainFigure
 var lamp: OmniLight3D
 var env: Environment
 var help: Label
+var frame_began := 0              # when this frame's script began (`_spare`)
+var frame_no := 0
 var credits: Control              # who made what is seen and heard: F2
 var hud: TerrainHud
 var health := 100.0               # ours alone, or as the server says in a world it keeps
@@ -1835,6 +1838,10 @@ static func _open_edge(indices: PackedInt32Array, verts: PackedVector3Array) -> 
 				open[[a, b]] = true
 	return open
 
+func _spare(ms: float) -> bool:
+	# Whether this frame's script has so far taken less than so long: heavy work waits a frame if not.
+	return Time.get_ticks_usec() - frame_began < int(ms * 1000.0)
+
 func _surface(c: Vector3i) -> Dictionary:
 	# A chunk's surface: as it was last made if that is still to hand, else worked out again.
 	return surfaces[c] if surfaces.has(c) else terrain.mesh(c)
@@ -1850,10 +1857,13 @@ func _tend_jobs() -> void:
 		var j: Dictionary = jobs[i]
 		if not WorkerThreadPool.is_task_completed(j["id"]) or (coarse_done and j["kind"] == "coarse"):
 			continue
+		if j["kind"] == "plants" and not _spare(2.5): # nobody waits for a fern: next frame
+			continue
 		WorkerThreadPool.wait_for_task_completion(j["id"])
 		jobs.remove_at(i)
 		var c: Vector3i = j["chunk"]
 		var fresh: bool = j["stamp"] == int(stamps.get(c, 0))
+		var t0 := Time.get_ticks_usec()
 		if j["kind"] == "grass":
 			growing.erase(c)
 			if meshes.has(c):
@@ -1874,9 +1884,11 @@ func _tend_jobs() -> void:
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, j["out"]["arrays"], [], j["out"]["lods"], ORE_FORMAT)
 			meshes[c].mesh = mesh
+		spent["job " + j["kind"]] = int(spent.get("job " + j["kind"], 0)) + Time.get_ticks_usec() - t0
 	if jobs.size() >= JOBS_MOST or _making():
 		return
 	var now := Time.get_ticks_msec()
+	var t1 := Time.get_ticks_usec()
 	for c in coarse_due:
 		if coarse_due[c] <= now:
 			coarse_due.erase(c)
@@ -1886,6 +1898,7 @@ func _tend_jobs() -> void:
 				var arrays := _arrays(d)
 				var out := {"arrays": arrays}
 				_start("coarse", c, out, _coarsen.bind(arrays, out))
+			spent["job coarse begun"] = int(spent.get("job coarse begun", 0)) + Time.get_ticks_usec() - t1
 			break
 
 func _exit_tree() -> void:
@@ -2145,31 +2158,49 @@ func _plant(c: Vector3i, buffer: PackedFloat32Array) -> void:
 	if buffer.is_empty():
 		meshes[c].set_meta("bare", true) # nothing grows here; do not look again until it is remeshed
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = tufts[2]
-	mm.instance_count = buffer.size() / 16
-	mm.buffer = buffer
-	var g := MultiMeshInstance3D.new()
-	g.multimesh = mm
-	g.material_override = grass_material
-	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Out of the bounce light's reckoning: it goes over everything in it again as the player moves, and half a
-	# million blades made every few steps a slow frame. The ground under them is what light bounces off.
-	g.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	g.visibility_range_end = GRASS_FAR
-	add_child(g)
+	# The same tufts three times over, in the three shapes of blade, each shown at its own distance by the
+	# engine. One list given a new shape as the player came and went had the engine fetch every tuft back
+	# from the card to find its bounds again: up to 17 ms of a frame, some two dozen times a minute's walk.
+	# The lists are small (a few hundred tufts a chunk); it is the blades that are many.
+	var across: float = terrain.chunk_size()
+	var bounds := AABB(_chunk_middle(c) - Vector3.ONE * (across * 0.5 + 2.0), Vector3.ONE * (across + 4.0))
+	var g: MultiMeshInstance3D = null
+	for shape in [2, 1, 0]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = tufts[shape]
+		mm.instance_count = buffer.size() / 16
+		mm.buffer = buffer
+		mm.custom_aabb = bounds
+		var one := MultiMeshInstance3D.new()
+		one.multimesh = mm
+		one.material_override = grass_material
+		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Out of the bounce light's reckoning: it goes over everything in it again as the player moves, and half a
+		# million blades made every few steps a slow frame. The ground under them is what light bounces off.
+		one.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		one.visibility_range_begin = [0.0, GRASS_FINE, GRASS_PLAIN][shape]
+		one.visibility_range_end = [GRASS_FINE, GRASS_PLAIN, GRASS_FAR][shape]
+		if g == null:
+			g = one
+			add_child(g)
+		else:
+			g.add_child(one) # goes when the first goes
 	grass[c] = g
-	blades += mm.instance_count * 30
+	blades += g.multimesh.instance_count * 30
 	_thin(g, _chunk_middle(c).distance_to(pos))
 
 func _thin(g: MultiMeshInstance3D, far: float) -> void:
+	# Fewer tufts further off, and only when it has changed enough to see: each change is the renderer's to take in.
 	var share := lerpf(1.0, GRASS_THIN, clampf((far - GRASS_FULL) / (GRASS_FAR - GRASS_FULL), 0.0, 1.0))
-	var mesh := tufts[0 if far < GRASS_FINE else (1 if far < GRASS_PLAIN else 2)]
-	if g.multimesh.mesh != mesh:
-		g.multimesh.mesh = mesh
-	g.multimesh.visible_instance_count = int(g.multimesh.instance_count * share)
+	var all := g.multimesh.instance_count
+	var many := int(all * share)
+	var shown := g.multimesh.visible_instance_count
+	if shown < 0 or absi(many - shown) * 25 > all or (many == all and shown != many):
+		g.multimesh.visible_instance_count = many
+		for one: MultiMeshInstance3D in g.get_children():
+			one.multimesh.visible_instance_count = many
 
 func _tend_grass(delta: float) -> void:
 	# Grass comes and goes with distance, a chunk a look so it never costs a frame.
@@ -2193,6 +2224,9 @@ func _tend_grass(delta: float) -> void:
 			best = far
 			next = c
 	if next != null and jobs.size() < JOBS_MOST:
+		if not surfaces.has(next) and not _spare(1.5):
+			grass_wait = 0.0 # its surface is to be worked out again, and this frame has done enough
+			return
 		var d: Dictionary = _surface(next)
 		if d.is_empty():
 			meshes[next].set_meta("bare", true)
@@ -2414,8 +2448,11 @@ func _set_plants(c: Vector3i, found: Array) -> void:
 				nodes.append(far_g)
 			if kind[11]:
 				var box: AABB = mm.mesh.get_aabb()
+				var b: PackedFloat32Array = halves[h]
 				for i in mm.instance_count:
-					var place := mm.get_instance_transform(i)
+					# Read out of the list itself: asking the MultiMesh for each is a question to the renderer.
+					var o := i * 12
+					var place := Transform3D(Basis(Vector3(b[o], b[o + 4], b[o + 8]), Vector3(b[o + 1], b[o + 5], b[o + 9]), Vector3(b[o + 2], b[o + 6], b[o + 10])), Vector3(b[o + 3], b[o + 7], b[o + 11]))
 					var size := place.basis.x.length()
 					var middle := place * box.get_center()
 					rocks.append(Vector4(middle.x, middle.y + box.size.y * size * 0.4, middle.z, minf(box.size.x, box.size.z) * size * 0.42))
@@ -2527,6 +2564,10 @@ func _tend_plants(delta: float) -> void:
 			best = far
 			next = c
 	if next == null:
+		return
+	if not surfaces.has(next) and not _spare(1.5):
+		plant_wait = 0.0
+		plant_turn = not plant_turn
 		return
 	plants_old.erase(next)
 	var d: Dictionary = _surface(next)
@@ -3448,6 +3489,8 @@ func _process(delta: float) -> void:
 	dip_vel += (-dip * 160.0 - dip_vel * 18.0) * delta
 	dip = clampf(dip + dip_vel * delta, -0.5, 0.2)
 	var t := Time.get_ticks_usec()
+	frame_began = t
+	frame_no += 1
 	_camera()
 	_under_water()
 	_tools(delta)
@@ -3456,7 +3499,15 @@ func _process(delta: float) -> void:
 	if trees != null:
 		trees.tick(delta)
 	_far(delta)
-	_mesh_some(MESH_MS)
+	# One heavy thing a frame. A chunk's surface is 3 ms of this thread's time, and a frame has 16 in all with
+	# most already owed to the drawing: three chunks meshed, grass begun, plants begun and plants landing all
+	# in one frame was a frame of 30 ms, and felt. So: a chunk a frame while only the edge of the world is
+	# coming in, every third frame left for what grows, and the whole budget only when there is a pile of
+	# ground to make (a new place, a long fall), when the frames are late whatever is done.
+	if queue.size() > MESH_RUSH:
+		_mesh_some(MESH_MS)
+	elif frame_no % 3 != 0:
+		_mesh_some(0.01)
 	t = _took("meshing", t)
 	_warmed()
 	_tend_jobs()

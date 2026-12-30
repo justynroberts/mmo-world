@@ -611,24 +611,30 @@ impl TerrainWorld {
         if m.is_empty() {
             return d;
         }
-        let mut vertices = PackedVector3Array::new();
-        let mut normals = PackedVector3Array::new();
-        let mut colors = PackedColorArray::new();
-        let mut covers = PackedVector2Array::new();
-        let mut ores = PackedFloat32Array::new();
-        let mut indices = PackedInt32Array::new();
-        for i in 0..m.positions.len() {
+        // Gathered here and handed over whole: pushed one at a time, each is a call into the engine, and a
+        // busy chunk has thousands of corners in six lists (most of what a chunk cost this thread).
+        let n = m.positions.len();
+        let mut vertices = Vec::with_capacity(n);
+        let mut normals = Vec::with_capacity(n);
+        let mut colors = Vec::with_capacity(n);
+        let mut covers = Vec::with_capacity(n);
+        let mut ores: Vec<f32> = Vec::with_capacity(n * 4);
+        for i in 0..n {
             // Diamond rides beside the cover; the four metals and coal go in a channel of their own.
             covers.push(Vector2::new(m.cover[i], m.ores[i][4]));
-            ores.extend_array(&PackedFloat32Array::from(&m.ores[i][..4]));
+            ores.extend_from_slice(&m.ores[i][..4]);
             vertices.push(to_godot(m.positions[i]));
             normals.push(to_godot(m.normals[i]));
             let k = m.shares[i];
             colors.push(Color::from_rgba(k[GRASS as usize], k[SOIL as usize], k[ROCK as usize], k[SAND as usize]));
         }
-        for i in &m.indices {
-            indices.push(*i as i32);
-        }
+        let indices: Vec<i32> = m.indices.iter().map(|i| *i as i32).collect();
+        let vertices = PackedVector3Array::from(vertices.as_slice());
+        let normals = PackedVector3Array::from(normals.as_slice());
+        let colors = PackedColorArray::from(colors.as_slice());
+        let covers = PackedVector2Array::from(covers.as_slice());
+        let ores = PackedFloat32Array::from(ores.as_slice());
+        let indices = PackedInt32Array::from(indices.as_slice());
         d.set("vertices", &vertices);
         d.set("normals", &normals);
         d.set("colors", &colors);

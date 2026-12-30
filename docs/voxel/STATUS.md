@@ -319,7 +319,26 @@ its window server at half a core). So late frames counted here are the machine's
 frame times written down in this file are ceilings: on a machine left to the game they will be lower.
 `bench_terrain.gd` prints the load beside its numbers; a count of late frames means nothing without an
 empty scene's count taken at the same time (the game's own script is half a millisecond a frame, and of 96
-late frames 84 had nothing of the game's in them). A trap met on the way: giving the camera a `CameraAttributes`
+late frames 84 had nothing of the game's in them).
+
+**The game's own hitches, found by timing each part of its script a frame at a time (2026-12-30).** Half a
+millisecond is the usual frame, but walking for 40 s the worst were 14 ms landing a chunk's plants, 17 ms
+tending the grass and 9.5 ms meshing, and those are the game's, busy machine or not. Each had its own cause:
+- Plants: the rocks among them were read back one by one from the MultiMesh (`get_instance_transform`, a
+  question to the renderer each); they are read from the list that made it. 14 ms to 0.8.
+- Grass: a chunk's one list of tufts was given a new shape of blade as the player came and went, and the
+  engine fetched every tuft back from the card to find its bounds again. Each chunk now has the same tufts
+  three times over, one list for each shape, shown at its distance by the engine (`_plant`; the lists are
+  small, it is the blades that are many), with its bounds said once. 17 ms to 3.
+- Meshing: crossing into a new chunk brings some 56 to make, and the 6 ms a frame given to them was a string
+  of late frames. Now a chunk a frame, every third frame left to what grows, and the 6 ms only past
+  `MESH_RUSH` waiting (a new place, a long fall); grass and plants begin, and plants land, only in a frame
+  that has done little else (`_spare`). 9.5 ms to 3.
+- `TerrainWorld.mesh` handed its six lists to the engine an element at a time; it hands them over whole.
+No part is now over 3.1 ms in 2,400 frames walking. Crossing country, same busy machine: 1920x1080 in full
+66.4 fps, 99% of frames under 18.0 ms and the worst 19.2 (before: 22.1 and 23 or more); the whole screen
+62.8 fps at 0.58, 99% under 19.0, worst 20.2 (before: 20.6 and 23.2). To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
+`job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
 
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
