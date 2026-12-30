@@ -504,6 +504,11 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**Far hills at a low sun belong to their sky (2026-12-30).** With the haze's share of the sky behind it
+taken out (0.4 ms), the hills across the lake at golden hour were flat peach shapes under a grey-blue sky.
+It is back while the sun is low only (`LOW_SUN_SKY`, gone by a sun height of 0.4 and at night), where it
+shows; the middle of the day keeps the saving.
+
 **No pale blobs in the meadow, no leaf in the face (2026-12-30).** Two things a close look at the
 forest picture showed. Turf "worn thin" was all earth, and the join by height cut it out as pale blobs with
 sharp edges, lying about a meadow like stepping stones: it is thin, yellowed turf now with a little earth

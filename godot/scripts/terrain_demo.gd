@@ -675,6 +675,7 @@ func _sun_out() -> void:
 const LOW_MIST := 0.14
 const HAZE_BLUE := 0.32
 const HAZE_NIGHT := 1.7
+const LOW_SUN_SKY := 0.38 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
 const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
 func _air() -> void:
@@ -688,6 +689,7 @@ func _air() -> void:
 		env.fog_light_color = haze.lerp(Color(0.40, 0.58, 0.90) * day_light, HAZE_BLUE * smoothstep(0.15, 0.55, sun_high) * (1.0 - grey))
 		# And at night, the lifted night sky's share of light (`EYE_OPENS`), or far trees go darker than they were.
 		env.fog_light_color *= lerpf(HAZE_NIGHT, 1.0, smoothstep(-0.05, 0.08, sun_high))
+		env.fog_aerial_perspective = LOW_SUN_SKY * (1.0 - smoothstep(0.15, 0.4, sun_high)) * smoothstep(-0.1, 0.0, sun_high)
 	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
 	if not underwater:
