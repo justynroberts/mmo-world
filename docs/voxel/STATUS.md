@@ -287,7 +287,8 @@ country, none of 510 over 33. What Mobile lacks and what stands in for it:
   about 0.6 times as bright) up to 3.1, fitted to Forward+'s picture at five hours of the day. Dawn, golden
   hour, night, rain, fallout and the ethereal were compared side by side and are close; Forward+'s misty
   dawn has more glow in the air, and its ethereal is bluer.
-- Rain is not stopped by the ground over a cave, so none falls while the player is under a roof.
+- Rain is not stopped by the ground over a cave, so none falls while the player is under a roof. Seen so in a
+  dug chamber in rain, lamp lit.
 - It keeps its picture in ten bits a colour. A night lifted far past what a screen shows has no bands worth
   the name; a first reading that it had was distant trunks in rows.
 
