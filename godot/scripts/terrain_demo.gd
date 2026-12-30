@@ -613,7 +613,7 @@ func _set_day() -> void:
 	# One lamp throws shadows: the sun's while it is up, the moon's after.
 	by_moon = sun_energy <= 0.0 and moon_lit > 0.01
 	if by_moon:
-		sun_energy = 0.42 * moon_lit
+		sun_energy = MOONLIGHT * moon_lit
 		sun_colour = Color(0.60, 0.72, 1.0)
 	sun.rotation = moon_tilt if by_moon else Vector3(-turn, deg_to_rad(-48.0), 0.0)
 	_sun_out()
@@ -1153,6 +1153,8 @@ func _thunder(far: float) -> void:
 const CLOUD_SHADE := 0.62        # how much darker the land is under a cloud's shadow
 const EYE_OPENS := 2.2
 const EYE_MOON := 2.5
+const NIGHT_COLOUR := 0.7         # how much of its colour the picture keeps by night (1.2 by day)
+const MOONLIGHT := 0.8           # a full moon's light: 0.42 left a moonlit meadow black at one's feet
 var moon_eye := 1.0
 const SKY_HELD := 0.65
 var sky_held := 1.0
@@ -1176,6 +1178,8 @@ func _light_air() -> void:
 		# Forward+ has the mist's volume (low sun, night, weather) that volume is itself full of light, which
 		# plain haze is not. Both are made up in the exposure: measured against Forward+ at five hours.
 		env.tonemap_exposure = lerpf(env.tonemap_exposure, lerpf(1.65, 3.1, pow(air_lit, 0.4)), 0.05)
+	# By night the eye sees little colour: a moonlit wood in full green was a day with the lights turned down.
+	env.adjustment_saturation = lerpf(env.adjustment_saturation, lerpf(lerpf(NIGHT_COLOUR, 1.2, inside), 1.2, smoothstep(-0.08, 0.06, sun_high)), 0.05) # (a lamp underground keeps its colours)
 	_fill()
 	# Rays and motes go with the camera, and are nothing in a cave, under water or without a sun.
 	rays.position = camera.position

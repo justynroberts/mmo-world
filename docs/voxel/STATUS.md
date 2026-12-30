@@ -478,6 +478,14 @@ half of frames, a busy machine). Strongest under broken cloud, less on a fair da
 sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
 only the sun). The scattered stones take them too: their models' own materials are done again as `terrain_stone.gdshader` (`_clouded`), the same close up.
 
+**A moonlit night can be walked in (2026-12-30).** Nine pictures on one sheet showed the night as the
+one poor one: a lit sky over black ground. A full moon's light is 0.8 where it was 0.42 (`MOONLIGHT`;
+`check_terrain` holds it under a quarter of the noon sun's, and 1.1 failed that), which lights the meadow
+and throws the trees' shadows on it; and by night the picture keeps 0.7 of its colour where the day has 1.2
+(`NIGHT_COLOUR`; not under ground, where a lamp keeps its colours), or a moonlit wood in full green is a
+day with the lights turned down. A storm at night, with no moon through it, is as it was or a little
+darker by the numbers (sky 0.149 for 0.176, trees 0.017 for 0.024): outlines against the cloud.
+
 **A low sun is gold, not orange (2026-12-30).** Its colour on the horizon was (1.0, 0.50, 0.20), and dawn
 and golden hour came out red-brown all over, leaves included; it is (1.0, 0.60, 0.33), and the leaves keep
 their green in it.
