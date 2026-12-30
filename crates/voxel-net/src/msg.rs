@@ -11,6 +11,9 @@ pub const MOST: usize = proto::wire::MAX_PACKET - proto::secure::DATA_OVERHEAD;
 const SAY: u8 = 0x40;
 const BYE: u8 = 0x41;
 const STATE: u8 = 0x50;
+// Who somebody is to look at. Both came after the rest, and an end that does not know them takes no notice.
+const ME: u8 = 0x42;
+const WHO: u8 = 0x51;
 
 pub mod key {
     pub const AHEAD: u16 = 1;
@@ -264,6 +267,52 @@ impl Frame {
     }
 }
 
+/// The longest name, in bytes, and how many bytes say what somebody looks like (which body, which cloth, skin,
+/// hair: what each means is the game's affair, `terrain_figure.gd`).
+pub const NAME_MOST: usize = 20;
+pub const LOOK: usize = 4;
+
+/// A name fit to show over a head: nothing unprintable, no space at either end, no longer than `NAME_MOST`.
+pub fn tidy_name(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > NAME_MOST {
+            break;
+        }
+        out.push(c);
+    }
+    out.trim().to_string()
+}
+
+/// What somebody is called and looks like, as they chose. No name is nobody's: the game makes one up.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Face {
+    pub name: String,
+    pub look: [u8; LOOK],
+}
+
+impl Face {
+    fn put(&self, b: &mut Vec<u8>) {
+        b.extend_from_slice(&self.look);
+        let name = tidy_name(&self.name);
+        put_u8(b, name.len() as u8);
+        b.extend_from_slice(name.as_bytes());
+    }
+    fn read(r: &mut Reader) -> Option<Face> {
+        let mut look = [0u8; LOOK];
+        for l in &mut look {
+            *l = r.u8()?;
+        }
+        let n = r.u8()? as usize;
+        if n > NAME_MOST {
+            return None;
+        }
+        let bytes = (0..n).map(|_| r.u8()).collect::<Option<Vec<u8>>>()?;
+        let name = String::from_utf8(bytes).ok()?;
+        Some(Face { name: tidy_name(&name), look })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromClient {
     /// How much of what was done to the ground they have, all of it up to there, and where the next of it that
@@ -276,6 +325,8 @@ pub enum FromClient {
         inputs: Vec<Input>,
     },
     Bye,
+    /// Who they are to look at. Said again every so often: one may be lost, and they may change their mind.
+    Me(Face),
 }
 
 impl FromClient {
@@ -291,6 +342,10 @@ impl FromClient {
                 inputs.iter().for_each(|i| i.put(&mut b));
             }
             FromClient::Bye => put_u8(&mut b, BYE),
+            FromClient::Me(f) => {
+                put_u8(&mut b, ME);
+                f.put(&mut b);
+            }
         }
         b
     }
@@ -306,6 +361,7 @@ impl FromClient {
                 Some(FromClient::Say { have, next, first, inputs })
             }
             BYE => Some(FromClient::Bye),
+            ME => Face::read(&mut r).map(FromClient::Me),
             _ => None,
         }
     }
@@ -347,6 +403,8 @@ pub const BAG: usize = terrain::demo::MATERIALS;
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromServer {
     State(State),
+    /// Who the others are to look at, by their number: told every so often, apart from where they are.
+    Who(Vec<(u16, Face)>),
 }
 
 fn flags(on: [bool; 4]) -> u8 {
@@ -389,6 +447,14 @@ impl FromServer {
                     put_u8(&mut b, flags([o.crouching, o.swimming, o.lamp, false]));
                 }
             }
+            FromServer::Who(all) => {
+                put_u8(&mut b, WHO);
+                put_u8(&mut b, all.len() as u8);
+                for (id, f) in all {
+                    put_u16(&mut b, *id);
+                    f.put(&mut b);
+                }
+            }
         }
         debug_assert!(b.len() <= MOST, "{} bytes", b.len());
         b
@@ -417,6 +483,10 @@ impl FromServer {
                 }
                 Some(FromServer::State(State { tick, done, body, ready, at, bytes: stream, others, bag, health }))
             }
+            WHO => {
+                let n = r.u8()? as usize;
+                (0..n).map(|_| Some((r.u16()?, Face::read(&mut r)?))).collect::<Option<Vec<_>>>().map(FromServer::Who)
+            }
             _ => None,
         }
     }
@@ -439,6 +509,20 @@ mod tests {
         for cut in 0..bytes.len() {
             assert_eq!(FromServer::decode(&bytes[..cut]), None, "cut at {cut}");
         }
+    }
+
+    #[test]
+    fn who_everybody_is_fits_a_packet_and_a_name_is_made_fit_to_show() {
+        let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4] };
+        let all = FromServer::Who(vec![(7, long.clone()); PEOPLE_MOST]);
+        let bytes = all.encode();
+        assert!(bytes.len() <= MOST);
+        assert_eq!(FromServer::decode(&bytes), Some(all));
+        assert_eq!(FromClient::decode(&FromClient::Me(long.clone()).encode()), Some(FromClient::Me(long)));
+        assert_eq!(tidy_name("  Nia\n\u{7} of the  hill and far beyond it "), "Nia of the  hill and");
+        assert_eq!(tidy_name("éééééééééééé"), "éééééééééé"); // cut between letters, never through one
+        let odd = FromClient::Me(Face { name: " x\ty ".into(), look: [0; LOOK] });
+        assert_eq!(FromClient::decode(&odd.encode()), Some(FromClient::Me(Face { name: "xy".into(), look: [0; LOOK] })));
     }
 
     #[test]

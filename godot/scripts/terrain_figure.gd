@@ -43,7 +43,13 @@ static var cloths: Array = []         # the outfit's cloth, in its three colours
 
 # The mesh again, each vertex's colour saying where on the body it was made (the shader is handed vertices already
 # moved by the bones, and cannot tell a sleeve from a boot without).
-func _init(height: float, tint: Color) -> void:
+# What may be chosen of a look, in the order of its bytes: bodies, cloths, skins, hairs.
+const CHOICES := [2, 6, 5, 5]
+const DYES := [Color(1.0, 1.0, 1.0), Color(0.72, 0.86, 1.1), Color(1.1, 0.74, 0.62), Color(0.74, 1.0, 0.7), Color(1.08, 0.98, 0.66), Color(0.6, 0.58, 0.6)]
+const SKINS := [Color(1.0, 1.0, 1.0), Color(0.9, 0.8, 0.74), Color(0.76, 0.62, 0.54), Color(0.58, 0.45, 0.39), Color(0.42, 0.33, 0.29)]
+const HAIRS := [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7)]
+
+func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	if scene == null:
 		scene = load(MODEL)
 	var model := scene.instantiate() as Node3D
@@ -74,14 +80,22 @@ func _init(height: float, tint: Color) -> void:
 	var bones := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
 		found.queue_free()
-	# Nobody the same: cloth, skin and hair by the colour they were given.
+	# Nobody the same: as they chose (`look`: which body, which cloth, skin, hair), or with no choice made, by
+	# the colour they were given.
 	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
-	skin_colour = Color(1.0, 1.0, 1.0).lerp(Color(0.42, 0.33, 0.29), fposmod(own * 3.0, 1.0) * 0.85)
-	var hair: Color = [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7)][int(own * 11.0) % 5]
 	var which := int(own * 23.0) % body_scenes.size()
+	skin_colour = Color(1.0, 1.0, 1.0).lerp(Color(0.42, 0.33, 0.29), fposmod(own * 3.0, 1.0) * 0.85)
+	var hair: Color = HAIRS[int(own * 11.0) % HAIRS.size()]
 	# (Her hose in the paler cloths is the colour of skin, and reads as none: she has the first.)
 	var cloth: Texture2D = cloths[int(own * 17.0) % cloths.size() if which == 0 else 0]
 	var dye := Color(1.0, 1.0, 1.0).lerp((Color(tint.r, tint.g, tint.b) * 2.4).clamp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)), 0.4)
+	# (The first byte is the body and one more: none is no choice made, as the server says of one who sent none.)
+	if look.size() >= CHOICES.size() and look[0] > 0:
+		which = (look[0] - 1) % body_scenes.size()
+		cloth = cloths[look[1] % cloths.size() if which == 0 else 0]
+		dye = DYES[look[1] % DYES.size()]
+		skin_colour = SKINS[look[2] % SKINS.size()]
+		hair = HAIRS[look[3] % HAIRS.size()]
 	sleeve_colour = Color(0.36, 0.34, 0.27) * dye
 	var first := true
 	for from: PackedScene in [body_scenes[which], outfit_scenes[which]]:

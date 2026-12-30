@@ -452,6 +452,18 @@ impl TerrainWorld {
     /// made it, with nothing done to it since. `server_key` is the key the server prints, to be sure it is that one
     /// ("" takes whoever answers). `identity` is the secret that says who this is (`new_identity`), by which the
     /// server knows them again and puts them back as they left; "" joins as a guest, of whom nothing is kept.
+    /// What this player is called and looks like, for the others to see (`voxel_net::msg::Face`).
+    #[func]
+    fn set_face(&mut self, name: GString, look: PackedByteArray) {
+        let mut l = [0u8; voxel_net::msg::LOOK];
+        for (k, b) in look.as_slice().iter().take(l.len()).enumerate() {
+            l[k] = *b;
+        }
+        if let Some(c) = &mut self.net {
+            c.me = Some(voxel_net::msg::Face { name: voxel_net::msg::tidy_name(&name.to_string()), look: l });
+        }
+    }
+
     /// Returns what is wrong, or "".
     #[func]
     fn join(&mut self, server: GString, server_key: GString, identity: GString) -> GString {
@@ -585,6 +597,10 @@ impl TerrainWorld {
                     e.set("crouching", o.crouching);
                     e.set("swimming", o.swimming);
                     e.set("lamp", o.lamp);
+                    if let Some(f) = c.faces.get(&o.id) {
+                        e.set("name", f.name.as_str());
+                        e.set("look", &PackedByteArray::from(&f.look[..]));
+                    }
                     others.push(&e.to_variant());
                 }
                 d.set("others", &others);

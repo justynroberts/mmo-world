@@ -1,6 +1,7 @@
 extends Control
 ## The first screen of the packaged game: play alone, or give a server to join. Started with `-- --join HOST`
-## (or `--alone`) it is passed over. The server last joined is kept in user://voxel.server.
+## (or `--alone`) it is passed over. The server last joined is kept in user://voxel.server, and who the player
+## is to look at (a name, and a look: `TerrainFigure.CHOICES`) in user://voxel.me.
 
 const INK := Color(0.93, 0.93, 0.90)
 const DIM := Color(0.93, 0.93, 0.90, 0.6)
@@ -9,6 +10,14 @@ const FIELD := Color(0.12, 0.13, 0.13)
 const LINE := Color(0.93, 0.93, 0.90, 0.22)
 const GOLD := Color(0.85, 0.72, 0.36)
 const KEPT := "user://voxel.server"
+const ME := "user://voxel.me"
+const NAME_MOST := 20 # bytes: `voxel_net::msg::NAME_MOST`
+
+var called: LineEdit
+var look := PackedByteArray([1, 0, 0, 0]) # a body (and one more: none is no choice), a cloth, a skin, a hair
+var stage: SubViewport
+var stood: Node3D
+var swatches := {} # which choice -> its buttons
 
 var server: LineEdit
 var wrong: Label
@@ -33,25 +42,39 @@ func _ready() -> void:
 	var middle := CenterContainer.new()
 	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(middle)
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 40)
+	middle.add_child(sides)
 	var form := VBoxContainer.new()
 	form.custom_minimum_size = Vector2(380.0, 0.0)
 	form.add_theme_constant_override("separation", 12)
-	middle.add_child(form)
+	sides.add_child(form)
+	_load_me()
+	sides.add_child(_who())
 	var title := Label.new()
 	title.text = "mmo-world"
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", INK)
 	form.add_child(title)
 	form.add_child(_gap(8.0))
+	form.add_child(_label("Name"))
+	called = LineEdit.new()
+	called.placeholder_text = "what others see over your head"
+	called.text = kept_name
+	called.max_length = NAME_MOST
+	called.custom_minimum_size = Vector2(0.0, 40.0)
+	called.add_theme_color_override("font_color", INK)
+	called.add_theme_color_override("font_placeholder_color", Color(INK, 0.35))
+	called.add_theme_color_override("caret_color", INK)
+	called.add_theme_stylebox_override("normal", _box(FIELD, LINE))
+	called.add_theme_stylebox_override("focus", _box(FIELD, GOLD))
+	form.add_child(called)
+	form.add_child(_gap(4.0))
 	var alone := _button("Play alone", true)
 	alone.pressed.connect(func() -> void: _start(""))
 	form.add_child(alone)
 	form.add_child(_gap(12.0))
-	var label := Label.new()
-	label.text = "Server"
-	label.add_theme_color_override("font_color", DIM)
-	label.add_theme_font_size_override("font_size", 15)
-	form.add_child(label)
+	form.add_child(_label("Server"))
 	server = LineEdit.new()
 	server.placeholder_text = "address, or address:port"
 	server.text = FileAccess.get_file_as_string(KEPT).strip_edges() if FileAccess.file_exists(KEPT) else FileAccess.get_file_as_string("res://default_server.txt").strip_edges()
@@ -104,7 +127,130 @@ func _ready() -> void:
 	add_child(about)
 	about.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	about.position.y -= 44.0
-	(server if server.text == "" else alone).grab_focus()
+	(called if called.text == "" else (server if server.text == "" else alone)).grab_focus()
+
+var kept_name := ""
+
+func _load_me() -> void:
+	var was: Variant = JSON.parse_string(FileAccess.get_file_as_string(ME)) if FileAccess.file_exists(ME) else null
+	if was is Dictionary:
+		kept_name = String(was.get("name", ""))
+		var l: Variant = was.get("look", [])
+		if l is Array and l.size() == look.size():
+			for k in look.size():
+				look[k] = clampi(int(l[k]), 1 if k == 0 else 0, TerrainFigure.CHOICES[k] - (0 if k == 0 else 1))
+
+func _save_me() -> void:
+	var f := FileAccess.open(ME, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(look)}))
+		f.close()
+
+## The name as it will be shown: no longer than the server takes, cut between letters.
+func _name() -> String:
+	var n := called.text.strip_edges()
+	while n.to_utf8_buffer().size() > NAME_MOST:
+		n = n.left(n.length() - 1)
+	return n
+
+func _label(words: String) -> Label:
+	var label := Label.new()
+	label.text = words
+	label.add_theme_color_override("font_color", DIM)
+	label.add_theme_font_size_override("font_size", 15)
+	return label
+
+## The player as others will see them, and what may be chosen of it.
+func _who() -> Control:
+	var all := VBoxContainer.new()
+	all.add_theme_constant_override("separation", 10)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _box(FIELD, LINE, 1.0))
+	var view := SubViewportContainer.new()
+	view.custom_minimum_size = Vector2(300.0, 380.0)
+	view.stretch = true
+	stage = SubViewport.new()
+	stage.own_world_3d = true
+	stage.msaa_3d = Viewport.MSAA_4X
+	view.add_child(stage)
+	frame.add_child(view)
+	all.add_child(frame)
+	var eye := Camera3D.new()
+	eye.position = Vector3(0.0, 0.98, 3.5)
+	eye.fov = 32.0
+	stage.add_child(eye)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35.0, 35.0, 0.0)
+	sun.light_energy = 1.1
+	stage.add_child(sun)
+	var air := WorldEnvironment.new()
+	air.environment = Environment.new()
+	air.environment.background_mode = Environment.BG_COLOR
+	air.environment.background_color = FIELD
+	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.environment.ambient_light_color = Color(0.72, 0.72, 0.76)
+	air.environment.ambient_light_energy = 0.8
+	stage.add_child(air)
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 14)
+	rows.add_theme_constant_override("v_separation", 8)
+	all.add_child(rows)
+	rows.add_child(_label("Body"))
+	var bodies := HBoxContainer.new()
+	bodies.add_theme_constant_override("separation", 6)
+	swatches[0] = []
+	for k in 2:
+		var b := _button(["Man", "Woman"][k], false)
+		b.custom_minimum_size = Vector2(80.0, 32.0)
+		b.pressed.connect(_choose.bind(0, k + 1))
+		bodies.add_child(b)
+		swatches[0].append(b)
+	rows.add_child(bodies)
+	var of := [[], TerrainFigure.DYES.map(func(c: Color) -> Color: return Color(0.5, 0.48, 0.4) * c),
+		TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c),
+		TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.24, 0.17, 0.12) * c).clamp())]
+	for which in [1, 2, 3]:
+		rows.add_child(_label(["", "Clothes", "Skin", "Hair"][which]))
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 6)
+		swatches[which] = []
+		for k in of[which].size():
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(32.0, 32.0)
+			b.tooltip_text = "%s %d" % [["", "Clothes", "Skin", "Hair"][which], k + 1]
+			b.set_meta("colour", of[which][k])
+			b.pressed.connect(_choose.bind(which, k))
+			line.add_child(b)
+			swatches[which].append(b)
+		rows.add_child(line)
+	_stand()
+	return all
+
+func _choose(which: int, k: int) -> void:
+	look[which] = k
+	_stand()
+
+## Stands the figure up as chosen, and marks what is chosen.
+func _stand() -> void:
+	if stood != null:
+		stage.remove_child(stood)
+		stood.queue_free()
+	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), look)
+	stood.rotation.y = PI + 0.35 # (a figure faces away as made)
+	stage.add_child(stood)
+	for which: int in swatches:
+		for k in swatches[which].size():
+			var b: Button = swatches[which][k]
+			var on: bool = look[which] == (k + 1 if which == 0 else k)
+			if which == 0:
+				b.add_theme_stylebox_override("normal", _box(FIELD, GOLD if on else LINE))
+			else:
+				for state in ["normal", "hover", "pressed"]:
+					var box := _box(b.get_meta("colour"), GOLD if on else LINE)
+					box.set_border_width_all(2 if on else 1)
+					b.add_theme_stylebox_override(state, box)
+				b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), INK))
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if about != null and about.visible and event.is_action_pressed("ui_cancel"):
@@ -152,6 +298,10 @@ func _join() -> void:
 func _start(to: String) -> void:
 	var game: Node = load("res://terrain_demo.tscn").instantiate()
 	game.join_asked = to
+	if called != null:
+		_save_me()
+		game.me_name = _name()
+		game.me_look = look
 	var tree := get_tree()
 	tree.root.add_child(game)
 	tree.current_scene = game

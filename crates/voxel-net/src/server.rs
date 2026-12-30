@@ -1,7 +1,7 @@
 //! The one that decides: holds the ground, steps every body, and tells everybody what is near them.
 
 use crate::keep::{self, Down, Keeper, Kept, Moment, People};
-use crate::msg::{key, pitch_of, yaw_of, Frame, FromClient, FromServer, Input, Op, Other, State, PEOPLE_MOST, SLUMP};
+use crate::msg::{key, pitch_of, yaw_of, Face, Frame, FromClient, FromServer, Input, Op, Other, State, PEOPLE_MOST, SLUMP};
 use crate::{content_hash, ground_id, Land, DT, HZ};
 use proto::secure::{addr_bytes, data_sid, ServerKeys, Session, GUEST};
 use proto::wire::{kind, reject};
@@ -47,6 +47,8 @@ const MEND_AFTER: u32 = HZ / 6;
 /// States to a player in one telling, when there is that much waiting for them; and when there is a great deal,
 /// as on coming into a much dug country.
 const STATES_MOST: usize = 3;
+/// Steps between tellings of who the others are to look at.
+const WHO_EVERY: u32 = 30;
 const STATES_FLOOD: usize = 16;
 /// A player with this much waiting for them is let go: they join again with the ground as it is.
 const BEHIND_MOST: usize = 64 << 20;
@@ -86,6 +88,8 @@ type Col = (i32, i32);
 
 struct Player {
     id: u16,
+    /// What they are called and look like, as they last said.
+    face: Face,
     addr: SocketAddrV4,
     client_pub: [u8; 32],
     /// Who they say they are (`GUEST`: nobody, and nothing is remembered), and whether they have shown it: a
@@ -889,6 +893,7 @@ impl Server {
         let was = back.unwrap_or(new);
         let mut p = Player {
             id,
+            face: Face::default(),
             addr,
             client_pub: hdr.client_pub,
             who: open.id_pub,
@@ -974,6 +979,7 @@ impl Server {
                     }
                 }
             }
+            FromClient::Me(face) => p.face = face,
             FromClient::Bye => {
                 self.news.push(format!("player {} leaves", p.id));
                 self.remember(sid);
@@ -1219,6 +1225,8 @@ impl Server {
             .collect();
         let seen_to = if self.country.is_some() { SEEN_TO * SEEN_TO } else { f32::MAX };
         let mut out = Vec::new();
+        // Who each of them is to look at, twice a second: by number, so it need not go with where they are.
+        let faces: Vec<(u16, Face)> = if self.tick % WHO_EVERY == 0 { self.players.values().filter(|p| p.is_in()).map(|p| (p.id, p.face.clone())).collect() } else { Vec::new() };
         for p in self.players.values_mut() {
             let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
             let mut others: Vec<Other> = if p.is_in() { everybody.iter().filter(|o| o.id != p.id && far(o) < seen_to).copied().collect() } else { Vec::new() };
@@ -1226,6 +1234,12 @@ impl Server {
                 // More than a packet has room for: the nearest, who are the ones to be seen.
                 others.select_nth_unstable_by(PEOPLE_MOST - 1, |a, b| far(a).total_cmp(&far(b)));
                 others.truncate(PEOPLE_MOST - 1);
+            }
+            if !faces.is_empty() && p.is_in() {
+                let who: Vec<(u16, Face)> = others.iter().filter_map(|o| faces.iter().find(|f| f.0 == o.id).cloned()).collect();
+                if !who.is_empty() && p.session.seal(&FromServer::Who(who).encode(), &mut out) {
+                    let _ = self.sock.send_to(&out, p.addr);
+                }
             }
             let room = FromServer::room(others.len()) as u32;
             let end = p.base.wrapping_add(p.out.len() as u32);

@@ -199,6 +199,8 @@ var waters := {}                  # column (Vector2i) -> the MeshInstance3D of i
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
+var me_name := ""                 # what the player is called and looks like, as chosen on the first screen
+var me_look := PackedByteArray()  # (`voxel_start.gd`; `TerrainFigure.CHOICES`)
 var join_asked := ""            # set before it enters the tree: a server to join, as the start screen gives it
 var square_asked := false        # set before it enters the tree: the old 256 m square in place of the country
 var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
@@ -1421,7 +1423,7 @@ func _make_body() -> void:
 
 	# What stands in for the player's figure in third person.
 	# The player's own figure: seen in third person, and through their own eyes only by its shadow.
-	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30))
+	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
 	body.shadow_only(true)
 	add_child(body)
 
@@ -3521,6 +3523,8 @@ func _together() -> void:
 		if not queue.is_empty():
 			return
 		var wrong: String = terrain.join(net["server"], net["key"], net["identity"])
+		if wrong == "" and (me_name != "" or me_look.size() > 0):
+			terrain.set_face(me_name, me_look)
 		if wrong != "":
 			net = {"stage": "lost", "why": wrong}
 			_say_stage()
@@ -3647,6 +3651,17 @@ func _show_others(now: Array) -> void:
 		if not people.has(id):
 			people[id] = _make_person(id)
 		var who: Node3D = people[id]
+		# Who they are comes apart from where they are, a moment later, and they may change it.
+		if o.has("look") and who.get_meta("look", null) != o["look"]:
+			who.set_meta("look", o["look"])
+			var was := who.get_node("Body")
+			who.remove_child(was)
+			was.queue_free()
+			var as_chosen := TerrainFigure.new(STAND, Color.from_hsv(fmod(id * 0.381 + 0.65, 1.0), 0.42, 0.34), o["look"])
+			as_chosen.name = "Body"
+			who.add_child(as_chosen)
+		if o.get("name", "") != "":
+			(who.get_node("Name") as Label3D).text = o["name"]
 		var tall := CROUCH if o["crouching"] else STAND
 		# Nothing says how they move but where they are from one telling to the next: how fast over the ground,
 		# and whether there is ground or water under them.

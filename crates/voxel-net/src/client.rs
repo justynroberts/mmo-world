@@ -1,10 +1,10 @@
 //! One player's end: steps its own body at once, and makes the changes to the ground the server says were made.
 
-use crate::msg::{pitch_of, yaw_of, Frame, FromClient, FromServer, Input, Op, Other, State, FELL, INPUTS_MOST};
+use crate::msg::{pitch_of, yaw_of, Face, Frame, FromClient, FromServer, Input, Op, Other, State, FELL, INPUTS_MOST};
 use crate::{content_hash, DT, HZ};
 use proto::secure::{ClientHs, HsError, Session};
 use proto::wire::{kind, reject};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use terrain::body::{Body, Felt, Place, Pool};
@@ -63,6 +63,9 @@ pub struct Client {
     pub id: u16,
     steps: u32,
     heard: u32,
+    /// Who we are to look at, to be told to the server, and who it says the others are.
+    pub me: Option<Face>,
+    pub faces: HashMap<u16, Face>,
     /// What was done to the ground near us: how much of it has come, what of that is not yet a whole part, and
     /// what came before its turn.
     have: u32,
@@ -108,6 +111,8 @@ impl Client {
             id: 0,
             steps: 0,
             heard: 0,
+            me: None,
+            faces: HashMap::new(),
             have: 0,
             buf: Vec::new(),
             early: BTreeMap::new(),
@@ -137,6 +142,11 @@ impl Client {
         self.listen(w, pool, rocks, top, &mut news);
         if self.steps - self.heard > LOST_AFTER {
             self.lose(if self.session.is_some() { "the server has gone quiet" } else { "no answer from the server" });
+        }
+        if self.session.is_some() && self.steps % HZ == 7 {
+            if let Some(me) = self.me.clone() {
+                self.send(&FromClient::Me(me));
+            }
         }
         match self.stage {
             Stage::Joining if self.steps % (HZ / 4) == 1 => {
@@ -309,7 +319,13 @@ impl Client {
                 (Some(&kind::DATA), Some(s)) => {
                     let Some(m) = s.open(pkt, &mut plain).and_then(FromServer::decode) else { continue };
                     self.heard = self.steps;
-                    let FromServer::State(s) = m;
+                    let s = match m {
+                        FromServer::State(s) => s,
+                        FromServer::Who(all) => {
+                            self.faces.extend(all);
+                            continue;
+                        }
+                    };
                     if !matches!(self.stage, Stage::Loading(_) | Stage::Playing) {
                         continue;
                     }

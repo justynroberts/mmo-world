@@ -533,6 +533,17 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**A name and a look of one's own (2026-12-30).** The first screen asks a name and shows the player as others
+will see them, with what may be chosen: man or woman, six cloths, five skins, five hairs (`voxel_start.gd`,
+kept in `user://voxel.me`; `TerrainFigure.CHOICES`). It goes to the server as a message of its own
+(`voxel_net::msg` `Me`: a `Face` of a name of at most 20 bytes, made fit to show, and four bytes of look),
+said again every second since one may be lost; the server keeps the latest and tells each player who those
+near them are twice a second (`Who`, by number, apart from where they are). Both are new kinds of message
+that an older end takes no notice of, so old and new clients and servers still play together: an old server
+only leaves everybody "Player N" in a look by their number, as before. Nothing of it is kept by the server
+between visits: the client says it each time. Seen with two players against a server here: each saw the
+other's name over the other's head and their chosen look. The player's own name is not shown to themselves.
+
 **The sky's light, half the size (2026-12-30).** The game's own script costs under a millisecond of its own
 time, yet a frame with it running was 1.2 to 1.4 ms longer than with it stopped: the hours going by make the
 sky's light (what colours the shade and gleams on ore) be made again a little every frame, and at the size it
