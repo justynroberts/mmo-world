@@ -533,6 +533,13 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**A moment's grace after a change of size (2026-12-30).** A second run like the last: the whole picture for
+the first 92 seconds, every frame on the beat; then somebody came back to the machine (the window unseen
+for 82 s of the rest, so the run says nothing as a whole), and the size went 0.91, 0.87, and a second later
+0.75. That last step answered the stumble the step before it had made: changing the size is itself a few
+frames of 18 to 33 ms. `_govern` now goes by nothing for a second and a half after any change
+(`gov_settle`); a step up's trial second begins after it. Not yet seen in a run.
+
 **No rock at the lip of a hole (2026-12-30).** A hole dug in a meadow showed a band of grey rock round its lip:
 the ground shader bares steep turf to stones and then rock, right for a cliff and wrong for turf over earth.
 It now bares to rock only where the ground there has rock in it (the land's own cover puts rock on anything

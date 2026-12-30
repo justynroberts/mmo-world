@@ -146,6 +146,7 @@ var glare := 0.0                  # how much the low sun makes of them: most nea
 var governed := true              # resolution follows the frame rate
 var gov_scale := 1.0
 var gov_worst := 0.0
+var gov_settle := 0.0
 var gov_dots := 0.0               # how many dots the window had when the governor last set its start
 var gov_t := 0.0
 var gov_n := 0
@@ -2850,6 +2851,15 @@ func _govern(delta: float) -> void:
 		gov_t = 0.0
 		gov_n = 0
 		return
+	# Changing the size is itself a few slow frames (new pictures to draw into): a step down at 108 s was
+	# followed a second later by another of 0.12, for the stumble the first one made. Nothing is gone by for a
+	# moment after a change.
+	if gov_settle > 0.0:
+		gov_settle -= delta
+		gov_t = 0.0
+		gov_n = 0
+		gov_worst = 0.0
+		return
 	gov_t += delta
 	gov_n += 1
 	gov_worst = maxf(gov_worst, delta)
@@ -2973,6 +2983,8 @@ func _draw_at(share: float) -> void:
 	var top := _gov_top()
 	if top > 0.99 and share < SMOOTH_FROM - 0.001 and share > SHARP_TO + 0.001:
 		share = SMOOTH_FROM if share > gov_scale else SHARP_TO
+	if absf(share - gov_scale) > 0.001:
+		gov_settle = 1.5
 	gov_scale = share
 	var vp := get_viewport()
 	# Sharpened up to size by the machine's own scaler where there is one (Apple's is a little quicker than FSR
