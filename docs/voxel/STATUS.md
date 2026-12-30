@@ -431,6 +431,9 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   Tried with made-up frame times (`steady.gd` in the scratchpad: cured, not cured, too few to matter, each
   as meant). Not yet seen to settle in a live run: the runs after it was written had the owner at the
   machine, windows over the game for 110 and 222 s of 300 and the load at 13.
+  A fifth run, the window in sight throughout and the load at 15 to 18 (another program's work): 0.50
+  from the first minute on, **4 of 15,298 frames late, none over 30 ms**. So the five runs at the panel's
+  every dot had 43, 205, 193, (disturbed) and 4 late: what makes the difference is not the load figure.
 - **The built-in screen, taken apart again the same day** (whole screen at 0.64, sync off, 15.4 ms): the
   script is free (stopped, the frame takes as long: the graphics card is what is waited for). 2.8 ms is there
   with no 3D at all, sharpening 1.9, the sky 0.6, FXAA 0.9, sun shadows 1.1, fog 0.6, the sky's light
