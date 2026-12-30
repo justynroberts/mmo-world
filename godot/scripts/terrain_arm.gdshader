@@ -24,7 +24,7 @@ void fragment() {
 	}
 	// (So near the eye and so large in the picture, skin as bright as it is on a figure far off glares.)
 	vec3 as_made = texture(albedo_tex, UV).rgb * tint.rgb;
-	ALBEDO = mix(vec3(dot(as_made, vec3(0.3, 0.6, 0.1))), as_made, 0.8) * 0.72;
+	ALBEDO = mix(vec3(dot(as_made, vec3(0.3, 0.6, 0.1))), as_made, 0.62) * 0.64;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	ROUGHNESS = 0.75;
 }
