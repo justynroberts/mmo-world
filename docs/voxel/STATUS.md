@@ -527,7 +527,7 @@ is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noo
 `dist/mmo-world-windows.zip` (cross-built, not signed, never run on Windows). The packaged game opens on a
 start screen (`godot/voxel_start.tscn`, `scripts/voxel_start.gd`: play alone, or a server's address to join,
 kept in `user://voxel.server`; its look is the HUD's own ink, gold and Alegreya), which hands
-`join_asked` to `terrain_demo.gd`; `-- --join HOST` or `--alone` passes it over. The presets are
+`join_asked` to `terrain_demo.gd` (a server that does not answer says so after 12 s, and Enter goes back to the start screen); `-- --join HOST` or `--alone` passes it over. The presets are
 "Voxel macOS" and "Voxel Windows" (feature `voxel`, by which `run/main_scene.voxel` is the start screen).
 Needs Godot's export templates for the same version. The Mac app unpacked: Gatekeeper accepts it, it opens
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be

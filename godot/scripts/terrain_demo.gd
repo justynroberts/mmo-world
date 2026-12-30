@@ -3522,6 +3522,8 @@ func _together() -> void:
 			net = {"stage": "lost", "why": wrong}
 			_say_stage()
 	if net["stage"] == "lost":
+		if join_asked != "" and Input.is_key_pressed(KEY_ENTER):
+			_back_to_start()
 		return
 	_chop_along()
 	net = terrain.net_step(_keys(), yaw, pitch, brush, fill_with, _rocks_near() if country else PackedVector4Array())
@@ -3595,6 +3597,11 @@ func _fell_there(f: Dictionary) -> void:
 	if far < 90.0:
 		_play(fall_sound, -4.0 - far * 0.25, clampf(1.0 / sqrt(tree["size"]), 0.8, 1.25))
 
+func _back_to_start() -> void:
+	# From a server that could not be reached, or was lost: the start screen again, to give another.
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file.call_deferred("res://voxel_start.tscn")
+
 func _say_stage() -> void:
 	match net["stage"]:
 		"waiting":
@@ -3604,7 +3611,10 @@ func _say_stage() -> void:
 		"loading":
 			notice.text = "Fetching what has been dug: %d%%" % int(net["loaded"] * 100.0)
 		"lost":
-			notice.text = "Not connected: %s.\nStart again to rejoin." % net["why"]
+			if join_asked != "":
+				notice.text = "Not connected: %s.\nPress Enter to go back and try again." % net["why"]
+			else:
+				notice.text = "Not connected: %s.\nStart again to rejoin." % net["why"]
 		_:
 			notice.text = ""
 
