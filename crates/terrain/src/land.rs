@@ -173,6 +173,13 @@ impl Land {
         if let Some(w) = self.water(x, y) {
             return Some(w);
         }
+        // A river's too, a little way out from its edge: its sheet then ends in the bank and not in a row of
+        // squares' corners.
+        if let Some(r) = self.water.river(x, y) {
+            if r.far < r.wide * 0.5 + 2.5 && self.height(x, y) < r.level + BANK {
+                return Some((r.level, r.way));
+            }
+        }
         match self.water.still(x, y) {
             Some((level, wet)) if wet != crate::hydro::Wet::Sea && self.height(x, y) < level + BANK => Some((level, [0.0, 0.0])),
             _ => None,
