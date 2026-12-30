@@ -533,6 +533,15 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**Looked for more of the frame, and what was not there (2026-12-30).** All switched back and forth within one
+run at 1920x1080, sync off, a frame about 14.3 ms. A frame with nothing in it at all (no game, no 3D, no
+HUD) is 3.9 ms here, so the picture is about 10.5. Triangles are not what costs: the small plants and grass
+are over half of the 1.1 million in a frame and cost 0.2 ms; it is pixels. Smoothing (FXAA) 1.05 ms, the
+eyes' adjusting to light (auto exposure) 0.5, glow 0.1 to 0.3: each could go only by changing the picture.
+Not worth doing, so not to be tried again: sharper-at-a-slant texture reading from 4x to 2x gives 0.15 ms
+and off 0.4 with the ground blurred; drawing the ground after the grass and trees, or the far land last,
+gives nothing (this chip throws away hidden solid pixels itself, and the ground's shader never discards).
+
 **The hand on the pick is the player's own (2026-12-30).** Through one's own eyes the hand was four rings and
 a ball. Now a copy of the player's figure, as chosen, stands unseen where its right hand closes on the pick
 (as it stands at the start of the swing, both hands shut round a handle): the handle goes through the ring
