@@ -422,6 +422,15 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   on, load 5 to 8: before, 0.41-0.46 with 5 of 15,272 frames late; after, **0.50 throughout (the panel's
   own 1920x1050, never sent down), 43 of 15,300 late (0.3%), one over 30 ms**. With the sync off the
   same picture takes 14.7 to 15.0 ms (0.46: 13.3 to 13.9).
+- **Sixty on average is not steady, and the governor now goes by late frames too.** Two more of those
+  five-minute runs on the monitor had 205 and 193 of 15,300 frames late at the panel's every dot (one in
+  75; the first run's 43 was the best of three): the average never fell under 57, so nothing sent the
+  size down. With the sync on, more than one frame in 150 late over twenty seconds now takes the size a
+  small step down (0.04) for ten minutes; if that does not halve the late frames the step is taken back
+  and lateness is not gone by again on that screen (the built-in one misses beats with nothing drawn).
+  Tried with made-up frame times (`steady.gd` in the scratchpad: cured, not cured, too few to matter, each
+  as meant). Not yet seen to settle in a live run: the runs after it was written had the owner at the
+  machine, windows over the game for 110 and 222 s of 300 and the load at 13.
 - **The built-in screen, taken apart again the same day** (whole screen at 0.64, sync off, 15.4 ms): the
   script is free (stopped, the frame takes as long: the graphics card is what is waited for). 2.8 ms is there
   with no 3D at all, sharpening 1.9, the sky 0.6, FXAA 0.9, sun shadows 1.1, fog 0.6, the sky's light

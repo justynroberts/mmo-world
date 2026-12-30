@@ -153,6 +153,12 @@ var gov_cap_for := 0.0
 var gov_hold := 60.0              # how long a size that proved too much is kept away from: longer each time it proves so again
 var gov_up_ago := 1000.0          # seconds since it last went up a step
 var gov_top := 1.0                # the most of the window worth drawing on the screen it is on
+const STEADY_STEP := 0.04
+var gov_late_t := 0.0
+var gov_late_n := 0
+var gov_late := 0
+var gov_late_was := 0.0           # the share of frames late before a step down for steadiness
+var gov_steady := 0               # 0 watching for late frames, 1 a step down on trial, -1 this screen misses beats by itself
 var gov_unseen := 0               # seconds the picture was not being shown, to report
 var blades := 0
 
@@ -2754,6 +2760,11 @@ func _govern(delta: float) -> void:
 		return
 	gov_t += delta
 	gov_n += 1
+	# Frames that missed the screen's beat, counted over twenty seconds (see below).
+	gov_late_t += delta
+	gov_late_n += 1
+	if delta > 1.25 / maxf(DisplayServer.screen_get_refresh_rate(), 30.0):
+		gov_late += 1
 	if gov_t < 1.0:
 		return
 	var fps := gov_n / gov_t
@@ -2774,6 +2785,7 @@ func _govern(delta: float) -> void:
 	if absf(_gov_dots() - gov_dots) > gov_dots * 0.2 or absf(top - gov_top) > 0.01: # or moved to another screen
 		gov_dots = _gov_dots()
 		gov_top = top
+		gov_steady = 0
 		gov_hold = 60.0
 		_draw_at(minf(gov_scale, _gov_start()))
 	if fps < 57.0 and gov_scale > least: # one frame in twenty late is seen
@@ -2798,6 +2810,34 @@ func _govern(delta: float) -> void:
 			_draw_at(minf(top, gov_scale + 0.05))
 			gov_wait = 4.0
 			gov_up_ago = 0.0
+	# Sixty a second on average is not yet steady: at the edge one frame in seventy-five missed the beat (three
+	# five-minute runs on a 1920x1080 monitor at its every dot: 43, 205 and 193 late of 15,300), which is seen.
+	# So with the sync on, more than one frame in 150 late over twenty seconds sends it a small step down, to
+	# stay there ten minutes. But some screens miss beats whatever is drawn (this Mac's own, with an empty
+	# scene, 6 to 18 in a hundred): if the step did not halve the misses it is taken back, and lateness is not
+	# gone by again on that screen.
+	if synced and gov_late_t >= 20.0:
+		var share := float(gov_late) / maxf(gov_late_n, 1.0)
+		if gov_steady == 1:
+			if share > gov_late_was * 0.5:
+				_draw_at(minf(top, gov_scale + STEADY_STEP))
+				gov_steady = -1
+				gov_cap_for = 0.0
+			else:
+				gov_steady = 0
+		elif gov_steady == 0 and share > 1.0 / 150.0 and gov_scale > least and fps >= 57.0:
+			gov_late_was = share
+			gov_steady = 1
+			_draw_at(maxf(least, gov_scale - STEADY_STEP))
+			gov_cap = gov_scale
+			gov_cap_for = 600.0
+		gov_late_t = 0.0
+		gov_late_n = 0
+		gov_late = 0
+	elif not synced:
+		gov_late_t = 0.0
+		gov_late_n = 0
+		gov_late = 0
 	gov_t = 0.0
 	gov_n = 0
 
