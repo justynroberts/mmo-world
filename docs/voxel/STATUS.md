@@ -533,6 +533,12 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**No rock at the lip of a hole (2026-12-30).** A hole dug in a meadow showed a band of grey rock round its lip:
+the ground shader bares steep turf to stones and then rock, right for a cliff and wrong for turf over earth.
+It now bares to rock only where the ground there has rock in it (the land's own cover puts rock on anything
+steeper than about 42 degrees, so cliffs are as they were), and to earth otherwise (`terrain_pbr.gdshader`,
+`rocky`). Seen before and after on a pit dug in a fresh world.
+
 **A little under the whole picture, smoothed and not sharpened (2026-12-30).** Stepping from the whole picture
 down to nine tenths each way bought almost nothing: Apple's sharpener (MetalFX spatial) costs about 1.1 ms
 a frame at 1920x1080, beside 1.7 saved by drawing a fifth fewer dots. Switched within one run (a busy
@@ -1064,8 +1070,6 @@ the full house took 1.7 MB and 11 seconds).
 
 - With the weather and the running day the bake-in at 1280x720 holds 75-82 fps (1 slow frame in 11,129)
   against about 100 before, measured on a busy machine; where the difference goes is not fully found.
-- A fresh dig in turf shows a thin band of rock at its lip: the shader's rule that grass gives way
-  to rock on steep ground is right for cliffs and wrong for a hole.
 - The textures repeat visibly on far hills, and there is no parallax depth.
 - Loose ground forming a roof over a hollow does not fall in.
 - Body and boulder physics are GDScript in the demo, so the server could not run them.

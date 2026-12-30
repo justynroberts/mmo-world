@@ -190,7 +190,12 @@ void fragment() {
 	float steep = smoothstep(0.24, 0.36, 1.0 - n.y + (ragged - 0.5) * 0.24);
 	float slip = w.r * steep;
 	float stones = slip * (1.0 - smoothstep(0.45, 0.9, steep)) + w.g * smoothstep(0.42, 0.62, m) * 0.8;
-	w.b += slip * smoothstep(0.45, 0.9, steep);
+	// To rock only where the ground there is rock: a cliff's turf ends on its stone, but the lip of a hole dug in
+	// a meadow is turf over earth, and showed a band of grey rock that was never there.
+	float rocky = smoothstep(0.02, 0.2, w.b);
+	float bared = slip * smoothstep(0.45, 0.9, steep);
+	w.b += bared * rocky;
+	w.g += bared * (1.0 - rocky);
 	w.r -= slip;
 	w.g *= 1.0 - smoothstep(0.42, 0.62, m) * 0.8;
 	// Between turf and sand lies a strip of earth and stones.
