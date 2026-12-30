@@ -547,6 +547,8 @@ eyes' adjusting to light (auto exposure) 0.5, glow 0.1 to 0.3: each could go onl
 Not worth doing, so not to be tried again: sharper-at-a-slant texture reading from 4x to 2x gives 0.15 ms
 and off 0.4 with the ground blurred; drawing the ground after the grass and trees, or the far land last,
 gives nothing (this chip throws away hidden solid pixels itself, and the ground's shader never discards).
+Nor is any one kind of thing dear as a caster of shadows: with the small plants, the trees or the ground
+casting none, a frame was 0.1 to 0.25 ms shorter each (on a busy machine, 22 ms a frame: within the noise).
 
 **The hand on the pick is the player's own (2026-12-30).** Through one's own eyes the hand was four rings and
 a ball. Now a copy of the player's figure, as chosen, stands unseen where its right hand closes on the pick
