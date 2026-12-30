@@ -4026,68 +4026,8 @@ func _held(delta: float) -> void:
 			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			(part as MeshInstance3D).extra_cull_margin = 4.0
 		held.add_child(tool)
-		# The hand that holds it, and the sleeve behind: their own skin and their own tunic.
-		var skin := StandardMaterial3D.new()
-		skin.albedo_color = Color(0.62, 0.44, 0.36) * body.skin_colour
-		skin.roughness = 0.6
-		var sleeve := StandardMaterial3D.new()
-		sleeve.albedo_color = body.sleeve_colour
-		sleeve.roughness = 0.95
-		# A hand, not a ball: four fingers curled round the handle, the back of the hand behind them, a thumb
-		# laid across. Plain shapes still, but they read as a grip.
-		var finger := TorusMesh.new()
-		finger.inner_radius = 0.014
-		finger.outer_radius = 0.037
-		finger.rings = 14
-		finger.ring_segments = 8
-		for k in 4:
-			var one := MeshInstance3D.new()
-			one.mesh = finger
-			one.material_override = skin
-			one.position = Vector3(0.0, 0.034 + k * 0.024, 0.0)
-			one.scale = Vector3(1.0 - k * 0.04, 1.0, 1.0 - k * 0.04)
-			one.rotation_degrees = Vector3(4.0 - k * 2.0, 0.0, 3.0)
-			one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			held.add_child(one)
-		var back := MeshInstance3D.new()
-		var knuckles := SphereMesh.new()
-		knuckles.radius = 0.04
-		knuckles.height = 0.08
-		knuckles.radial_segments = 12
-		knuckles.rings = 6
-		back.mesh = knuckles
-		back.material_override = skin
-		back.scale = Vector3(0.95, 1.25, 0.7)
-		back.position = Vector3(0.006, 0.066, 0.03)
-		back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		held.add_child(back)
-		var thumb := MeshInstance3D.new()
-		var joint := CapsuleMesh.new()
-		joint.radius = 0.0125
-		joint.height = 0.07
-		joint.radial_segments = 8
-		joint.rings = 3
-		thumb.mesh = joint
-		thumb.material_override = skin
-		thumb.position = Vector3(-0.026, 0.094, -0.014)
-		thumb.rotation_degrees = Vector3(20.0, 0.0, 62.0)
-		thumb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		held.add_child(thumb)
-		var arm := MeshInstance3D.new()
-		var fore := CapsuleMesh.new()
-		fore.radius = 0.04
-		fore.height = 0.62
-		fore.radial_segments = 10
-		fore.rings = 3
-		arm.mesh = fore
-		arm.material_override = sleeve
-		var along := Vector3(0.22, -0.62, 0.75).normalized()
-		arm.position = Vector3(0.0, 0.07, 0.0) + along * 0.34
-		arm.basis = Basis(Quaternion(Vector3.UP, along))
-		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arm.extra_cull_margin = 4.0
-		held.add_child(arm)
 		camera.add_child(held)
+		_held_arm(tool)
 	held.visible = not third_person and not swimming and not underwater
 	if not held.visible:
 		return
@@ -4113,6 +4053,80 @@ func _held(delta: float) -> void:
 	held.scale = Vector3.ONE * HELD_NEAR
 	held.position = (Vector3(0.44, -0.27, -0.38) + step) * HELD_NEAR
 	held.rotation_degrees = Vector3(held_tilt, 0.0, -7.0)
+
+var arm_turn := -1.0 # degrees round the handle the arm comes from; under 0, whichever lies best (tools try others)
+var arm_up := 0.38   # how far up the handle from the butt the hand is
+var arm_clip_at := 0.0
+
+## The hand on the pick and the forearm behind it: the player's own body, as others see it, stood so that the
+## hand it holds a pick in is on this one, and only that forearm and hand of it drawn (`terrain_arm.gdshader`).
+func _held_arm(tool: Node3D) -> void:
+	var was := held.get_node_or_null("Arm")
+	if was != null:
+		held.remove_child(was)
+		was.queue_free()
+	var fig := TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
+	fig.name = "Arm"
+	fig.pick.visible = false
+	held.add_child(fig)
+	# As it stands with the pick raised to strike: both hands closed round a handle.
+	fig.player.play(TerrainFigure.DIG)
+	fig.player.seek(arm_clip_at, true)
+	fig.player.pause()
+	var bones := fig.find_child("Skeleton3D", true, false) as Skeleton3D
+	var in_fig := fig.global_transform.affine_inverse() * bones.global_transform
+	var hand := in_fig * bones.get_bone_global_pose(bones.find_bone("hand_r"))
+	var elbow := in_fig * bones.get_bone_global_pose(bones.find_bone("lowerarm_r"))
+	# Where a handle lies in a closed hand: through the middle of the ring its middle finger makes, square to
+	# it. This one is held some way up from the butt, and from whichever side (and whichever way up) brings the
+	# forearm in from the bottom right of the picture.
+	var ring: Array[Vector3] = []
+	for joint in ["middle_01_r", "middle_02_r", "middle_03_r", "middle_04_leaf_r"]:
+		ring.append((in_fig * bones.get_bone_global_pose(bones.find_bone(joint))).origin)
+	var through := (ring[0] + ring[1] + ring[2] + ring[3]) / 4.0
+	var along := (ring[1] - ring[0]).cross(ring[2] - ring[1]).normalized()
+	var from := Vector3(0.22, -0.62, 0.75).normalized()
+	var best := -2.0
+	for way in [1.0, -1.0]:
+		var side: Vector3 = (along * way).cross(Vector3.RIGHT).normalized()
+		var grip := Transform3D(Basis(side, along * way, side.cross(along * way)), through)
+		for deg in (range(0, 360, 5) if arm_turn < 0.0 else [arm_turn]):
+			var up := Transform3D(Basis(Vector3.UP, deg_to_rad(deg)), Vector3(0.0, arm_up, 0.0))
+			var stood: Transform3D = tool.transform * up * grip.affine_inverse()
+			var lies := (stood * elbow.origin - stood * hand.origin).normalized().dot(from)
+			if lies > best:
+				best = lies
+				fig.transform = stood
+	var paint: Shader = load("res://scripts/terrain_arm.gdshader")
+	for part in fig.meshes:
+		var what := String(part.name)
+		if what.contains("Legs") or what.contains("Feet") or what.contains("Hair") or what.contains("Eye") or part.skin == null:
+			part.visible = false
+			continue
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.extra_cull_margin = 8.0
+		# The bones of that forearm and hand, as this mesh numbers them: they come together.
+		var lo := 1000
+		var hi := -1
+		for b in part.skin.get_bind_count():
+			var named := String(part.skin.get_bind_name(b))
+			if named == "":
+				named = bones.get_bone_name(part.skin.get_bind_bone(b))
+			if named.ends_with("_r") and not (named.contains("clavicle") or named.contains("upperarm") or named.contains("thigh") or named.contains("calf") or named.contains("foot") or named.contains("ball")):
+				lo = mini(lo, b)
+				hi = maxi(hi, b)
+		for k in part.mesh.get_surface_count():
+			var as_worn := part.get_surface_override_material(k) as BaseMaterial3D
+			if as_worn == null:
+				continue
+			var mine := ShaderMaterial.new()
+			mine.shader = paint
+			mine.set_shader_parameter("albedo_tex", as_worn.albedo_texture)
+			mine.set_shader_parameter("normal_tex", as_worn.normal_texture)
+			mine.set_shader_parameter("tint", as_worn.albedo_color)
+			mine.set_shader_parameter("lo", lo)
+			mine.set_shader_parameter("hi", hi)
+			part.set_surface_override_material(k, mine)
 
 func _under_water() -> void:
 	# With the eyes under, the world is close, green and dull to the ear.

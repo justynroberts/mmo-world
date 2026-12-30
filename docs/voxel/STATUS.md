@@ -533,6 +533,15 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**The hand on the pick is the player's own (2026-12-30).** Through one's own eyes the hand was four rings and
+a ball. Now a copy of the player's figure, as chosen, stands unseen where its right hand closes on the pick
+(as it stands at the start of the swing, both hands shut round a handle): the handle goes through the ring
+its middle finger makes, and it is turned whichever way brings the forearm in from the bottom right
+(`terrain_demo.gd` `_held_arm`). Only what hangs on the bones of that forearm and hand is drawn
+(`terrain_arm.gdshader`, by the weights each corner carries), a little duller than on a figure far off. It
+goes with the pick as it swings. The left hand is not shown. Costs a second figure's corners while in first
+person; not measured.
+
 **With the sync on, after the sky's light (2026-12-30).** Five minutes walking, the window seen throughout,
 other programs running (load 4 to 5). In a 1280x720 window: the whole picture at full scale from start to
 end, 2 of 15,301 beats of the screen missed, 4 frames late. In a 1920x1080 window: 0.85, then 0.81, then 0.63
