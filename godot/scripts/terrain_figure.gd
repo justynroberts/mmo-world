@@ -25,7 +25,7 @@ var clip := ""
 var busy_until := 0.0       # a clip played once (a blow, a landing) has the body until then
 var clock := 0.0
 var was_in_air := false
-var coat: StandardMaterial3D
+var coat: ShaderMaterial
 var pick: Node3D            # in the right hand while it digs
 
 # How the pick sits in the hand: turned and moved so, in the hand bone's own space.
@@ -33,6 +33,26 @@ const PICK_TURN := Vector3(90.0, 0.0, 0.0)
 const PICK_AT := Vector3(0.0, 0.0, 0.0)
 
 static var scene: PackedScene
+static var dressed := {}    # the mannequin's meshes with where each vertex lies on the body written into its colour
+
+# The mesh again, each vertex's colour saying where on the body it was made (the shader is handed vertices already
+# moved by the bones, and cannot tell a sleeve from a boot without).
+static func _dressed(mesh: Mesh) -> Mesh:
+	if dressed.has(mesh):
+		return dressed[mesh]
+	var out := ArrayMesh.new()
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var where := PackedColorArray()
+		where.resize(at.size())
+		for i in at.size():
+			where[i] = Color(clampf(at[i].y / 1.9, 0.0, 1.0), clampf(absf(at[i].x), 0.0, 1.0), clampf(at[i].z + 0.5, 0.0, 1.0))
+		arrays[Mesh.ARRAY_COLOR] = where
+		var flags: int = mesh.surface_get_format(s) & (Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	dressed[mesh] = out
+	return out
 
 func _init(height: float, tint: Color) -> void:
 	if scene == null:
@@ -53,19 +73,21 @@ func _init(height: float, tint: Color) -> void:
 		for name in ROUND:
 			clips.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 	# Its clothes in this person's colour, its joints darker.
-	coat = StandardMaterial3D.new()
-	coat.albedo_color = tint
-	coat.roughness = 0.82
-	var joints := StandardMaterial3D.new()
-	joints.albedo_color = tint.darkened(0.6)
-	joints.roughness = 0.6
+	coat = ShaderMaterial.new()
+	coat.shader = load("res://scripts/terrain_person.gdshader")
+	coat.set_shader_parameter("tint", tint)
+	# Nobody the same: skin and hair by the colour they were given.
+	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
+	coat.set_shader_parameter("skin", Color(0.56, 0.41, 0.33).lerp(Color(0.28, 0.18, 0.13), fposmod(own * 3.0, 1.0) * 0.8))
+	coat.set_shader_parameter("hair", [Color(0.09, 0.06, 0.04), Color(0.25, 0.14, 0.06), Color(0.03, 0.03, 0.03), Color(0.42, 0.30, 0.14), Color(0.35, 0.34, 0.33)][int(own * 11.0) % 5])
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := found as MeshInstance3D
 		meshes.append(part)
 		part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		part.extra_cull_margin = 1.0 # the bones carry it out of the box it was made in
+		part.mesh = _dressed(part.mesh)
 		for s in part.mesh.get_surface_count():
-			part.set_surface_override_material(s, coat if s == 0 else joints)
+			part.set_surface_override_material(s, coat)
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand_r"
 	(model.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(hand)

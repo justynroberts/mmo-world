@@ -504,6 +504,13 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**People wear clothes (2026-12-30).** The trader, and every other player, was the mannequin in one flat
+colour. The same body is now dressed by where on it each part lies: a tunic in the person's own colour
+with a belt and long sleeves, breeches, boots, skin at the hands, neck and head, hair over the crown, the
+skin and hair differing from person to person (`terrain_person.gdshader`). The shader is handed vertices
+the bones have already moved, so `terrain_figure.gd` `_dressed` writes each vertex's place on the body as
+made into its colour, once for all figures. No new model, no new triangles; the face is still blank.
+
 **The stall has a canvas over it (2026-12-30).** The cloth over the trader's stall was a flat red board
 that glowed at noon (the lantern under it burned all day). It is striped canvas hanging slack between the
 posts, stirring a little, the day coming through it (`terrain_cloth.gdshader`), and the lantern is lit only

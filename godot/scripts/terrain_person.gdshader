@@ -1,0 +1,49 @@
+shader_type spatial;
+// A person, from the mannequin: skin, hair, a tunic in their own colour with a belt, breeches and boots, each by
+// where on the body it lies as the body was made (arms out), which `terrain_figure.gd` writes into the vertex
+// colours: red its height over 1.9 m, green how far out from the middle, blue front to back.
+
+uniform vec3 tint : source_color = vec3(0.16, 0.22, 0.18);
+uniform vec3 skin : source_color = vec3(0.55, 0.40, 0.32);
+uniform vec3 hair : source_color = vec3(0.09, 0.06, 0.04);
+global uniform sampler2D noise_map;
+
+varying vec3 made;
+
+void vertex() {
+	made = vec3(COLOR.g, COLOR.r * 1.9, COLOR.b - 0.5);
+}
+
+void fragment() {
+	float out_ = made.x;
+	float up = made.y;
+	float fore = made.z;
+	float n = texture(noise_map, vec2(out_ * 2.3 + fore * 1.7, up * 2.9)).r;
+	float fine = texture(noise_map, vec2(out_ * 17.0 + fore * 13.0, up * 19.0)).r;
+	float trunk = 1.0 - step(0.24, out_);
+	// Breeches, and boots to under the knee.
+	vec3 colour = mix(tint, vec3(0.10, 0.085, 0.07), 0.85) * (0.8 + 0.4 * n);
+	float rough = 0.9;
+	float boots = 1.0 - smoothstep(0.36, 0.38, up + (n - 0.5) * 0.03);
+	colour = mix(colour, vec3(0.045, 0.03, 0.022) * (0.7 + 0.6 * fine), boots);
+	rough = mix(rough, 0.55, boots);
+	// The tunic: over the hips, sleeves to the wrist, its cloth unevenly dyed and creased.
+	float tunic = smoothstep(0.76, 0.79, up + (n - 0.5) * 0.04) * (1.0 - step(0.69, out_));
+	colour = mix(colour, tint * (0.75 + 0.5 * n) * (0.92 + 0.16 * fine), tunic);
+	// A hem and a collar a shade darker, and a belt.
+	colour *= 1.0 - 0.3 * tunic * trunk * (1.0 - smoothstep(0.79, 0.82, up));
+	float belt = trunk * smoothstep(0.985, 0.995, up) * (1.0 - smoothstep(1.045, 1.055, up));
+	colour = mix(colour, vec3(0.10, 0.055, 0.03) * (0.8 + 0.4 * fine), belt);
+	rough = mix(rough, 0.5, belt);
+	// Skin: hands, neck and head.
+	float bare = max(step(0.69, out_), (1.0 - step(0.11, out_)) * smoothstep(1.49, 1.505, up));
+	colour = mix(colour, skin * (0.9 + 0.2 * n), bare);
+	rough = mix(rough, 0.6, bare);
+	// Hair over the top and back of the head.
+	float crown = trunk * smoothstep(1.66, 1.69, up + fore * -0.9 + (fine - 0.5) * 0.03) * step(1.5, up);
+	colour = mix(colour, hair * (0.7 + 0.6 * fine), crown);
+	rough = mix(rough, 0.7, crown);
+	ALBEDO = colour;
+	ROUGHNESS = rough;
+	SPECULAR = 0.3;
+}
