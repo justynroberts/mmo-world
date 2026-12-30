@@ -794,7 +794,7 @@ func _fill() -> void:
 	# whatever is in there with them (a boulder, another player) is as dark as the walls.
 	inside = lerpf(inside, shut, 1.0 - exp(-get_process_delta_time() * 3.0))
 	var traced := env.sdfgi_enabled
-	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside) * lerpf(moon_eye, 1.0, inside)
+	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside) * lerpf(moon_eye, 1.0, inside) / sky_held
 	# Part of it is the colour of the sun come back off the ground, or shade is all the blue of the sky.
 	env.ambient_light_sky_contribution = 1.0 if traced else 1.0 - BOUNCE_SHARE
 	env.ambient_light_color = sun.light_color * Color(1.0, 0.86, 0.66) * (sun.light_energy / 3.4)
@@ -1133,6 +1133,8 @@ func _thunder(far: float) -> void:
 const EYE_OPENS := 2.2
 const EYE_MOON := 2.5
 var moon_eye := 1.0
+const SKY_HELD := 0.65
+var sky_held := 1.0
 
 func _light_air() -> void:
 	# With neither sun nor moon (a storm's cloud at night, the dark of the moon) the land was black on the
@@ -1144,7 +1146,10 @@ func _light_air() -> void:
 	# Under a moon the land takes more of the sky's light, and the sky itself is left as dark as it was: a
 	# moonlit meadow was a black foreground under a lit sky. (`_fill` uses it.)
 	moon_eye = 1.0 + EYE_MOON * (1.0 - smoothstep(0.12, 1.2, lit))
-	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye, 0.05)
+	# With the exposure raised for a low sun (below), the sky toward it went to plain white from the horizon
+	# half way up: the sky is shown that much less bright, and the land given its light back (`_fill`).
+	sky_held = lerpf(1.0, SKY_HELD, pow(air_lit, 0.4) * smoothstep(0.12, 1.2, lit)) if lite else 1.0
+	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye * sky_held, 0.05)
 	if lite:
 		# The Mobile renderer shows a clear noon about 0.6 times as bright as Forward+ does; and where
 		# Forward+ has the mist's volume (low sun, night, weather) that volume is itself full of light, which

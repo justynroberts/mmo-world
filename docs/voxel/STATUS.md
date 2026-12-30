@@ -435,6 +435,12 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   asks whether the window can be drawn (`window_can_draw`) and takes a rate well past the screen's own,
   with the sync on, as not being shown; and it goes up at once (over 70) only with the sync off.
 
+**A low sun's sky is not plain white (2026-12-30).** With the exposure raised for a low sun under the
+Mobile renderer, the sky toward the sun was white from the horizon half way up, at dawn and at golden hour.
+The sky is shown 0.65 times as bright then (`SKY_HELD`) and the land given that light back in `_fill`: cloud
+and colour can be made out in it again. Held to 0.45 the sky was better still, but the haze over the land
+takes its light from the sky and without it the whole picture went orange.
+
 **Lakes far off are level (2026-12-30).** Seen from above the trees for the first time
 (a camera 38 m up, four ways): every lake past the near ground was a stretch of blue dunes, its bed drawn at
 the bed's height in the water's colour. `far_tile` now puts a lake's corners at its surface, level, and the
