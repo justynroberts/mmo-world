@@ -504,6 +504,13 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**A cave is lamplit, and its air is dark (2026-12-30).** Walking into a cave was walking into black with
+a blue murk down the tunnel: nothing said there was a lamp (L), and the haze kept the sky's colour under
+ground, brighter than the rock. Whoever goes under ground now lights their lamp and puts it out coming
+back into the day (`_fill`; L still works it by hand, and a lamp put out by hand stays out until they have
+been out and in again), it reaches a little further (18 m for 14), and the haze under ground is a tenth as
+bright (`HAZE_UNDER`). Warm rock with its beds showing near at hand, dark beyond, daylight at the mouth.
+
 **People wear clothes (2026-12-30).** The trader, and every other player, was the mannequin in one flat
 colour. The same body is now dressed by where on it each part lies: a tunic in the person's own colour
 with a belt and long sleeves, breeches, boots, skin at the hands, neck and head, hair over the crown, the

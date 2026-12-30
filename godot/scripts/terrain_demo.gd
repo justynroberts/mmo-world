@@ -296,6 +296,9 @@ var spent := {}                   # microseconds by part of the game (`_took`)
 var warm: Node3D                  # one of everything, drawn as the game starts (`_warm`)
 var warm_for := 0
 var warm_lamp := false
+var haze_out := Color.BLACK       # the haze's colour out of doors (`_air`), for `_fill` to darken under ground
+var lamp_by_hand := false         # L was pressed where they now stand: it is theirs to work until they come out or go in
+var lamp_in := false              # whether they were under ground when last looked at
 var clock := 0.0                  # seconds on the weather's clock: our own alone, the server's in its world
 var sky_now := {"cloud": 0.0, "rain": 0.0, "wind": 0.3, "mist": 0.0, "fallout": 0.0, "ether": 0.0} # the air as it is shown, easing to what it is
 var sky_set: Array = []           # what the sky's picture was last made with
@@ -678,6 +681,7 @@ func _sun_out() -> void:
 const LOW_MIST := 0.14
 const HAZE_BLUE := 0.32
 const HAZE_NIGHT := 1.7
+const HAZE_UNDER := 0.1  # under ground the air has no sky in it: down a tunnel the haze was a blue murk, brighter than the rock
 const LOW_SUN_SKY := 0.5 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
 const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
@@ -692,6 +696,8 @@ func _air() -> void:
 		env.fog_light_color = haze.lerp(Color(0.40, 0.58, 0.90) * day_light, HAZE_BLUE * smoothstep(0.15, 0.55, sun_high) * (1.0 - grey))
 		# And at night, the lifted night sky's share of light (`EYE_OPENS`), or far trees go darker than they were.
 		env.fog_light_color *= lerpf(HAZE_NIGHT, 1.0, smoothstep(-0.05, 0.08, sun_high))
+		haze_out = env.fog_light_color
+		env.fog_light_color *= lerpf(1.0, HAZE_UNDER, inside)
 		env.fog_aerial_perspective = LOW_SUN_SKY * (1.0 - smoothstep(0.15, 0.4, sun_high)) * smoothstep(-0.1, 0.0, sun_high)
 	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
@@ -820,6 +826,18 @@ func _fill() -> void:
 	# whatever is in there with them (a boulder, another player) is as dark as the walls.
 	inside = lerpf(inside, shut, 1.0 - exp(-get_process_delta_time() * 3.0))
 	var traced := env.sdfgi_enabled
+	# Whoever goes under ground lights their lamp, and puts it out coming back into the day (L is still theirs:
+	# a lamp put out by hand stays out until they have been out and in again). A cave was black, and nothing
+	# said there was a lamp.
+	if lite and not underwater and inside > 0.001:
+		env.fog_light_color = haze_out * lerpf(1.0, HAZE_UNDER, inside)
+	var deep := inside > (0.35 if lamp_in else 0.7)
+	if deep != lamp_in:
+		lamp_in = deep
+		if warm == null or not is_instance_valid(warm):
+			if not lamp_by_hand:
+				lamp.visible = deep and not underwater
+			lamp_by_hand = false
 	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside) * lerpf(moon_eye, 1.0, inside) / sky_held
 	# Part of it is the colour of the sun come back off the ground, or shade is all the blue of the sky.
 	env.ambient_light_sky_contribution = 1.0 if traced else 1.0 - BOUNCE_SHARE
@@ -1398,8 +1416,8 @@ func _make_body() -> void:
 
 	lamp = OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.78, 0.5)
-	lamp.light_energy = 2.2
-	lamp.omni_range = 14.0
+	lamp.light_energy = 2.6
+	lamp.omni_range = 18.0
 	lamp.light_volumetric_fog_energy = 0.15 # or the mist in a cave is all that is seen
 	lamp.shadow_enabled = true
 	lamp.visible = false
@@ -2935,6 +2953,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				third_person = not third_person
 			KEY_L:
 				lamp.visible = not lamp.visible
+				lamp_by_hand = true
 			KEY_G:
 				env.sdfgi_enabled = not env.sdfgi_enabled
 			KEY_F:
