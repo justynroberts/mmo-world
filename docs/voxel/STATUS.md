@@ -522,6 +522,12 @@ than the sky over it. Not the sun's own glint (turned off, the picture was the s
 dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
 is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
 
+**The pick is in the hand (2026-12-30).** Through their own eyes a player saw nothing of themselves: the
+body is drawn only as its shadow. The pick is now held at the right of the view (`_held` in
+`terrain_demo.gd`, the same scanned pick the body carries, hung on the camera), goes a little with the
+step, and swings back and down in time with the body's own swing when they dig. Not in the third-person
+view, swimming or under water. No hands on it yet; it can pass into a wall stood close to.
+
 **Lamplight is not orange paint (2026-12-30).** A dug chamber by lamplight was orange from wall to wall:
 a warm lamp on warm rock at the day's raised colour. The lamp is a paler flame and under ground the
 picture keeps 0.95 of its colour (`LAMP_COLOUR`), not 1.2: brown rock with its beds, an ochre floor. The

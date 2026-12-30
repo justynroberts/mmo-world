@@ -3977,6 +3977,47 @@ func _camera() -> void:
 	body.rotation.y = yaw
 	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing)
 	lamp.position = eye + look * 0.3 + Vector3.UP * 0.1
+	_held(get_process_delta_time())
+
+# The pick as its owner sees it: in the hand at the edge of the view, swung when they dig. Through their own eyes
+# there was nothing of them in the picture at all.
+var held: Node3D
+var held_tilt := HELD_REST
+var held_sway := 0.0
+const HELD_REST := -52.0
+
+func _held(delta: float) -> void:
+	if held == null:
+		held = Node3D.new()
+		var tool := TerrainFigure._make_pick()
+		tool.rotation_degrees.y = 90.0 # its head fore and aft, as it is swung
+		for part: Node in tool.find_children("*", "MeshInstance3D", true, false):
+			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			(part as MeshInstance3D).extra_cull_margin = 4.0
+		held.add_child(tool)
+		camera.add_child(held)
+	held.visible = not third_person and not swimming and not underwater
+	if not held.visible:
+		return
+	# The swing: back over the shoulder, down hard, and up again, in time with the body's own.
+	var want := HELD_REST
+	if body.pick.visible and body.clock < body.busy_until:
+		var whole: float = body.player.get_animation(TerrainFigure.DIG).length / float(TerrainFigure.HASTE[TerrainFigure.DIG]) * 0.85
+		var t := clampf(1.0 - (body.busy_until - body.clock) / whole, 0.0, 1.0)
+		if t < 0.38:
+			want = lerpf(HELD_REST, 12.0, smoothstep(0.0, 0.38, t))
+		elif t < 0.52:
+			want = lerpf(12.0, -112.0, (t - 0.38) / 0.14)
+		else:
+			want = lerpf(-112.0, HELD_REST, smoothstep(0.52, 1.0, t))
+		held_tilt = want
+	else:
+		held_tilt = lerpf(held_tilt, want, 1.0 - exp(-delta * 10.0))
+	# It goes with the step, a little.
+	held_sway += delta * Vector2(vel.x, vel.z).length() * 1.6
+	var step := Vector3(sin(held_sway) * 0.012, absf(cos(held_sway)) * 0.012, 0.0) if on_ground else Vector3.ZERO
+	held.position = Vector3(0.40, -0.60, -0.36) + step
+	held.rotation_degrees = Vector3(held_tilt, 0.0, -7.0)
 
 func _under_water() -> void:
 	# With the eyes under, the world is close, green and dull to the ear.
