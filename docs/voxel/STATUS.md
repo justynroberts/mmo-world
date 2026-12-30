@@ -544,9 +544,10 @@ same way (one mottle for level ground, no rubble noise away from a roof) made no
 **A server away from home (2026-12-30).** `Dockerfile.voxel` and `docker-compose.voxel.yml` run `voxel-server`
 by itself (UDP 7870 published, its key and world in the `/data` volume; `VOXEL_ARGS` adds flags). On Coolify
 it is the app `mmo-world`, apart from Hibernia's `mmo-engine` (its own container, volume and port), built
-from this repository's `main`. It runs, but nobody outside can reach it until the host's upstream cloud
-firewall lets UDP 7870 in (it allows 80, 443 and 7607): joined from a home link it gave no answer. Then the
-address for the start screen is `voxel.apps.fintonlabs.com`.
+from this repository's `main`. The host's upstream cloud firewall lets no UDP in but 7777, which was Hibernia's: Hibernia's app is stopped
+(its owner's choice, 2026-12-30; it deploys itself on a push to `mmo-engine`, and would then want the port
+back) and this one publishes 7777 (`VOXEL_PORT`). Joined from a home link: playing in 2 s. The address for
+the start screen is `voxel.apps.fintonlabs.com:7777`, which the builds of that day have filled in.
 
 **Timed again after the day's look changes (2026-12-30).** The bench at 1080p, the start of the day against
 now, twice each in both orders: 14.6, 12.8, 14.3, 18.1 ms before and 18.1, 13.4, 13.2, 16.2 after, on a
