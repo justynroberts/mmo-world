@@ -1,0 +1,17 @@
+# The voxel world's server (crates/voxel-net), by itself: UDP 7870, its world and key kept in /data.
+FROM rust:1-slim AS build
+ENV CARGO_BUILD_JOBS=2
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+RUN cargo build --release -p voxel-net
+
+FROM debian:stable-slim
+RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 app && mkdir /data && chown app /data
+COPY --from=build /src/target/release/voxel-server /usr/local/bin/
+USER app
+WORKDIR /data
+VOLUME /data
+EXPOSE 7870/udp
+ENTRYPOINT ["voxel-server", "--listen", "0.0.0.0:7870", "--key", "/data/voxel.key", "--world", "/data/voxel.country"]

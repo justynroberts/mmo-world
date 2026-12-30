@@ -1,0 +1,21 @@
+# The voxel world's server on Coolify (or anywhere with Docker): UDP 7870 published, nothing over HTTP.
+# Players give the host's address in the game's start screen. VOXEL_ARGS adds flags (--most 64, --free).
+services:
+  voxel:
+    build:
+      context: .
+      dockerfile: Dockerfile.voxel
+    command: ${VOXEL_ARGS:-}
+    ports:
+      - "7870:7870/udp"
+    volumes:
+      - voxel-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q voxel-server /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+volumes:
+  voxel-data:
