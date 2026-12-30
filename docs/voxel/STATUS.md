@@ -533,6 +533,14 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**Where a frame goes (2026-12-30).** Each part switched off and on in turn within one run (twelve spells of
+1.2 s each way, so the machine's own wandering cancels; the bench's one-after-another numbers do not), at
+1920x1080 with the sync off, about 15.5 ms a frame: the ground's shader 2.3 ms, trees 1.7, water 1.0, shadows
+1.0, FXAA 0.9, grass 0.5, the far land 0.4, glow 0.2, the finish 0.1, rays and motes nothing. That is 8 ms; the
+rest was not divided (sky, rocks, flowers, people, the game's own work). A leaner ground shader tried the
+same way (one mottle for level ground, no rubble noise away from a roof) made no difference (16.1 against
+16.3) and was not kept. Nothing here is one large waste: what is left is many small things.
+
 **A server away from home (2026-12-30).** `Dockerfile.voxel` and `docker-compose.voxel.yml` run `voxel-server`
 by itself (UDP 7870 published, its key and world in the `/data` volume; `VOXEL_ARGS` adds flags). On Coolify
 it is the app `mmo-world`, apart from Hibernia's `mmo-engine` (its own container, volume and port), built
