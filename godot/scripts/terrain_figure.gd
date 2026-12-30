@@ -6,8 +6,8 @@ extends Node3D
 
 const MODEL := "res://models/people/mannequin.glb"
 const MOVES := "res://models/people/moves_1.res"
-const BODY := "res://models/people/male.glb"
-const OUTFIT := "res://models/people/Male_Peasant.gltf"
+const BODIES := ["res://models/people/male.glb", "res://models/people/female.glb"]
+const OUTFITS := ["res://models/people/Male_Peasant.gltf", "res://models/people/Female_Peasant.gltf"]
 const CLOTHS := ["res://models/people/T_Peasant_BaseColor.png", "res://models/people/T_Peasant_2_BaseColor.png", "res://models/people/T_Peasant_3_BaseColor.png"]
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle"]
 const TALL := 1.83          # the mannequin's own height, in metres
@@ -37,8 +37,8 @@ const PICK_TURN := Vector3(90.0, 0.0, 0.0)
 const PICK_AT := Vector3(0.0, 0.0, 0.0)
 
 static var scene: PackedScene
-static var body_scene: PackedScene   # the man, and what he wears (`models/people/README.md`)
-static var outfit_scene: PackedScene
+static var body_scenes: Array = []    # a man and a woman, and what each wears (`models/people/README.md`)
+static var outfit_scenes: Array = []
 static var cloths: Array = []         # the outfit's cloth, in its three colours
 
 # The mesh again, each vertex's colour saying where on the body it was made (the shader is handed vertices already
@@ -61,11 +61,14 @@ func _init(height: float, tint: Color) -> void:
 				clips.add_animation(name, more.get_animation(name))
 		for name in ROUND:
 			clips.get_animation(name).loop_mode = Animation.LOOP_LINEAR
-	# The mannequin is only the bones and the clips. On them goes a man (Quaternius' base character, of the same
-	# skeleton) and a peasant's clothes over him: the bones take his proportions, and his parts are hung on them.
-	if body_scene == null:
-		body_scene = load(BODY)
-		outfit_scene = load(OUTFIT)
+	# The mannequin is only the bones and the clips. On them goes a man or a woman (Quaternius' base characters, of
+	# the same skeleton) and a peasant's clothes over them: the bones take their proportions, and their parts are
+	# hung on them.
+	if body_scenes.is_empty():
+		for file in BODIES:
+			body_scenes.append(load(file))
+		for file in OUTFITS:
+			outfit_scenes.append(load(file))
 		for file in CLOTHS:
 			cloths.append(load(file))
 	var bones := model.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -75,11 +78,13 @@ func _init(height: float, tint: Color) -> void:
 	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
 	skin_colour = Color(1.0, 1.0, 1.0).lerp(Color(0.42, 0.33, 0.29), fposmod(own * 3.0, 1.0) * 0.85)
 	var hair: Color = [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7)][int(own * 11.0) % 5]
-	var cloth: Texture2D = cloths[int(own * 17.0) % cloths.size()]
+	var which := int(own * 23.0) % body_scenes.size()
+	# (Her hose in the paler cloths is the colour of skin, and reads as none: she has the first.)
+	var cloth: Texture2D = cloths[int(own * 17.0) % cloths.size() if which == 0 else 0]
 	var dye := Color(1.0, 1.0, 1.0).lerp((Color(tint.r, tint.g, tint.b) * 2.4).clamp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)), 0.4)
 	sleeve_colour = Color(0.36, 0.34, 0.27) * dye
 	var first := true
-	for from: PackedScene in [body_scene, outfit_scene]:
+	for from: PackedScene in [body_scenes[which], outfit_scenes[which]]:
 		var made := from.instantiate() as Node3D
 		if first:
 			var his := made.find_child("Skeleton3D", true, false) as Skeleton3D

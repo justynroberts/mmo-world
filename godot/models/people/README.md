@@ -13,9 +13,9 @@ The body and its clips are Quaternius' two **Universal Animation Libraries** (St
 
 The person drawn on those bones is Quaternius' too, both CC0 1.0, both made for that skeleton:
 
-- `male.glb`: **Universal Base Characters** (Standard), `Exports/Godot - UE/Male.glb`, unchanged: a man with
-  eyes, brows and hair. <https://quaternius.itch.io/universal-base-characters>
-- `Male_Peasant.gltf`, `.bin` and `T_Peasant_*.png`: **Modular Character Outfits - Fantasy** (Standard), the
+- `male.glb`, `female.glb`: **Universal Base Characters** (Standard), `Exports/Godot - UE/`, unchanged: a man
+  and a woman with eyes, brows and hair. <https://quaternius.itch.io/universal-base-characters>
+- `Male_Peasant.gltf`, `Female_Peasant.gltf`, their `.bin` and `T_Peasant_*.png`: **Modular Character Outfits - Fantasy** (Standard), the
   peasant's outfit and its cloth in three colours; the pictures made 2048 across from 4096.
   <https://quaternius.itch.io/modular-character-outfits-fantasy>
 

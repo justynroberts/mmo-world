@@ -539,7 +539,8 @@ mannequin's skeleton in its place (`terrain_figure.gd`): the bones are given the
 made for the mannequin move him at his own proportions, and every clip the game uses (walk, run, swim, dig,
 plant, throw) carried over untouched. Cloth in one of three colours and a light dye, skin and hair by the
 person's colour. The painted-clothes shader and its pushed-out cloth, below, are gone with the mannequin's
-skin. One man only so far: the pack has a woman and a ranger's outfit too. The hand held in view through
+skin. A man or a woman, by the person's colour (she keeps to the first cloth: in the paler two her hose is the
+colour of skin). Every clip seen on both in a lineup. The pack's ranger outfit is not used yet. The hand held in view through
 one's own eyes is still plain shapes.
 
 **Clothes stand off the body (2026-12-30).** Painted on, a tunic was a second skin over the mannequin's
