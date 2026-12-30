@@ -3985,6 +3985,7 @@ var held: Node3D
 var held_tilt := HELD_REST
 var held_sway := 0.0
 const HELD_REST := -52.0
+const HELD_NEAR := 0.3
 
 func _held(delta: float) -> void:
 	if held == null:
@@ -4016,7 +4017,10 @@ func _held(delta: float) -> void:
 	# It goes with the step, a little.
 	held_sway += delta * Vector2(vel.x, vel.z).length() * 1.6
 	var step := Vector3(sin(held_sway) * 0.012, absf(cos(held_sway)) * 0.012, 0.0) if on_ground else Vector3.ZERO
-	held.position = Vector3(0.40, -0.60, -0.36) + step
+	# Drawn a third the size at a third the distance: the same in the picture, and nearer the eye than any
+	# wall can come, so it never passes into one.
+	held.scale = Vector3.ONE * HELD_NEAR
+	held.position = (Vector3(0.40, -0.60, -0.36) + step) * HELD_NEAR
 	held.rotation_degrees = Vector3(held_tilt, 0.0, -7.0)
 
 func _under_water() -> void:

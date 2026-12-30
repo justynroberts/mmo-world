@@ -201,7 +201,7 @@ void fragment() {
 	// Thin, and dry: mostly still turf, yellowed, with earth showing through only at the heart of a patch. (All
 	// of it earth made pale blobs with cut edges, lying about a meadow like stepping stones.)
 	float thin = smoothstep(0.66, 0.84, noise(world_pos.xz * 0.23 + 11.0) * 0.6 + fine * 0.4);
-	float worn = thin * smoothstep(0.55, 0.95, thin * (0.6 + fine * 0.8)) * 0.4 * w.r;
+	float worn = thin * smoothstep(0.7, 1.1, thin * (0.6 + fine * 0.8)) * 0.3 * w.r;
 	w.r -= worn;
 	w.g += worn;
 	// Under a roof: no turf, and the floor is trodden earth and fallen stone where the walls are bare rock.
