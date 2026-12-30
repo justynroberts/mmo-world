@@ -8,6 +8,8 @@ use crate::demo::{hash, hills, noise, pocket, ridges, seam, smooth, to_segment, 
 
 /// How high the sea stands, in world units.
 pub const SEA: f32 = 48.0;
+/// How far over a lake's level the ground along its shore still has the lake's water standing in it.
+pub const BANK: f32 = 1.5;
 /// No ground is higher than this.
 pub const TOP: f32 = 448.0;
 /// Caves are laid out one to a square of country this wide, in some squares and not others.
@@ -160,6 +162,19 @@ impl Land {
         }
         match self.water.still(x, y) {
             Some((level, _)) if h < level => Some((level, [0.0, 0.0])),
+            _ => None,
+        }
+    }
+
+    /// The same, and a lake's level under the low ground along its shore too (no more than `BANK` over the
+    /// water): the water stands in that ground, so a hole dug there fills, and the lake's surface is drawn out
+    /// under the bank, where its edge is the ground's own shape coming up through it.
+    pub fn water_by(&self, x: f32, y: f32) -> Option<(f32, [f32; 2])> {
+        if let Some(w) = self.water(x, y) {
+            return Some(w);
+        }
+        match self.water.still(x, y) {
+            Some((level, wet)) if wet != crate::hydro::Wet::Sea && self.height(x, y) < level + BANK => Some((level, [0.0, 0.0])),
             _ => None,
         }
     }
@@ -405,7 +420,7 @@ impl Land {
     /// The water a body at (x, y) is in or over, as the still pool the body's rules know: wherever the land as
     /// it was made lies under water, and not in a mine dug below it.
     pub fn pool_at(&self, x: f32, y: f32) -> Option<crate::body::Pool> {
-        self.water(x, y).map(|(level, _)| crate::body::Pool { at: [x, y, level], shore: vec![1e9; crate::body::SPOKES] })
+        self.water_by(x, y).map(|(level, _)| crate::body::Pool { at: [x, y, level], shore: vec![1e9; crate::body::SPOKES] })
     }
 
     /// The mouths of the nearest cave to somewhere, if one lies within a few hundred units.

@@ -51,7 +51,7 @@ fn water_of(land: &terrain::land::Land, cx: i32, cy: i32) -> Vec<f32> {
     let n = edge as usize;
     let (x0, y0) = (cx as f32 * edge, cy as f32 * edge);
     let at: Vec<Option<(f32, [f32; 2])>> = (0..(n + 1) * (n + 1))
-        .map(|k| land.water(x0 + (k % (n + 1)) as f32, y0 + (k / (n + 1)) as f32).filter(|w| w.0 > terrain::land::SEA + 0.01))
+        .map(|k| land.water_by(x0 + (k % (n + 1)) as f32, y0 + (k / (n + 1)) as f32).filter(|w| w.0 > terrain::land::SEA + 0.01))
         .collect();
     let mut out = Vec::new();
     for j in 0..n {
@@ -306,7 +306,7 @@ impl TerrainWorld {
     /// one; far below the ground where it does not. `water_way` is which way it runs, if it does.
     #[func]
     fn water_level(&self, x: f64, z: f64) -> f64 {
-        self.w.land().and_then(|l| l.water(x as f32, z as f32)).map_or(-1.0e9, |w| w.0 as f64)
+        self.w.land().and_then(|l| l.water_by(x as f32, z as f32)).map_or(-1.0e9, |w| w.0 as f64)
     }
     #[func]
     fn water_way(&self, x: f64, z: f64) -> Vector2 {
@@ -440,7 +440,7 @@ impl TerrainWorld {
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let wish = Wish { yaw: yaw as f32, pitch: pitch as f32, ..Input { keys: keys as u16, ..Default::default() }.wish() };
         // In a country the sea is wherever the land as it was made lies under it: not in a mine dug below it.
-        let sea = self.w.land().and_then(|l| l.water(self.body.pos[0], self.body.pos[1])).map(|(level, _)| Pool {
+        let sea = self.w.land().and_then(|l| l.water_by(self.body.pos[0], self.body.pos[1])).map(|(level, _)| Pool {
             at: [self.body.pos[0], self.body.pos[1], level],
             shore: vec![1e9; terrain::body::SPOKES],
         });

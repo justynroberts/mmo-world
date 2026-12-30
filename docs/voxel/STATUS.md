@@ -571,6 +571,19 @@ after, old shader against new switched within one run at 1920x1080 from the grou
 noon (10.05 to 10.14), 0.2 at a low sun (10.84 to 11.03), where the sky is read for each far dot. Not timed
 from a height, where far land fills more of the picture.
 
+**A lake's water stands in its banks; building without a right button (2026-12-30).** Asked for by the player.
+A hole dug beside a lake stayed dry: the lake's surface was drawn only over ground made under water, and its
+last squares dipped into the bank, which is also one way the water's edge came out in steps on a gentle
+shore. `Land::water_by` now gives the lake's level under the low ground along its shore too (no more than
+`BANK`, 1.5, over the water), and the surface is drawn out flat under that ground, so its edge is the
+ground's own shape and a hole dug there shows water, in which a body swims (the same on the server:
+`pool_at`). Seen: a hole dug a stride back from a lake fills. Not done: rivers and the sea's shore are as
+they were; a tunnel under such a bank counts as under water; water does not spread through what is dug
+further than that strip. And a trackpad's two-finger click was not coming through as the right button:
+E, or a click with Option held, lays what is in hand (`_lay_pressed`), alone and on a server; tried by a
+script with a brick. The server must be deployed again for swimming in such a hole to agree when playing
+together.
+
 **Far land goes into a storm's cloud (2026-12-30).** In heavy rain a far range stood pale and whole, with a hard
 edge, against the dark deck of cloud behind it. Its haze now takes the colour of the sky behind it by how
 overcast it is (`terrain_far.gdshader` `behind`): the range darkens into the cloud toward its top. A thin
