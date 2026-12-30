@@ -296,7 +296,8 @@ Looked at since: under water (clearer than Forward+'s murk, and sound), a lightn
 (as it should be), the whole screen as played (sharp at 0.59), and a crown from underneath. Haze over
 distance was added for depth across the water (`FAR_HAZE`). A stormy night between strokes was black on the screen (under Forward+ as much: measured the same), so with
 neither sun nor moon the sky's own light is made more of (`EYE_OPENS`, `_light_air`): the land can be made
-out and the cloud seen. It must be the light that is raised and not the exposure: at an exposure of 8 the
+out and the cloud seen. Under a moon the land takes more of the sky's light too (`EYE_MOON`, through `_fill`; the sky itself
+is left dark: raised with the rest it turned a moonlit night to dusk): a little, seen in the meadow's grass. It must be the light that is raised and not the exposure: at an exposure of 8 the
 ten bits show as bands of colour across the sky. The lamp on ore thirty metres down was looked at under both renderers (2026-12-30: a shaft and a gallery
 dug, and the ground shader's `ore_show` putting gold, bronze and coal in all the rock, since a seam is rare):
 the same picture, gold and bronze catching the lamp as metal. Credits have a page of their own (F2,

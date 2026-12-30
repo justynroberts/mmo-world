@@ -793,7 +793,7 @@ func _fill() -> void:
 	# whatever is in there with them (a boulder, another player) is as dark as the walls.
 	inside = lerpf(inside, shut, 1.0 - exp(-get_process_delta_time() * 3.0))
 	var traced := env.sdfgi_enabled
-	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside)
+	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside) * lerpf(moon_eye, 1.0, inside)
 	# Part of it is the colour of the sun come back off the ground, or shade is all the blue of the sky.
 	env.ambient_light_sky_contribution = 1.0 if traced else 1.0 - BOUNCE_SHARE
 	env.ambient_light_color = sun.light_color * Color(1.0, 0.86, 0.66) * (sun.light_energy / 3.4)
@@ -1130,6 +1130,8 @@ func _thunder(far: float) -> void:
 	v.play()
 
 const EYE_OPENS := 2.2
+const EYE_MOON := 2.5
+var moon_eye := 1.0
 
 func _light_air() -> void:
 	# With neither sun nor moon (a storm's cloud at night, the dark of the moon) the land was black on the
@@ -1138,6 +1140,9 @@ func _light_air() -> void:
 	# ten bits a colour, and a dark picture shown brighter comes out in bands.
 	var lit: float = sun.light_energy if sun.visible else 0.0
 	var eye := 1.0 + EYE_OPENS * (1.0 - smoothstep(0.01, 0.12, lit))
+	# Under a moon the land takes more of the sky's light, and the sky itself is left as dark as it was: a
+	# moonlit meadow was a black foreground under a lit sky. (`_fill` uses it.)
+	moon_eye = 1.0 + EYE_MOON * (1.0 - smoothstep(0.12, 1.2, lit))
 	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye, 0.05)
 	if lite:
 		# The Mobile renderer shows a clear noon about 0.6 times as bright as Forward+ does; and where
