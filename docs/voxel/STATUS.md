@@ -373,6 +373,9 @@ Mobile they are not (`directional_shadow_blend_splits`); softer edges from fewer
 0.4 more and shows as dots along every shadow's edge, so it stays at low; medium costs a millisecond more;
 debanding is nothing either way. Crossing country after: 71.1 fps at 1920x1080 in full, 99% of frames under
 17.3 ms; the whole screen 64.2 fps drawn at 0.62 (1787x1079), 99% under 18.7.
+Of the trees' 2.3 ms, 1.6 is the whole trees within 48 m (the plain ones beyond, the plainer and all that
+throw the shadows are 0.1 to 0.3 each), and nearly all of that is dots, not corners. Leaves that take no
+shadows would give back 0.25 ms of it and lose a tree standing in another's shade: left as it is.
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
