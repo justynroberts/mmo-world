@@ -469,7 +469,7 @@ drifting with the wind over the ground, the grass, the trees, the plants and the
 sky. Worked out at the corners of things, not by the dot: 0.2 ms a frame at 1920x1080 (14.94 to 15.13,
 half of frames, a busy machine). Strongest under broken cloud, less on a fair day, none under an overcast
 sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
-only the sun). Open: the scattered stones are drawn by the engine's own material and stay lit in a shadow.
+only the sun). The scattered stones take them too: their models' own materials are done again as `terrain_stone.gdshader` (`_clouded`), the same close up.
 
 **A low sun's sky is not plain white (2026-12-30).** With the exposure raised for a low sun under the
 Mobile renderer, the sky toward the sun was white from the horizon half way up, at dawn and at golden hour.

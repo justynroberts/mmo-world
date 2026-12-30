@@ -2426,8 +2426,35 @@ func _lighter(from: Mesh, most: int, leaf: Shader) -> ArrayMesh:
 			else:
 				lods[im.get_surface_lod_size(0, k)] = fewer
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-		out.surface_set_material(i, from.surface_get_material(i))
+		out.surface_set_material(i, _clouded(from.surface_get_material(i)))
 	return out
+
+var clouded := {}
+
+func _clouded(skin: Material) -> Material:
+	# A model's own material done again as a shader of ours, with the clouds' shadows in it: the stones stayed
+	# lit when a shadow went over everything round them.
+	if not skin is BaseMaterial3D:
+		return skin
+	if clouded.has(skin):
+		return clouded[skin]
+	clouded[skin] = skin
+	var m := skin as BaseMaterial3D
+	# Only the plain case is taken over: a picture for colour and one for bumps, nothing see-through or glowing.
+	if m.albedo_texture == null or m.normal_texture == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or m.emission_enabled or m.metallic > 0.01:
+		return skin
+	var made := ShaderMaterial.new()
+	made.shader = load("res://scripts/terrain_stone.gdshader")
+	made.set_shader_parameter("tint", m.albedo_color)
+	made.set_shader_parameter("colour_map", m.albedo_texture)
+	made.set_shader_parameter("normal_map", m.normal_texture)
+	made.set_shader_parameter("bumps", m.normal_scale)
+	made.set_shader_parameter("rough", m.roughness)
+	if m.roughness_texture != null:
+		made.set_shader_parameter("rough_map", m.roughness_texture)
+		made.set_shader_parameter("creased", 1.0 if m.ao_enabled and m.ao_texture == m.roughness_texture else 0.0)
+	clouded[skin] = made
+	return made
 
 func _green(skin: BaseMaterial3D, leaf: Shader) -> ShaderMaterial:
 	var green := ShaderMaterial.new()
