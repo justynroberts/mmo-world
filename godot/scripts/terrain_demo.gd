@@ -1742,8 +1742,21 @@ func _far(delta: float) -> void:
 		far_material.set_shader_parameter("mottle", tex)
 		far_material.set_shader_parameter("sea", terrain.sea_level())
 		far_material.set_shader_parameter("hole", (RING - 3) * terrain.chunk_size())
+		far_material.set_shader_parameter("sky_soft", 6.0)
 		water_material.set_shader_parameter("gives_way", (RING - 3) * terrain.chunk_size() + 3.0)
 	far_material.set_shader_parameter("centre", pos)
+	# Its haze, as the engine's is this frame, and the sky it takes its colour from.
+	# (Colours as the engine reads them: an Environment's and a lamp's are sRGB, and are made linear before use.)
+	var hz := env.fog_light_color.srgb_to_linear()
+	var sn := sun.light_color.srgb_to_linear()
+	far_material.set_shader_parameter("haze_colour", Vector3(hz.r, hz.g, hz.b) * env.fog_light_energy)
+	far_material.set_shader_parameter("haze_density", env.fog_density if env.fog_enabled else 0.0)
+	far_material.set_shader_parameter("haze_scatter", env.fog_sun_scatter)
+	far_material.set_shader_parameter("haze_sun", Vector3(sn.r, sn.g, sn.b) * (sun.light_energy if sun.visible else 0.0))
+	far_material.set_shader_parameter("haze_sky", env.fog_aerial_perspective)
+	far_material.set_shader_parameter("sky_shown", env.background_energy_multiplier)
+	for of_sky: String in ["height", "light", "toward", "moon", "moon_phase", "photo", "cloud", "overcast", "gloom", "fallout", "ether", "evening", "photo_sun"]:
+		far_material.set_shader_parameter(of_sky, sky_air.get_shader_parameter(of_sky))
 	far_wait -= delta
 	if far_wait <= 0.0:
 		far_wait = 0.5

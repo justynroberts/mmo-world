@@ -558,6 +558,17 @@ lake late in the day the far range was a flat peach shape with a hard edge; it i
 sky's own colour, so it sits in the air. Still one flat tone (the haze is whole at that distance), with
 nothing of its slopes showing. Seen side by side at 17:31 and at dawn.
 
+**The far land's haze is its own, and never hides it whole (2026-12-30).** The engine's haze is complete at a
+few kilometres, so a range across a lake was one flat tone. `terrain_far.gdshader` now writes its own
+(`FOG`): the engine's sum worked out again from the same numbers (`_far` hands them over each step: the
+haze's colour and the sun's made linear as the engine makes them, the density, the brightening toward the
+sun, and at a low sun the sky behind, read from the sky's own shader with the evening photograph blurred,
+`sky_soft`, for which that picture now has mipmaps), but never more than 0.78 of it (`haze_most`). From 60 m
+up at noon the ridges and slopes of the far ranges show where they were a silhouette; at a low sun they
+show faintly in the mist; near to, the join with the real ground looks as it did. Different on purpose: by
+night the far land has no glow toward the moon (the engine's was a white blot over the whole lake). Not
+timed; the sky is read for each far dot only while the sun is low.
+
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight

@@ -1,6 +1,8 @@
 shader_type spatial;
 // The country far off: its shape and its colours, and nothing a walker would only see close to. The ground near
 // the player is the real thing, drawn by terrain_pbr; this is cut away under it.
+// Its haze is its own (the engine's is whole at a few kilometres, and a range across a lake was one flat tone
+// with nothing of its slopes): the same haze worked out here, of the same colour, but never quite all of it.
 render_mode cull_back;
 
 uniform vec3 centre = vec3(0.0);   // the player
@@ -8,7 +10,16 @@ uniform float hole = 150.0;        // nothing of this is drawn nearer than that:
 uniform float sea = 48.0;
 uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
 
+uniform vec3 haze_colour = vec3(0.6, 0.7, 0.8);
+uniform float haze_density = 0.001;
+uniform float haze_scatter = 0.25;   // how much it brightens toward the sun
+uniform vec3 haze_sun = vec3(1.0);   // the sun's light
+uniform float haze_sky = 0.0;        // how much of the sky behind it the haze takes
+uniform float sky_shown = 1.0;
+uniform float haze_most = 0.78;      // the most of anything the haze hides
+
 #include "terrain_cloud.gdshaderinc"
+#include "terrain_air.gdshaderinc"
 varying float under_cloud;
 varying vec3 world_pos;
 varying float away;
@@ -59,4 +70,10 @@ void fragment() {
 	ROUGHNESS = mix(0.95, mix(0.5, 0.08, glance), water);
 	SPECULAR = mix(0.1, mix(0.0, 0.8, glance), water);
 	METALLIC = water * 0.35 * glance;
+	vec3 way = normalize(world_pos - CAMERA_POSITION_WORLD);
+	vec3 fc = haze_colour + haze_sun * (pow(max(dot(way, normalize(toward)), 0.0), 8.0) * haze_scatter);
+	if (haze_sky > 0.001) {
+		fc = mix(fc, sky_toward(normalize(vec3(way.x, max(way.y, 0.0) + 0.03, way.z))) * sky_shown, haze_sky * 0.6);
+	}
+	FOG = vec4(fc, min(1.0 - exp(-length(VERTEX) * haze_density), haze_most));
 }

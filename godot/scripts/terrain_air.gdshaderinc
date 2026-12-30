@@ -35,7 +35,8 @@ float layers(vec2 p) {
 	return sum;
 }
 
-uniform sampler2D evening : source_color, filter_linear, repeat_enable; // a photographed sky with the sun low in it
+uniform float sky_soft = 0.0;    // how blurred the photograph is read: 0 for the sky itself, more for haze that takes its colour
+uniform sampler2D evening : source_color, filter_linear_mipmap, repeat_enable; // a photographed sky with the sun low in it
 uniform float photo = 0.0;       // how much of the sky is the photograph
 uniform vec2 photo_sun = vec2(0.5, 0.5); // where its sun is, across and down
 
@@ -76,7 +77,7 @@ vec3 sky_toward(vec3 d) {
 	// Toward evening the sky is a real one, turned to bring its sun round to ours.
 	if (photo > 0.0) {
 		float across = (atan(d.z, d.x) - atan(s.z, s.x)) / 6.2831853 + photo_sun.x;
-		vec3 real = min(textureLod(evening, vec2(across, acos(clamp(max(d.y, 0.05), -1.0, 1.0)) / 3.1415927), 0.0).rgb, vec3(7.0));
+		vec3 real = min(textureLod(evening, vec2(across, acos(clamp(max(d.y, 0.05), -1.0, 1.0)) / 3.1415927), sky_soft).rgb, vec3(7.0));
 		real *= mix(vec3(1.0, 0.97, 0.95), vec3(1.30, 0.98, 0.72), pow(near, 4.0)) * 1.15;
 		// The glow is where our sun stands, which may not be quite as low as the one in the picture.
 		real += warm * (pow(at, 14.0) * 0.14 + pow(at, 90.0) * 0.5 + pow(at, 600.0) * 2.0);
