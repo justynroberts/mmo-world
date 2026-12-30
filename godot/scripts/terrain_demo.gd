@@ -1186,6 +1186,7 @@ func _thunder(far: float) -> void:
 const CLOUD_SHADE := 0.62        # how much darker the land is under a cloud's shadow
 const EYE_OPENS := 2.2
 const EYE_MOON := 2.5
+const LAMP_COLOUR := 0.95         # and by lamplight under ground: at the day's 1.2 a lamplit chamber was all orange
 const NIGHT_COLOUR := 0.7         # how much of its colour the picture keeps by night (1.2 by day)
 const MOONLIGHT := 0.8           # a full moon's light: 0.42 left a moonlit meadow black at one's feet
 var moon_eye := 1.0
@@ -1214,7 +1215,7 @@ func _light_air() -> void:
 		# plain haze is not. Both are made up in the exposure: measured against Forward+ at five hours.
 		env.tonemap_exposure = lerpf(env.tonemap_exposure, lerpf(1.65, 3.1, pow(air_lit, 0.4)), 0.05)
 	# By night the eye sees little colour: a moonlit wood in full green was a day with the lights turned down.
-	env.adjustment_saturation = lerpf(env.adjustment_saturation, lerpf(lerpf(NIGHT_COLOUR, 1.2, inside), 1.2, smoothstep(-0.08, 0.06, sun_high)), 0.05) # (a lamp underground keeps its colours)
+	env.adjustment_saturation = lerpf(env.adjustment_saturation, lerpf(lerpf(NIGHT_COLOUR, LAMP_COLOUR, inside), lerpf(1.2, LAMP_COLOUR, inside), smoothstep(-0.08, 0.06, sun_high)), 0.05) # (a lamp underground keeps its colours)
 	_fill()
 	# Rays and motes go with the camera, and are nothing in a cave, under water or without a sun.
 	rays.position = camera.position
@@ -1421,7 +1422,7 @@ func _make_body() -> void:
 	add_child(body)
 
 	lamp = OmniLight3D.new()
-	lamp.light_color = Color(1.0, 0.78, 0.5)
+	lamp.light_color = Color(1.0, 0.84, 0.64)
 	lamp.light_energy = 2.6
 	lamp.omni_range = 18.0
 	lamp.light_volumetric_fog_energy = 0.15 # or the mist in a cave is all that is seen

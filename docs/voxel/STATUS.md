@@ -522,6 +522,11 @@ than the sky over it. Not the sun's own glint (turned off, the picture was the s
 dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
 is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
 
+**Lamplight is not orange paint (2026-12-30).** A dug chamber by lamplight was orange from wall to wall:
+a warm lamp on warm rock at the day's raised colour. The lamp is a paler flame and under ground the
+picture keeps 0.95 of its colour (`LAMP_COLOUR`), not 1.2: brown rock with its beds, an ochre floor. The
+strange weathers were looked at too (fallout's sick green air, the ethereal's lit pools) and left alone.
+
 **A cave is lamplit, and its air is dark (2026-12-30).** Walking into a cave was walking into black with
 a blue murk down the tunnel: nothing said there was a lamp (L), and the haze kept the sky's colour under
 ground, brighter than the rock. Whoever goes under ground now lights their lamp and puts it out coming
