@@ -3239,14 +3239,20 @@ func _stand_trader() -> void:
 		var ball := SphereMesh.new()
 		ball.radius = 0.09 + 0.02 * (k % 3)
 		ball.height = ball.radius * 1.6
-		ball.radial_segments = 8
-		ball.rings = 4
+		# Lumps as they come out of the ground: rough, many-sided, no two alike, the metal showing dully.
+		ball.radial_segments = 6
+		ball.rings = 3
 		lump.mesh = ball
 		var shine := StandardMaterial3D.new()
-		shine.albedo_color = [Color(0.08, 0.08, 0.09), Color(0.72, 0.45, 0.2), Color(0.8, 0.8, 0.84), Color(0.95, 0.75, 0.25), Color(0.75, 0.9, 1.0)][k]
-		shine.metallic = 0.0 if k == 0 else 0.9
-		shine.roughness = 0.75 if k == 0 else 0.35
+		shine.albedo_color = [Color(0.05, 0.05, 0.055), Color(0.45, 0.27, 0.13), Color(0.55, 0.55, 0.58), Color(0.72, 0.55, 0.18), Color(0.55, 0.72, 0.82)][k]
+		shine.metallic = 0.0 if k == 0 else 0.75
+		shine.roughness = 0.8 if k == 0 else 0.5
+		shine.normal_enabled = true
+		shine.normal_texture = load("res://textures/terrain/timber_normal.jpg")
+		shine.uv1_scale = Vector3(2.0, 2.0, 2.0)
 		lump.material_override = shine
+		lump.scale = Vector3(1.0 + 0.3 * sin(k * 2.1), 0.8 + 0.25 * cos(k * 3.3), 0.9 + 0.3 * sin(k * 5.7 + 1.0))
+		lump.rotation = Vector3(k * 1.3, k * 2.9, k * 0.7)
 		lump.position = Vector3(-0.9 + k * 0.45, 1.05, -1.0 + 0.1 * (k % 2))
 		stall.add_child(lump)
 	lantern = OmniLight3D.new()
