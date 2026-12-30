@@ -546,8 +546,11 @@ machine, so the sizes matter and not the numbers): the whole 19.1 ms; 0.90 sharp
 smoothed up (bilinear) 17.4; 0.95 smoothed 18.7; 0.83 smoothed 16.7; and in another, 0.83 sharpened 1.1
 under the whole. So 0.90 smoothed is cheaper than 0.83 sharpened, and looks a little softer than the whole
 picture where the sharpened one looks a little harsh. `_draw_at` now smooths down to 0.85 and sharpens from
-0.75 down, with nothing drawn between (there, less would cost more). Not yet seen in a run with the sync
-on: the machine was too busy to time one (load 70).
+0.75 down, with nothing drawn between (there, less would cost more). Then seen with the sync on (1920x1080, five minutes
+walking, the window seen and with the keyboard throughout, load 4 to 5): the whole picture for the first 25
+seconds, then 0.96 smoothed to the end; every one of 15,301 beats of the screen shown, none missed, 1 frame
+late, none over 30 ms. The step from the whole to 0.96 was the steadiness rule answering the first seconds
+(the world still settling), with every frame before it 16 or 17 ms.
 
 **A run with the one-stopped-frame rule (2026-12-30).** 1920x1080, sync on, five minutes, the window seen
 throughout, the machine very busy at the start (load 20, 4 by the end). Down to 0.83 in the first minute
