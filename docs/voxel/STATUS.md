@@ -349,6 +349,16 @@ dark.
 the seed stalks and taken out again: a stalk has one joint to widen, and a bloom came out a pale spear as
 tall as the grass. Flowers want a model of their own, scattered as the plants are. No cost that shows: 65.2 fps crossing country at 1920x1080, 99% of frames under 18.3 ms.
 
+**The whole screen, part by part (2026-12-30; medians over 240 frames, which the busy machine hardly moves:
+the same to 0.1 ms run after run).** At 2880x1740 drawn at 0.60: 15.9 ms a frame, at 0.70 18.3. Of that the
+sharpening up (MetalFX spatial) is 1.9 ms over plain stretching, and worth it: stretched at 0.70, which costs
+the same as sharpened at 0.60, is plainly the softer picture. The finish (corners, grain) was a sheet over
+every dot of the screen and 0.85 ms; under the Mobile renderer it is now a sheet over the 3D view, drawn at
+the view's size (`terrain_finish_3d.gdshader`, written at twice its value since that renderer keeps its
+picture at half brightness; middle and corners measure as before). 15.1 ms at 0.60, 17.5 at 0.70. The rest
+of what is on the screen (bars, compass, words) is 0.2 ms. Crossing country on the whole screen: 65.9 fps
+at 0.58, 99% of frames under 18.1 ms, worst 19.7 (before: 62.8, 19.0, 20.2).
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.

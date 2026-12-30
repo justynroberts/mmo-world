@@ -129,6 +129,7 @@ var rays: MeshInstance3D          # light streaming past what stands before the 
 var motes: GPUParticles3D         # pollen and dust on the air
 var leaf_fall: GPUParticles3D     # leaves coming down in a wood
 var finish: ColorRect             # the finish on the picture
+var finish_3d: MeshInstance3D     # the same, over the 3D view, where that is cheaper (the Mobile renderer)
 var mist_on := true               # the mist's volume may be drawn (F): it is, whenever there is any to see
 var lite := false                 # drawn by Godot's Mobile renderer: no volume for the mist, two thirds of the frame's time
 var air_lit := 0.0                # how much of the mist's volume there would be, lighting the air, were there one
@@ -758,6 +759,21 @@ func _make_air() -> void:
 	grade.shader = load("res://scripts/terrain_finish.gdshader")
 	finish.material = grade
 	layer.add_child(finish)
+	if RenderingServer.get_current_rendering_method() == "mobile":
+		# The finish goes over the 3D view, drawn at its size, and not over every dot of the screen.
+		finish.visible = false
+		finish_3d = MeshInstance3D.new()
+		var over_all := QuadMesh.new()
+		over_all.size = Vector2.ONE
+		finish_3d.mesh = over_all
+		var over := ShaderMaterial.new()
+		over.shader = load("res://scripts/terrain_finish_3d.gdshader")
+		over.render_priority = 127 # after the rays and everything else
+		finish_3d.material_override = over
+		finish_3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		finish_3d.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		finish_3d.extra_cull_margin = 16000.0
+		add_child(finish_3d)
 
 func _fill() -> void:
 	# The sky's light on everything. Without traced bounce light it stands in for what the sunlit ground would
@@ -2681,8 +2697,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				mist_on = not mist_on
 				_air()
 			KEY_C:
-				finish.visible = not finish.visible
-				env.adjustment_enabled = finish.visible
+				env.adjustment_enabled = not env.adjustment_enabled
+				finish.visible = env.adjustment_enabled and finish_3d == null
+				if finish_3d != null:
+					finish_3d.visible = env.adjustment_enabled
 			KEY_X:
 				eyes.auto_exposure_enabled = not eyes.auto_exposure_enabled
 			KEY_N:
