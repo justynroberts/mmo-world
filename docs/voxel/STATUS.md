@@ -533,6 +533,13 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**The ground's shader, taken apart (2026-12-30).** Of the 1.9 ms it costs over a flat colour at 1920x1080
+(switched within one run, 15.3 ms the frame): every read of the materials' pictures together 0.85 (the
+normal maps alone 0.15, roughness and height alone 0.15, drawing fewer sides of a slope 0.1); the strange
+glow, the wet band by the shore and the litter under trees 0.1 each, which is the noise of the measure.
+The rest is spread through its sums and its dozen reads of noise. Nothing in it is worth a millisecond by
+itself, so it was left as it is.
+
 **A moment's grace after a change of size (2026-12-30).** A second run like the last: the whole picture for
 the first 92 seconds, every frame on the beat; then somebody came back to the machine (the window unseen
 for 82 s of the rest, so the run says nothing as a whole), and the size went 0.91, 0.87, and a second later
