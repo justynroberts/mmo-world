@@ -2547,6 +2547,10 @@ func _draw_at(share: float) -> void:
 	var sharpen := Viewport.SCALING_3D_MODE_METALFX_SPATIAL if RenderingServer.get_current_rendering_driver_name() == "metal" else Viewport.SCALING_3D_MODE_FSR
 	vp.scaling_3d_mode = sharpen if share < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = share
+	# Drawn small and sharpened up, pictures are read as for the size shown, not the size drawn, or the ground
+	# and the bark go soft with the rest.
+	vp.texture_mipmap_bias = clampf(log(share) / log(2.0), -1.0, 0.0)
+	vp.fsr_sharpness = 0.2
 	vp.msaa_3d = Viewport.MSAA_DISABLED # over this much grass it cost more than anything else in the picture
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 
