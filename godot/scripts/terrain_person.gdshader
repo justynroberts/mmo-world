@@ -12,6 +12,13 @@ varying vec3 made;
 
 void vertex() {
 	made = vec3(COLOR.g, COLOR.r * 1.9, COLOR.b - 0.5);
+	// Cloth stands off the body: the tunic by two fingers, its skirt belling out below the belt to the hem,
+	// breeches by one. The mannequin under it is all muscle, and painted on, the clothes were a second skin.
+	float up = made.y;
+	float clothed = (1.0 - step(0.69, made.x)) * smoothstep(0.36, 0.40, up) * (1.0 - smoothstep(1.46, 1.50, up));
+	float skirt = (1.0 - step(0.24, made.x)) * smoothstep(0.74, 0.80, up) * (1.0 - smoothstep(0.80, 1.0, up));
+	float loose = clothed * mix(0.010, 0.022, smoothstep(0.74, 0.80, up)) + skirt * 0.035;
+	VERTEX += NORMAL * loose;
 }
 
 void fragment() {

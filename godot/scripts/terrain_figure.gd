@@ -49,6 +49,16 @@ static func _dressed(mesh: Mesh) -> Mesh:
 		for i in at.size():
 			where[i] = Color(clampf(at[i].y / 1.9, 0.0, 1.0), clampf(absf(at[i].x), 0.0, 1.0), clampf(at[i].z + 0.5, 0.0, 1.0))
 		arrays[Mesh.ARRAY_COLOR] = where
+		# One normal for every corner that shares a place: the body is made in pieces with hard edges between
+		# them, and cloth pushed out along the pieces' own normals came apart at every joint.
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var shared := {}
+		for i in at.size():
+			var key := Vector3i((at[i] * 2000.0).round())
+			shared[key] = shared.get(key, Vector3.ZERO) + normals[i]
+		for i in at.size():
+			normals[i] = (shared[Vector3i((at[i] * 2000.0).round())] as Vector3).normalized()
+		arrays[Mesh.ARRAY_NORMAL] = normals
 		var flags: int = mesh.surface_get_format(s) & (Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	dressed[mesh] = out

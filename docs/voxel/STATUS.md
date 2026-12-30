@@ -533,6 +533,12 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**Clothes stand off the body (2026-12-30).** Painted on, a tunic was a second skin over the mannequin's
+muscles. It is pushed out along the body's normals in `terrain_person.gdshader` (breeches a finger, the
+tunic two, its skirt belling out below the belt to the hem). The body is made in pieces with hard edges, and
+came apart at every joint until `terrain_figure.gd` `_dressed` gave the corners that share a place one
+normal between them, which also takes the hard edges off its muscles. Still a strongman's build under it.
+
 **Where a frame goes (2026-12-30).** Each part switched off and on in turn within one run (twelve spells of
 1.2 s each way, so the machine's own wandering cancels; the bench's one-after-another numbers do not), at
 1920x1080 with the sync off, about 15.5 ms a frame: the ground's shader 2.3 ms, trees 1.7, water 1.0, shadows
