@@ -350,8 +350,9 @@ the seed stalks and taken out again: a stalk has one joint to widen, and a bloom
 tall as the grass. Flowers want a model of their own, scattered as the plants are. They have one now: `_make_flower` makes
 four (daisy, buttercup, knapweed, poppy: stems, a leaf, petals round a middle, half a metre and more so the
 heads clear the grass), the last of `PLANTS` (`WILD`), scattered as the others in the open and in drifts,
-nodding in the grass's wind (`terrain_flower.gdshader`). Seen: daisies, about a thousand flowers standing
-round the start; the other three colours stood in no picture taken. 68.2 fps crossing country at 1920x1080. No cost that shows: 65.2 fps crossing country at 1920x1080, 99% of frames under 18.3 ms.
+nodding in the grass's wind (`terrain_flower.gdshader`). Seen: all four, stood before the camera (white, yellow, violet, red), and about a thousand
+standing round the start. Their colours are given as they look on a screen and turned to light's own in the
+shader: given raw they were all washed to white in the sun. 68.2 fps crossing country at 1920x1080. No cost that shows: 65.2 fps crossing country at 1920x1080, 99% of frames under 18.3 ms.
 
 **The whole screen, part by part (2026-12-30; medians over 240 frames, which the busy machine hardly moves:
 the same to 0.1 ms run after run).** At 2880x1740 drawn at 0.60: 15.9 ms a frame, at 0.70 18.3. Of that the

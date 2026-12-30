@@ -69,7 +69,7 @@ const PLANTS := [
 	["wildflower", "", 0, 0.034, 0.30, 0.8, 1.3, 0.0, 46.0, false, 0, false],
 ]
 const WILD := 6           # which of PLANTS is the flowers
-const FLOWERS := [[Color(0.47, 0.46, 0.42), Color(0.60, 0.42, 0.05), 9, 0.046], [Color(0.72, 0.56, 0.05), Color(0.52, 0.42, 0.04), 5, 0.028], [Color(0.32, 0.24, 0.66), Color(0.20, 0.14, 0.42), 14, 0.036], [Color(0.66, 0.16, 0.14), Color(0.08, 0.06, 0.06), 4, 0.05]] # petals, the middle, how many petals, how long
+const FLOWERS := [[Color(0.80, 0.79, 0.74), Color(0.80, 0.58, 0.10), 9, 0.046], [Color(0.86, 0.70, 0.10), Color(0.66, 0.52, 0.08), 5, 0.028], [Color(0.46, 0.32, 0.74), Color(0.30, 0.20, 0.50), 14, 0.036], [Color(0.78, 0.16, 0.12), Color(0.10, 0.08, 0.08), 6, 0.05]] # petals, the middle, how many petals, how long
 const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
 const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
@@ -2286,7 +2286,7 @@ func _make_flower(which: int) -> ArrayMesh:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var green := Color(0.09, 0.16, 0.045, 0.0)
+	var green := Color(0.30, 0.43, 0.18, 0.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9100 + which
 	for s in 5:
@@ -2319,7 +2319,7 @@ func _make_flower(which: int) -> ArrayMesh:
 		var w := face.cross(u)
 		var many: int = look[2]
 		var long: float = look[3] * rng.randf_range(0.85, 1.15)
-		var wide := minf(long * 0.42, long * 2.6 / many)
+		var wide := minf(long * 0.5, long * 3.0 / many)
 		var middle := long * (0.32 if many > 6 else 0.2)
 		for k in many:
 			var t := TAU * k / many + rng.randf() * 0.2

@@ -21,10 +21,12 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * (1.0 - weather_wet * 0.1);
+	// The corners' colours are as they look on a screen; the light wants them as they are.
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = c * (1.0 - weather_wet * 0.1);
 	ROUGHNESS = mix(0.8, 0.5, weather_wet);
 	SPECULAR = 0.1;
-	BACKLIGHT = COLOR.rgb * 0.35 * petal;
+	BACKLIGHT = c * 0.35 * petal;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
