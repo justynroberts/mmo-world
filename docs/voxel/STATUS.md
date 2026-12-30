@@ -533,6 +533,16 @@ Needs Godot's export templates for the same version. The Mac app unpacked: Gatek
 on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
 reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
 
+**One stopped frame no longer shrinks the picture (2026-12-30).** Two more five-minute runs at 1920x1080 with
+the sync on, the window seen throughout, the machine busy with other things (load 7 to 8). One held 0.82 for
+three minutes, then fell to 0.63 in a burst of 29 slow frames. The other, which printed the frames before
+each step down: from the whole picture to 0.90 in the first seconds (frames of 17 to 18 ms: at full scale
+this scene is about a tenth over what there is), 0.90 held three and a half minutes, then a step down for a
+single frame of 61 ms among frames of 16, and 0.81 to the end; 12 of 15,301 beats missed (0.08%). That
+single frame was nothing drawing less could help, so a second's worst frame is now left out of the count
+that sends the size down (`_govern`, `gov_worst`). Not yet seen in a run: the one tried after it had the
+window hidden. So on this M1 at 1920x1080: about nine tenths each way, sharpened up, at the screen's 60.
+
 **A ranger's clothes too (2026-12-30).** The pack's other outfit (hood, pauldron, bracers, tall boots) is a
 second kind of clothing: chosen on the first screen beside the peasant's ("Outfit"), and worn by half of
 those who chose nothing. The cloth's byte of a look now says both (the dye, once for each kind:

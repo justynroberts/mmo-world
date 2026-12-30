@@ -145,6 +145,7 @@ var glare := 0.0                  # how much the low sun makes of them: most nea
 
 var governed := true              # resolution follows the frame rate
 var gov_scale := 1.0
+var gov_worst := 0.0
 var gov_dots := 0.0               # how many dots the window had when the governor last set its start
 var gov_t := 0.0
 var gov_n := 0
@@ -2849,6 +2850,7 @@ func _govern(delta: float) -> void:
 		return
 	gov_t += delta
 	gov_n += 1
+	gov_worst = maxf(gov_worst, delta)
 	# Frames that missed the screen's beat, counted over twenty seconds (see below).
 	gov_late_t += delta
 	gov_late_n += 1
@@ -2874,6 +2876,12 @@ func _govern(delta: float) -> void:
 	if gov_t < 1.0:
 		return
 	var fps := gov_n / gov_t
+	# One frame that stopped (the system busy with something else, a pile of ground landing) is not the picture
+	# being too much to draw, and drawing less does nothing for it: a single 61 ms frame in a second of 16 ms
+	# ones took the size down a step for ten minutes. So the second's worst frame is left out of the count.
+	if gov_n > 10:
+		fps = (gov_n - 1) / maxf(gov_t - gov_worst, 0.001)
+	gov_worst = 0.0
 	# When the picture is not being shown (the window is behind another, or on another desktop: the system says
 	# so, or the game is held to the screen's beat and yet runs well past it) frames cost nothing and say nothing. Going by them took the
 	# size drawn to nearly the whole screen's, to stumble when the window came back.
