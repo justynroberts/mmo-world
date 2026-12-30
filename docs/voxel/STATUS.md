@@ -497,6 +497,13 @@ half of frames, a busy machine). Strongest under broken cloud, less on a fair da
 sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
 only the sun). The scattered stones take them too: their models' own materials are done again as `terrain_stone.gdshader` (`_clouded`), the same close up.
 
+**A low sun's shade is cool (2026-12-30).** At golden hour and dawn bark and the forest floor were
+terracotta on every side: the part of the fill light that stands for sunlight come back off the ground
+(`BOUNCE_SHARE`) took the low sun's orange, so shade was as orange as what the sun lit. A low sun rakes the
+ground and little comes back: under a sun height of 0.45 that share turns to the sky's cool (`_fill`,
+`SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
+green ferns in shade. Noon and a moonlit night are as they were.
+
 **No pale blobs in the meadow, no leaf in the face (2026-12-30).** Two things a close look at the
 forest picture showed. Turf "worn thin" was all earth, and the join by height cut it out as pale blobs with
 sharp edges, lying about a meadow like stepping stones: it is thin, yellowed turf now with a little earth

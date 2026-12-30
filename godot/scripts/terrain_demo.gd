@@ -73,6 +73,7 @@ const FLOWERS := [[Color(0.70, 0.69, 0.64), Color(0.80, 0.58, 0.10), 9, 0.046], 
 const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
 const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
+const SHADE_COOL := 0.8   # how bright the cool shade of a low sun is, against the warm bounce of a high one
 const BOUNCE_SHARE := 0.4 # how much of it is the sun's colour off the ground and not the sky's
 const WEATHER_KINDS := ["clear", "overcast", "rain", "storm", "fallout", "ethereal"]
 const DAY_SECS := 1200.0  # a day, as `terrain::weather::DAY` has it
@@ -817,7 +818,12 @@ func _fill() -> void:
 	env.ambient_light_energy = 1.0 if traced else FILL * lerpf(1.0, FILL_INSIDE, inside) * lerpf(moon_eye, 1.0, inside) / sky_held
 	# Part of it is the colour of the sun come back off the ground, or shade is all the blue of the sky.
 	env.ambient_light_sky_contribution = 1.0 if traced else 1.0 - BOUNCE_SHARE
-	env.ambient_light_color = sun.light_color * Color(1.0, 0.86, 0.66) * (sun.light_energy / 3.4)
+	# A low sun rakes the ground and little comes back off it: shade then is the sky's, cool against the gold,
+	# or bark and the forest floor are terracotta on every side.
+	var back := sun.light_color * Color(1.0, 0.86, 0.66)
+	if not by_moon:
+		back = (Color(0.70, 0.74, 0.90) * SHADE_COOL).lerp(back, smoothstep(0.08, 0.45, sun_high))
+	env.ambient_light_color = back * (sun.light_energy / 3.4)
 	env.volumetric_fog_ambient_inject = 0.12 if traced else MIST_FILL
 	material.set_shader_parameter("roof_dark", 0.7 if traced else ROOF_DARK)
 
