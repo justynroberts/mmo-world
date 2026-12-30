@@ -150,6 +150,8 @@ var gov_n := 0
 var gov_wait := 0.0               # seconds of running well still wanted before a step up
 var gov_cap := 1.0                # no higher than this until gov_cap_for runs out
 var gov_cap_for := 0.0
+var gov_hold := 60.0              # how long a size that proved too much is kept away from: longer each time it proves so again
+var gov_up_ago := 1000.0          # seconds since it last went up a step
 var blades := 0
 
 var pos := Vector3.ZERO
@@ -2736,26 +2738,35 @@ func _govern(delta: float) -> void:
 		return
 	var fps := gov_n / gov_t
 	gov_cap_for = maxf(0.0, gov_cap_for - gov_t)
+	gov_up_ago += gov_t
 	var least := _gov_floor()
 	# A window made bigger or put on the whole screen starts again from what its size calls for.
 	if absf(_gov_dots() - gov_dots) > gov_dots * 0.2:
 		gov_dots = _gov_dots()
+		gov_hold = 60.0
 		_draw_at(minf(gov_scale, _gov_start()))
 	if fps < 57.0 and gov_scale > least: # one frame in twenty late is seen
 		_draw_at(maxf(least, gov_scale - clampf(gov_scale * (1.0 - sqrt(fps / 60.0)), 0.05, 0.25)))
+		# Sent down straight after a step up, that step was one too many: it is left alone twice as long each time
+		# (to ten minutes), so the game settles a step under what the machine can just hold, with that much in
+		# hand, and does not try the edge again every minute and stumble there. Sent down for some other reason
+		# (a storm, a crowd), it tries again after the usual minute.
+		gov_hold = minf(gov_hold * 2.0, 600.0) if gov_up_ago < 20.0 else 60.0
 		gov_cap = gov_scale
-		gov_cap_for = 60.0
+		gov_cap_for = gov_hold
 		gov_wait = 4.0
 	elif fps > 58.0:
 		gov_wait -= gov_t
 		if fps > 70.0 and gov_scale < 1.0:
 			# A long way clear: whatever sent it down is over. Up at once, and no waiting out the minute.
 			gov_cap_for = 0.0
+			gov_hold = 60.0
 			_draw_at(minf(1.0, gov_scale + 0.05))
 			gov_wait = 2.0
 		elif gov_wait <= 0.0 and gov_scale < 1.0 and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
 			_draw_at(minf(1.0, gov_scale + 0.05))
 			gov_wait = 4.0
+			gov_up_ago = 0.0
 	gov_t = 0.0
 	gov_n = 0
 

@@ -398,6 +398,12 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   and held 62.5 fps there, half of frames under 16.1 ms, 99% under 19.1, worst 21.3. So on this Mac the whole
   screen is 85 frames a second at 0.52 or 62 at 0.64, about 6.8 ms for each million dots drawn and sharpened
   up; the governor spends what is over 60 on sharpness, as it was made to.
+- That left nothing in hand at 0.64 (16.1 ms of a frame's 16.7), and the governor went back to try the size
+  that had just failed every minute, stumbling there each time. Now a size that proves too much straight
+  after a step up to it is left alone twice as long each time, to ten minutes (`gov_hold`): the game settles
+  a step under what the machine can just hold. Five minutes on the whole screen with the screen's sync on,
+  walking and turning, the machine busy again: up to 0.65, down, and settled at 0.55 and then 0.50, with 232
+  of 15,169 frames late (1.5%; an empty scene on this machine as busy had 6%).
 
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
