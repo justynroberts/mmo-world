@@ -539,6 +539,10 @@ under a low sun toward it and away, at dawn and at night: the picture's mean bri
 100 at most, and to 1 in 100 in eight of nine. It is off. Not measured in a cave (the darkest view
 measured, the ground at night, is as dark).
 
+**The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
+with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
+15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. One run.
+
 **The ground's shader, taken apart (2026-12-30).** Of the 1.9 ms it costs over a flat colour at 1920x1080
 (switched within one run, 15.3 ms the frame): every read of the materials' pictures together 0.85 (the
 normal maps alone 0.15, roughness and height alone 0.15, drawing fewer sides of a slope 0.1); the strange
