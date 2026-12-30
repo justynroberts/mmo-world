@@ -502,6 +502,11 @@ func _make_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_split_1 = 0.16
 	sun.directional_shadow_blend_splits = true
+	if RenderingServer.get_current_rendering_method() == "mobile":
+		# Half a millisecond at 1920x1080 under this renderer: the near and far shadows are not run into one
+		# another. (Softening their edges with fewer looks at the shadow's picture saved as much again and
+		# showed: the edges came out in dots.)
+		sun.directional_shadow_blend_splits = false
 	RenderingServer.directional_shadow_atlas_set_size(2048, true) # 3072 cost 0.6 ms more a frame for edges the blur hides
 	sun.light_angular_distance = 0.0 # edges that soften with distance cost 2 ms a frame
 	sun.shadow_blur = 1.6

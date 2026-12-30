@@ -365,6 +365,15 @@ picture at half brightness; middle and corners measure as before). 15.1 ms at 0.
 of what is on the screen (bars, compass, words) is 0.2 ms. Crossing country on the whole screen: 65.9 fps
 at 0.58, 99% of frames under 18.1 ms, worst 19.7 (before: 62.8, 19.0, 20.2).
 
+**What of a frame is the dots, and the sun's shadows (2026-12-30).** At 1920x1080 a 14 ms frame is about
+7 ms that shrinks with the size drawn and 7 that does not (7.2 ms at a quarter size; some 4 of that is there
+with the whole scene hidden). Settings tried one at a time, twice over, by the median: the sun's near and far
+shadows not blended into one another saves 0.5 ms and no seam was found at noon or the golden hour, so under
+Mobile they are not (`directional_shadow_blend_splits`); softer edges from fewer samples (very low) saves
+0.4 more and shows as dots along every shadow's edge, so it stays at low; medium costs a millisecond more;
+debanding is nothing either way. Crossing country after: 71.1 fps at 1920x1080 in full, 99% of frames under
+17.3 ms; the whole screen 64.2 fps drawn at 0.62 (1787x1079), 99% under 18.7.
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
