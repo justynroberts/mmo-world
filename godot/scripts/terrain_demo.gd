@@ -643,6 +643,7 @@ func _sun_out() -> void:
 	sun.visible = sun.light_energy > 0.0
 
 const LOW_MIST := 0.14
+const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
 func _air() -> void:
 	# Under water the world is close and green; out of it, far things go to the colour of the sky behind them.
@@ -656,7 +657,7 @@ func _air() -> void:
 	if lite and not underwater:
 		# What the volume did with light, plain haze must do with colour: thicker while the mist lies, and
 		# bright toward the sun.
-		env.fog_density += mist_low * LOW_MIST
+		env.fog_density += mist_low * LOW_MIST + FAR_HAZE
 		env.fog_sun_scatter = 0.25 + minf(mist_low * 30.0, 0.5)
 
 func _grade() -> GradientTexture1D:
