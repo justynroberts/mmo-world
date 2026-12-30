@@ -557,7 +557,7 @@ the sync on and not have to try a size to find out. Under Metal it answers 0.)
 **Far rock is scree, not snow; far shores are wet (2026-12-30).** From a hill, the bare slopes of the far
 mountains were pale blobs like snow patches on green (far rock was twice as bright as far grass, and haze
 took it to white): it is two thirds as bright. And far ground beside water darkens as wet ground does, so
-a sandbank out in a lake is less of a pale slab lying on it (they are still plain: nothing grows on them).
+a sandbank out in a lake is less of a pale slab lying on it; far sand is a quarter darker and mottled besides, which through the haze was what made them white.
 
 **No steps where near water gives way to far (2026-12-30).** From a hill the lake's near water ended
 wherever the squares of ground held happened to end, in a stepped line with a change of tone across it.

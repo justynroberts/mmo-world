@@ -36,7 +36,7 @@ void fragment() {
 	float patch = clamp((big * 0.6 + small * 0.4 - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 	vec3 grass = mix(vec3(0.045, 0.085, 0.012), vec3(0.135, 0.14, 0.03), patch);
 	vec3 rock = mix(vec3(0.085, 0.078, 0.07), vec3(0.16, 0.148, 0.132), small); // (half again as bright, bare slopes were snow patches on a green hill)
-	vec3 sand = mix(vec3(0.40, 0.33, 0.21), vec3(0.50, 0.43, 0.29), patch);
+	vec3 sand = mix(vec3(0.27, 0.225, 0.15), vec3(0.37, 0.32, 0.22), patch) * mix(0.8, 1.1, small); // (brighter, a bank out in a lake was a white slab through the haze)
 	vec3 soil = vec3(0.13, 0.09, 0.05);
 	vec4 w = COLOR / max(COLOR.r + COLOR.g + COLOR.b + COLOR.a, 0.001);
 	vec3 colour = grass * w.r + soil * w.g + rock * w.b + sand * w.a;
