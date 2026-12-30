@@ -539,6 +539,10 @@ under a low sun toward it and away, at dawn and at night: the picture's mean bri
 100 at most, and to 1 in 100 in eight of nine. It is off. Not measured in a cave (the darkest view
 measured, the ground at night, is as dark).
 
+**The sky under a low sun held back further (2026-12-30).** `SKY_HELD` 0.65 to 0.42: at dawn the sky keeps its
+blue and the far peaks show against it where they were lost in white. Seen side by side at dawn and late
+afternoon. The pale band over far water late in the day is the haze, and is as it was.
+
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight

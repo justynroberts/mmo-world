@@ -1200,7 +1200,7 @@ const LAMP_COLOUR := 0.95         # and by lamplight under ground: at the day's 
 const NIGHT_COLOUR := 0.7         # how much of its colour the picture keeps by night (1.2 by day)
 const MOONLIGHT := 0.8           # a full moon's light: 0.42 left a moonlit meadow black at one's feet
 var moon_eye := 1.0
-const SKY_HELD := 0.65
+const SKY_HELD := 0.42
 var sky_held := 1.0
 
 func _light_air() -> void:
