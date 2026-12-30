@@ -1,4 +1,7 @@
 shader_type sky;
+// The air and its cloud are soft things and are worked out at half the size each way (a quarter of the dots:
+// a millisecond of a frame that is all sky); the sun, stars and moon, which are sharp, at the whole of it.
+render_mode use_half_res_pass;
 // The sky by how high the sun is: deep blue over a pale horizon by day, and near sunset gold round the sun,
 // rose opposite it, with thin high cloud lit from below; by night stars and the moon in her phase. Its light on
 // the ground is worked out only when the hour or the weather changes (the Sky is told to: what moves here, the
@@ -11,9 +14,14 @@ global uniform float weather_flash; // lightning, 0 to 1
 global uniform vec3 weather_bolt;   // and where it struck
 
 void sky() {
-	vec3 c = sky_toward(EYEDIR);
+	vec3 c;
+	if (AT_HALF_RES_PASS || AT_CUBEMAP_PASS) {
+		c = sky_toward(EYEDIR);
+	} else {
+		c = HALF_RES_COLOR.rgb;
+	}
 	// The sun itself, not in the light it throws on the ground: the sun lamp is that.
-	if (!AT_CUBEMAP_PASS) {
+	if (!AT_CUBEMAP_PASS && !AT_HALF_RES_PASS) {
 		c += sky_warm() * smoothstep(0.99990, 0.99996, dot(EYEDIR, normalize(toward))) * 40.0 * step(-0.02, height) * light * (1.0 - overcast);
 		// Lightning lights the cloud from inside, most round where it struck. Not in the light the sky throws on
 		// the ground, which would have to be worked out again for every flicker: the sun lamp does that.
