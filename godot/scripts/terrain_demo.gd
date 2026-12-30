@@ -3984,7 +3984,7 @@ func _camera() -> void:
 var held: Node3D
 var held_tilt := HELD_REST
 var held_sway := 0.0
-const HELD_REST := -52.0
+const HELD_REST := -64.0
 const HELD_NEAR := 0.3
 
 func _held(delta: float) -> void:
@@ -3992,10 +3992,46 @@ func _held(delta: float) -> void:
 		held = Node3D.new()
 		var tool := TerrainFigure._make_pick()
 		tool.rotation_degrees.y = 90.0 # its head fore and aft, as it is swung
+		tool.position.y = -0.24        # held a third of the way up, where the hand shows in the picture
 		for part: Node in tool.find_children("*", "MeshInstance3D", true, false):
 			(part as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			(part as MeshInstance3D).extra_cull_margin = 4.0
 		held.add_child(tool)
+		# The hand that holds it, and the sleeve behind: their own skin and their own tunic.
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = body.coat.get_shader_parameter("skin")
+		skin.roughness = 0.6
+		var sleeve := StandardMaterial3D.new()
+		var dye: Color = body.coat.get_shader_parameter("tint")
+		var grey := dye.r * 0.3 + dye.g * 0.5 + dye.b * 0.2
+		sleeve.albedo_color = Color(lerpf(grey, dye.r, 0.6), lerpf(grey, dye.g, 0.6), lerpf(grey, dye.b, 0.6)) * 0.8
+		sleeve.roughness = 0.95
+		var fist := MeshInstance3D.new()
+		var knuckles := SphereMesh.new()
+		knuckles.radius = 0.04
+		knuckles.height = 0.085
+		knuckles.radial_segments = 12
+		knuckles.rings = 6
+		fist.mesh = knuckles
+		fist.material_override = skin
+		fist.scale = Vector3(0.9, 1.1, 1.2)
+		fist.position = Vector3(0.0, 0.07, 0.0)
+		fist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		held.add_child(fist)
+		var arm := MeshInstance3D.new()
+		var fore := CapsuleMesh.new()
+		fore.radius = 0.04
+		fore.height = 0.62
+		fore.radial_segments = 10
+		fore.rings = 3
+		arm.mesh = fore
+		arm.material_override = sleeve
+		var along := Vector3(0.22, -0.62, 0.75).normalized()
+		arm.position = Vector3(0.0, 0.07, 0.0) + along * 0.34
+		arm.basis = Basis(Quaternion(Vector3.UP, along))
+		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arm.extra_cull_margin = 4.0
+		held.add_child(arm)
 		camera.add_child(held)
 	held.visible = not third_person and not swimming and not underwater
 	if not held.visible:
@@ -4020,7 +4056,7 @@ func _held(delta: float) -> void:
 	# Drawn a third the size at a third the distance: the same in the picture, and nearer the eye than any
 	# wall can come, so it never passes into one.
 	held.scale = Vector3.ONE * HELD_NEAR
-	held.position = (Vector3(0.40, -0.60, -0.36) + step) * HELD_NEAR
+	held.position = (Vector3(0.44, -0.27, -0.38) + step) * HELD_NEAR
 	held.rotation_degrees = Vector3(held_tilt, 0.0, -7.0)
 
 func _under_water() -> void:

@@ -157,6 +157,9 @@ static func _make_pick() -> Node3D:
 func shadow_only(yes: bool) -> void:
 	for part in meshes:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if yes else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Its pick too, or the owner sees it swing in front of them beside the one in their hand.
+	for found: Node in pick.find_children("*", "MeshInstance3D", true, false):
+		(found as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if yes else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 ## A thing done once over whatever else the body is at: a blow at the ground.
 func act(what: String) -> void:

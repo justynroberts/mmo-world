@@ -526,7 +526,7 @@ is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noo
 body is drawn only as its shadow. The pick is now held at the right of the view (`_held` in
 `terrain_demo.gd`, the same scanned pick the body carries, hung on the camera), goes a little with the
 step, and swings back and down in time with the body's own swing when they dig. Not in the third-person
-view, swimming or under water. No hands on it yet. (It is drawn a third the size at a third the distance, so no wall comes between it and the eye.)
+view, swimming or under water. A hand and a sleeve of their own tunic hold it, plain shapes (a fist, a forearm). (It is drawn a third the size at a third the distance, so no wall comes between it and the eye.)
 
 **Lamplight is not orange paint (2026-12-30).** A dug chamber by lamplight was orange from wall to wall:
 a warm lamp on warm rock at the day's raised colour. The lamp is a paler flame and under ground the
