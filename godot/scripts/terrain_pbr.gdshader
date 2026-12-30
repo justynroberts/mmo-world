@@ -74,11 +74,16 @@ float hash(vec2 p) {
 	return fract(p.x * p.y);
 }
 
+// Smooth noise, read from a picture of random dots (`noise_map`, 256 across, set by terrain_demo.gd): one
+// reading where working it out took four hashes, and the ground asks for it some two dozen times a dot. The
+// machine's own blend between dots is straight; easing where it is read makes it the smooth one.
+global uniform sampler2D noise_map : repeat_enable, filter_linear;
+
 float noise(vec2 p) {
 	vec2 i = floor(p);
-	vec2 f = fract(p);
+	vec2 f = p - i;
 	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+	return textureLod(noise_map, (i + u + 0.5) * (1.0 / 256.0), 0.0).r;
 }
 
 // The same through all three directions, for what must not show which way a wall faces.

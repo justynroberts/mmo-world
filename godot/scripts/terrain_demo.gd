@@ -323,6 +323,15 @@ func _ready() -> void:
 	# It starts drawn at about as many dots as this machine holds at 60 and sharpened up; the governor takes
 	# it up from there if there is room.
 	_draw_at(_gov_start())
+	# Random dots for the ground's shader to read its noise from (`terrain_pbr.gdshader` `noise`).
+	var dots_rng := RandomNumberGenerator.new()
+	dots_rng.seed = 4242
+	var random := PackedByteArray()
+	random.resize(256 * 256)
+	for i in random.size():
+		random[i] = dots_rng.randi() & 255
+	noise_map = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_R8, random))
+	RenderingServer.global_shader_parameter_set("noise_map", noise_map)
 	get_viewport().mesh_lod_threshold = 2.0 # coarser ground and rocks a little sooner than the engine would
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
@@ -2403,6 +2412,7 @@ func _tend_canopy(delta: float) -> void:
 
 const STONES := 512               # dots across the stone map, four to a unit of ground
 var stone_map: ImageTexture
+var noise_map: ImageTexture
 var stones_changed := 0
 var stones_seen := -1
 var stones_mid := Vector2(INF, INF)

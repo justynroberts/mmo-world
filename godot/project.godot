@@ -16,6 +16,8 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [rendering]
+
+environment/glow/upscale_mode=0
 renderer/rendering_method="forward_plus"
 reflections/sky_reflections/roughness_layers=7
 anti_aliasing/quality/msaa_3d=1
@@ -62,6 +64,10 @@ canopy_map={
 canopy_at={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
+}
+noise_map={
+"type": "sampler2D",
+"value": ""
 }
 stone_map={
 "type": "sampler2D",

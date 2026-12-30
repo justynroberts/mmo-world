@@ -255,6 +255,14 @@ ms whatever is in it (the game deleted and 3D turned off: 8.33). Nothing under t
 hiding things, and the tables of what an empty frame costs were tables of that cap. What can be said: at a
 quarter size the whole game is 9.4 ms, at half 13.4, at 0.667 15.7 and in full at 1920x1080 23.7.
 
+What the 23.7 ms at 1920x1080 is made of, taking things away one after another in one run (2026-12-30): trees
+2.4, grass 1.2, plants 1.6, the sun's shadows 1.3, far ground 0.8, water 0.3, the near ground's material
+2.8 to 4.7 (its photographs 0.6 of that, its noise 0.4, its maps 0.2; the rest not found), the ground as bare
+lit triangles 0.9, glow 1.3, FXAA 1.0, and the rest at or under the cap. No one thing would give 60 at that
+size. The ground's noise is now read from a picture of random dots (`noise_map`: one reading for four
+hashes, some two dozen times a dot) and glow is scaled up plainly, about 0.4 ms each. To find a shader's
+cost, give it a `uniform int probe` and switch parts off within one run: runs differ by half a millisecond.
+
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
 this machine drawing nothing at all. At a 1920x1080 Retina window drawn in full (2880x1620, 4.7 million dots):
 26 ms, down from 36; about 10 ms of a frame does not depend on size and 3.5 ms is paid per million dots, so 60
