@@ -135,6 +135,7 @@ var glare := 0.0                  # how much the low sun makes of them: most nea
 
 var governed := true              # resolution follows the frame rate
 var gov_scale := 1.0
+var gov_dots := 0.0               # how many dots the window had when the governor last set its start
 var gov_t := 0.0
 var gov_n := 0
 var gov_wait := 0.0               # seconds of running well still wanted before a step up
@@ -321,8 +322,7 @@ func _ready() -> void:
 		return
 	# A window of more dots than a 1080p screen (a Retina one has over twice as many) starts drawn at about that
 	# many and sharpened up, which this machine holds; the governor takes it up from there if there is room.
-	var dots := Vector2(get_viewport().get_visible_rect().size)
-	_draw_at(clampf(snappedf(sqrt(1.9e6 / maxf(dots.x * dots.y, 1.0)), 0.01), 0.5, 1.0))
+	_draw_at(_gov_start())
 	get_viewport().mesh_lod_threshold = 2.0 # coarser ground and rocks a little sooner than the engine would
 	terrain = ClassDB.instantiate("TerrainWorld")
 	terrain.reset(0.5)
@@ -2492,6 +2492,21 @@ func _rocks_near() -> PackedVector4Array:
 
 # ---- holding the frame rate ----
 
+func _gov_dots() -> float:
+	# The dots the picture is made of, which on a dense screen are more than the window says it has.
+	var dots := Vector2(get_viewport().get_texture().get_size())
+	if dots.x < 2.0:
+		dots = Vector2(get_viewport().get_visible_rect().size)
+	return maxf(dots.x * dots.y, 1.0)
+
+func _gov_start() -> float:
+	return clampf(snappedf(sqrt(1.9e6 / _gov_dots()), 0.01), _gov_floor(), 1.0)
+
+func _gov_floor() -> float:
+	# No coarser than about 1.2 million dots, or half the window each way if that is more: on a 6K screen at
+	# full size (25 million dots) half each way is still six million, and far too many.
+	return clampf(sqrt(1.2e6 / _gov_dots()), 0.25, 0.5)
+
 func _govern(delta: float) -> void:
 	# The 3D view is drawn at as much of the window's resolution as keeps the game smooth on this machine and
 	# sharpened up to size; the help and the dot stay at full size. As main.gd's does it: down at once, by as
@@ -2506,8 +2521,13 @@ func _govern(delta: float) -> void:
 		return
 	var fps := gov_n / gov_t
 	gov_cap_for = maxf(0.0, gov_cap_for - gov_t)
-	if fps < 57.0 and gov_scale > 0.5: # one frame in twenty late is seen
-		_draw_at(maxf(0.5, gov_scale - clampf(gov_scale * (1.0 - sqrt(fps / 60.0)), 0.05, 0.25)))
+	var least := _gov_floor()
+	# A window made bigger or put on the whole screen starts again from what its size calls for.
+	if absf(_gov_dots() - gov_dots) > gov_dots * 0.2:
+		gov_dots = _gov_dots()
+		_draw_at(minf(gov_scale, _gov_start()))
+	if fps < 57.0 and gov_scale > least: # one frame in twenty late is seen
+		_draw_at(maxf(least, gov_scale - clampf(gov_scale * (1.0 - sqrt(fps / 60.0)), 0.05, 0.25)))
 		gov_cap = gov_scale
 		gov_cap_for = 60.0
 		gov_wait = 4.0

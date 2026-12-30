@@ -262,6 +262,15 @@ It settles at 0.59: 62.9 frames a second standing at the start, 67.6 crossing co
 22.3 ms and 1 of 541 over 33. With the screen's sync on and drawn at 0.667, 7 frames of 360 came late; at 0.8,
 33; at 0.9 and in full, all of them: the whole 2880x1620 at 60 is not to be had from an M1 with this picture.
 
+On the whole screen it is another matter, and was badly wrong: this screen at full size is 6480x3917, 25
+million dots, and the governor could go no lower than half of that each way (6.3 million): 46 frames a second
+standing, 50 crossing country. It now goes by dots (`_gov_start`, `_gov_floor`: it starts at about 1.9
+million, may go as low as 1.2 million or a quarter each way, and starts again when the window changes size
+by a fifth), counting the dots the picture is really made of, not what the window says. On the whole screen
+it settles at 0.40 (2592x1567): 59 frames a second standing, 63 crossing country, 99% under 21.5 ms, none of
+503 over 33. That is more dots at 60 than the 1920x1080 window gets (0.59 of 2880x1620 is 1700x956): a
+window's picture goes through the desktop's compositor, and the whole screen's does not.
+
 The mist's volume was in fact never put away on a fair day as first written: fair weather has a little mist
 in it (0.13) and the rule asked for none. Now the volume gives way to plain haze little by little as the sun
 climbs past 0.42 of its height (`air_clear`, unless the air is thick: rain, mist over 0.2, strange weather)
