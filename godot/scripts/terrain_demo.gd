@@ -3152,6 +3152,13 @@ func _block_ghost() -> void:
 	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.96, 0.86, 0.85) if have else Color(0.9, 0.25, 0.2, 0.85)
 	block_ghost.visible = true
 
+## Whether the player is asking to lay what is in hand. The right button, or E, or a click with Option (Alt)
+## held: a trackpad's two-finger click does not always come through as the right button while the game has the
+## pointer, and a Mac has no other.
+func _lay_pressed() -> bool:
+	return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E) \
+		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.is_physical_key_pressed(KEY_ALT))
+
 func _tools(delta: float) -> void:
 	_block_ghost()
 	act_wait -= delta
@@ -3159,9 +3166,8 @@ func _tools(delta: float) -> void:
 		return # the server digs: _keys tells it to
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or act_wait > 0.0 or hands_off:
 		return
-	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	# E and Z as well: a trackpad has a two-finger click for the right button and nothing for the middle one.
-	var fill := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E)
+	var fill := _lay_pressed()
+	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not fill
 	var smooth := Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z)
 	var flatten := Input.is_physical_key_pressed(KEY_Q)
 	if not (dig or fill or smooth or flatten):
@@ -3480,10 +3486,10 @@ func _keys() -> int:
 		act_wait = 0.62
 		keys |= 128
 	if online and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and act_wait <= 0.0:
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			keys |= 128
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E):
+		if _lay_pressed():
 			keys |= 256
+		elif Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			keys |= 128
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z):
 			keys |= 512
 		if Input.is_physical_key_pressed(KEY_Q):
@@ -3987,7 +3993,7 @@ func _wellbeing(delta: float) -> void:
 		if hud.warning == "" and dig_note_for > 0.0:
 			hud.warning = dig_note
 		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active:
-			hud.warning = "Click to look around and dig.   Esc lets the mouse go, F1 shows every key."
+			hud.warning = "Click to look around and dig.   E or Option+click builds.   Esc lets the mouse go, F1 shows every key."
 	hud.health = health
 	hud.wind = stamina
 	hud.breath = breath
@@ -4232,7 +4238,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right or E fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
