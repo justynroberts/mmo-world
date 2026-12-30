@@ -602,7 +602,7 @@ func _set_day() -> void:
 	var height := sin(turn)                    # 1 overhead, 0 on the horizon, below it at night
 	sun_energy = clampf(height * 14.0, 0.0, 1.0) * 3.4
 	var low := smoothstep(0.02, 0.6, height)
-	sun_colour = Color(1.0, 0.50, 0.20).lerp(Color(1.0, 0.95, 0.86), pow(low, 0.55))
+	sun_colour = Color(1.0, 0.60, 0.33).lerp(Color(1.0, 0.95, 0.86), pow(low, 0.55))
 	sun_way = Basis.from_euler(Vector3(-turn, deg_to_rad(-48.0), 0.0)).z
 	# The moon goes round behind the sun by as much as she has waxed: opposite it when full, so up all night.
 	var moon_turn := turn - moon * TAU

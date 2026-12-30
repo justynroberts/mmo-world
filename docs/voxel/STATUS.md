@@ -475,6 +475,10 @@ half of frames, a busy machine). Strongest under broken cloud, less on a fair da
 sky or at night. They darken a thing's colour, so the sky's light is cut with the sun's (a real cloud cuts
 only the sun). The scattered stones take them too: their models' own materials are done again as `terrain_stone.gdshader` (`_clouded`), the same close up.
 
+**A low sun is gold, not orange (2026-12-30).** Its colour on the horizon was (1.0, 0.50, 0.20), and dawn
+and golden hour came out red-brown all over, leaves included; it is (1.0, 0.60, 0.33), and the leaves keep
+their green in it.
+
 **A low sun's sky is not plain white (2026-12-30).** With the exposure raised for a low sun under the
 Mobile renderer, the sky toward the sun was white from the horizon half way up, at dawn and at golden hour.
 The sky is shown 0.65 times as bright then (`SKY_HELD`) and the land given that light back in `_fill`: cloud
