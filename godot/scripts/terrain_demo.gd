@@ -675,7 +675,7 @@ func _sun_out() -> void:
 const LOW_MIST := 0.14
 const HAZE_BLUE := 0.32
 const HAZE_NIGHT := 1.7
-const LOW_SUN_SKY := 0.38 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
+const LOW_SUN_SKY := 0.5 # at a low sun far land takes this much of the sky behind it (0.4 ms, so not all day): peach hills under a grey-blue sky were cardboard
 const FAR_HAZE := 0.0009 # the air between here and the far shore: what gives a view its depth
 
 func _air() -> void:
@@ -1692,6 +1692,7 @@ func _far(delta: float) -> void:
 		far_material.set_shader_parameter("mottle", tex)
 		far_material.set_shader_parameter("sea", terrain.sea_level())
 		far_material.set_shader_parameter("hole", (RING - 3) * terrain.chunk_size())
+		water_material.set_shader_parameter("gives_way", (RING - 3) * terrain.chunk_size() + 3.0)
 	far_material.set_shader_parameter("centre", pos)
 	far_wait -= delta
 	if far_wait <= 0.0:

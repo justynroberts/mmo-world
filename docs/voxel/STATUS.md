@@ -504,6 +504,11 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**No steps where near water gives way to far (2026-12-30).** From a hill the lake's near water ended
+wherever the squares of ground held happened to end, in a stepped line with a change of tone across it.
+Its last 16 m now thin out in a ring round the eye (`gives_way` in `terrain_water.gdshader`, set beside the
+far ground's `hole`), over the far water that lies under it there: no line from above, none from the shore.
+
 **Far hills at a low sun belong to their sky (2026-12-30).** With the haze's share of the sky behind it
 taken out (0.4 ms), the hills across the lake at golden hour were flat peach shapes under a grey-blue sky.
 It is back while the sun is low only (`LOW_SUN_SKY`, gone by a sun height of 0.4 and at night), where it

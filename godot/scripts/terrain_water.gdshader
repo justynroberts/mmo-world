@@ -11,6 +11,7 @@ uniform sampler2D behind : hint_screen_texture, filter_linear, repeat_disable;
 
 uniform sampler2D flow : filter_linear, repeat_disable; // which way the water goes (red, green), over the whole ground
 uniform float across = 256.0;
+uniform float gives_way = 0.0; // how far off the far country's water takes over (0: there is none)
 instance uniform float runs = 0.0; // 1 for a river: which way it goes is in its own vertices (UV), not the map
 varying vec2 own_way;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -128,4 +129,9 @@ void fragment() {
 	}
 	// No hard line where it meets the shore.
 	ALPHA = smoothstep(0.0, 0.08, through);
+	// Nor where it gives way to the far country's water: its last few metres thin out in a ring round the eye,
+	// or the edge is wherever the squares of ground held happen to end, in steps across a lake.
+	if (gives_way > 0.0) {
+		ALPHA *= 1.0 - smoothstep(gives_way, gives_way + 16.0, distance(world_pos.xz, CAMERA_POSITION_WORLD.xz));
+	}
 }
