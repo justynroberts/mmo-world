@@ -35,7 +35,7 @@ void fragment() {
 	float small = texture(mottle, world_pos.xz / 57.0).r;
 	float patch = clamp((big * 0.6 + small * 0.4 - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 	vec3 grass = mix(vec3(0.045, 0.085, 0.012), vec3(0.135, 0.14, 0.03), patch);
-	vec3 rock = mix(vec3(0.15, 0.13, 0.115), vec3(0.25, 0.225, 0.2), small);
+	vec3 rock = mix(vec3(0.085, 0.078, 0.07), vec3(0.16, 0.148, 0.132), small); // (half again as bright, bare slopes were snow patches on a green hill)
 	vec3 sand = mix(vec3(0.40, 0.33, 0.21), vec3(0.50, 0.43, 0.29), patch);
 	vec3 soil = vec3(0.13, 0.09, 0.05);
 	vec4 w = COLOR / max(COLOR.r + COLOR.g + COLOR.b + COLOR.a, 0.001);
@@ -53,6 +53,8 @@ void fragment() {
 	// Looked down on, water is dark; only at a glancing angle is it the sky, as the water near at hand is.
 	// Where it takes over from the near water it is as dark as that is, and pales with distance from there.
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * smoothstep(hole * 1.2, hole * 6.0, away);
+	// By the water the ground is wet and dark: a sandbank out in a lake was a pale slab lying on it.
+	colour *= mix(1.0, 0.5, smoothstep(0.02, 0.3, wet));
 	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water) * under_cloud;
 	ROUGHNESS = mix(0.95, mix(0.5, 0.08, glance), water);
 	SPECULAR = mix(0.1, mix(0.0, 0.8, glance), water);

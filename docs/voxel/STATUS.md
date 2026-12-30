@@ -504,6 +504,11 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**Far rock is scree, not snow; far shores are wet (2026-12-30).** From a hill, the bare slopes of the far
+mountains were pale blobs like snow patches on green (far rock was twice as bright as far grass, and haze
+took it to white): it is two thirds as bright. And far ground beside water darkens as wet ground does, so
+a sandbank out in a lake is less of a pale slab lying on it (they are still plain: nothing grows on them).
+
 **No steps where near water gives way to far (2026-12-30).** From a hill the lake's near water ended
 wherever the squares of ground held happened to end, in a stepped line with a change of tone across it.
 Its last 16 m now thin out in a ring round the eye (`gives_way` in `terrain_water.gdshader`, set beside the
