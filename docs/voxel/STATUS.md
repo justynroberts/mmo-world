@@ -424,6 +424,17 @@ machine by itself then throws a frame 1 ms late, not 9 to 15).** Crossing countr
   of 15,301 (0.11%, 0.20%)**, drawn at 0.59 and at 0.65 to 0.70. What it misses there are the moments it
   tries a size up and is sent back (0.64 to 0.59, 0.70 to 0.65; the second time in one run by the
   steadiness step, 0.70 to 0.66).
+- **With the sync on the governor climbs only after three clean minutes (2026-12-30, night).** On the
+  built-in screen (whole screen, sync on, five minutes across country) it missed 28, 16, 30, 17 and 26
+  beats of 15,300, and the runs all had one shape: it began near 0.60, climbed to 0.65-0.70 after a
+  minute, stumbled there and was sent back to where it began. With the sync on, sixty a second says
+  nothing of what is in hand (the engine's GPU time reads 0 under Metal), so every climb is a trial and
+  a failed one is seen. Now (`CLEAN_FOR`, `gov_clean`, `gov_trial`): a bigger size is tried only after
+  180 s with no beat missed, one step for each such spell; a step that misses two beats in its first
+  second is taken back at once; and the steadiness rule acts on one late frame in 400 over twenty seconds
+  (was 150). Runs since: **8 (two steps at once, before "one step" was added), 0 (held 0.51), 1 (0.60,
+  then 0.65 held)** of 15,300; and one of 41 while the machine's load went to 22 from something else
+  (nine frames over 27 ms: nothing a size drawn can answer). With the sync off nothing is changed.
 - **Counting late frames with the sync on, on the whole screen, measures this Mac's desktop and not the game**
   (found the same day, with the owner back at the machine). An empty scene, one camera, on the whole screen
   with the sync on has 6 to 18% of its frames over 20 ms (in a window 2 to 4%), whichever of the full-screen

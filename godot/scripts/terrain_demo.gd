@@ -154,6 +154,7 @@ var gov_cap_for := 0.0
 var gov_hold := 60.0              # how long a size that proved too much is kept away from: longer each time it proves so again
 var gov_up_ago := 1000.0          # seconds since it last went up a step
 var gov_top := 1.0                # the most of the window worth drawing on the screen it is on
+const CLEAN_FOR := 180.0 # with the sync on, a bigger size is tried only after this long with no beat missed: every try that fails is seen, and five runs settled where they began
 const STEADY_STEP := 0.04
 var gov_late_t := 0.0
 var gov_late_n := 0
@@ -297,6 +298,9 @@ var warm: Node3D                  # one of everything, drawn as the game starts 
 var warm_for := 0
 var warm_lamp := false
 var haze_out := Color.BLACK       # the haze's colour out of doors (`_air`), for `_fill` to darken under ground
+var gov_clean := 0.0              # seconds since a frame last missed the screen's beat
+var gov_trial := 0                # frames left of watching a step up taken with the sync on
+var gov_trial_late := 0
 var lamp_by_hand := false         # L was pressed where they now stand: it is theirs to work until they come out or go in
 var lamp_in := false              # whether they were under ground when last looked at
 var clock := 0.0                  # seconds on the weather's clock: our own alone, the server's in its world
@@ -2841,8 +2845,25 @@ func _govern(delta: float) -> void:
 	# Frames that missed the screen's beat, counted over twenty seconds (see below).
 	gov_late_t += delta
 	gov_late_n += 1
+	gov_clean += delta
 	if delta > 1.25 / maxf(DisplayServer.screen_get_refresh_rate(), 30.0):
 		gov_late += 1
+		gov_clean = 0.0
+		# A step up with the sync on is a trial (60 a second says nothing of what is in hand): two beats missed
+		# in the second after it and it is taken back at once, not after a second or two of stumbling.
+		if gov_trial > 0:
+			gov_trial_late += 1
+			if gov_trial_late >= 2:
+				gov_trial = 0
+				_draw_at(maxf(_gov_floor(), gov_scale - 0.05))
+				gov_hold = minf(gov_hold * 2.0, 600.0)
+				gov_cap = gov_scale
+				gov_cap_for = gov_hold
+				gov_wait = 4.0
+				gov_t = 0.0
+				gov_n = 0
+				return
+	gov_trial = maxi(gov_trial - 1, 0)
 	if gov_t < 1.0:
 		return
 	var fps := gov_n / gov_t
@@ -2884,10 +2905,14 @@ func _govern(delta: float) -> void:
 			gov_hold = 60.0
 			_draw_at(minf(top, gov_scale + 0.05))
 			gov_wait = 2.0
-		elif gov_wait <= 0.0 and gov_scale < top and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001):
+		elif gov_wait <= 0.0 and gov_scale < top and (gov_cap_for <= 0.0 or gov_scale + 0.05 <= gov_cap + 0.001) and (not synced or gov_clean > CLEAN_FOR):
 			_draw_at(minf(top, gov_scale + 0.05))
 			gov_wait = 4.0
 			gov_up_ago = 0.0
+			if synced:
+				gov_trial = 75
+				gov_trial_late = 0
+				gov_clean = 0.0 # one step for each such spell, not two in a row
 	# Sixty a second on average is not yet steady: at the edge one frame in seventy-five missed the beat (three
 	# five-minute runs on a 1920x1080 monitor at its every dot: 43, 205 and 193 late of 15,300), which is seen.
 	# So with the sync on, more than one frame in 150 late over twenty seconds sends it a small step down, to
@@ -2903,7 +2928,7 @@ func _govern(delta: float) -> void:
 				gov_cap_for = 0.0
 			else:
 				gov_steady = 0
-		elif gov_steady == 0 and share > 1.0 / 150.0 and gov_scale > least and fps >= 57.0:
+		elif gov_steady == 0 and share > 1.0 / 400.0 and gov_scale > least and fps >= 57.0:
 			gov_late_was = share
 			gov_steady = 1
 			_draw_at(maxf(least, gov_scale - STEADY_STEP))
