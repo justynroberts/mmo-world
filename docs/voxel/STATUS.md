@@ -343,6 +343,12 @@ every crown were lit as if on its far side and a tree came out one even green. T
 (`terrain_tree_leaves.gdshaderinc`, `FRONT_FACING`): tops and sunward sides bright, undersides and far sides
 dark.
 
+**A meadow, not a lawn (2026-12-30).** The grass shader reads the noise picture by where a tuft stands
+(`terrain_grass.gdshader`): taller stands and shorter over some 9 m, greener stretches and drier over some
+37 m, and in drifts some seed stalks carry a spike of bloom (violet, white or yellow, one kind to a drift).
+Seen: the stands and stretches, at noon. Not yet seen close to: the flowers (few stood where the pictures
+were taken). No cost that shows: 65.2 fps crossing country at 1920x1080, 99% of frames under 18.3 ms.
+
 To time the parts again: clear `spent` before each frame and read it after (`_took`; `_tend_jobs` adds a
 `job <kind>` for each kind it lands). A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.

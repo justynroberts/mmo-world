@@ -18,7 +18,11 @@ global uniform vec4 weather_glow; // weather not of this world: the light it put
 uniform float fade_from = 42.0; // blades shrink into the ground from here
 uniform float fade_to = 60.0;   // to here, so the grass has no edge
 
+global uniform sampler2D noise_map : repeat_enable, filter_linear;
+
 #include "terrain_canopy.gdshaderinc"
+varying float flower;
+varying vec3 petal;
 varying float up;
 varying float side;
 varying float far;
@@ -32,17 +36,35 @@ void vertex() {
 	kind = COLOR;
 	bool stalk = COLOR.a > 0.99;
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	// A meadow is not a lawn: it stands taller here and is grazed short there, greener in the damp of one
+	// stretch and gone to straw on the next rise, and what flowers there are come in drifts of one kind.
+	float stretch = textureLod(noise_map, root.xz * (1.0 / (256.0 * 37.0)), 0.0).r;
+	float stand = textureLod(noise_map, root.xz * (1.0 / (256.0 * 9.0)) + vec2(0.37, 0.11), 0.0).r;
+	float drift = textureLod(noise_map, root.xz * (1.0 / (256.0 * 15.0)) + vec2(0.71, 0.53), 0.0).r;
+	float tallness = mix(0.7, 1.3, smoothstep(0.25, 0.75, stand));
+	kind.g = clamp(kind.g + (stretch - 0.5) * 1.1, 0.0, 1.0);
+	kind.b = clamp(kind.b + (0.5 - stretch) * 1.1, 0.0, 1.0);
+	flower = stalk ? smoothstep(0.56, 0.64, drift) * step(fract(COLOR.r * 31.7), 0.3) : 0.0;
+	float which = textureLod(noise_map, root.xz * (1.0 / (256.0 * 53.0)) + vec2(0.19, 0.83), 0.0).r;
+	petal = which < 0.44 ? vec3(0.36, 0.24, 0.66) : (which < 0.56 ? vec3(0.66, 0.64, 0.58) : vec3(0.80, 0.60, 0.08));
 	vec3 across = normalize((MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 0.0)).xyz);
 	far = distance(root, CAMERA_POSITION_WORLD);
 	float shrink = 1.0 - smoothstep(fade_from, fade_to, far + COLOR.r * 6.0);
-	if (stalk && (COLOR.r < 0.72 || far > 30.0)) {
+	if (stalk && flower < 0.5 && (COLOR.r < 0.72 || far > 30.0)) {
 		shrink = 0.0;
+	}
+	if (!stalk) {
+		shrink *= tallness;
 	}
 	// Little grows in the shade of trees: under a crown most tufts are gone and the rest are short.
 	shaded = canopy(root.xz);
 	by_rock = smoothstep(0.0, 0.75, by_stone(root.xz));
 	shrink *= 1.0 - smoothstep(0.15, 0.6, shaded - COLOR.r * 0.35) * mix(0.55, 1.0, step(0.3, COLOR.r));
 	VERTEX = mix(root - vec3(0.0, 0.1, 0.0), VERTEX, shrink);
+	// A flowering stalk carries a spike of bloom where the seed head would be.
+	if (flower > 0.5 && up > 0.7) {
+		VERTEX += across * side * 0.02 * min(shrink, 1.0);
+	}
 	// A blade is thinner than a pixel a few strides off: it is drawn wider the further it is, or it would sparkle.
 	VERTEX += across * side * (1.0 - up * 0.8) * 0.0014 * clamp(far - 4.0, 0.0, 34.0);
 	// Gusts cross the ground, a slow swell with a flutter on it, and each blade answers a little in its own time.
@@ -72,6 +94,9 @@ void fragment() {
 	c = mix(c, straw_colour * (0.65 + 0.4 * up), max(dry * 0.62, smoothstep(0.8, 1.0, up) * kind.g * 0.25));
 	if (stalk) {
 		c = straw_colour * mix(0.55, 0.95, up);
+		if (flower > 0.5) {
+			c = mix(mid_colour, petal * (0.75 + 0.25 * fract(kind.r * 9.7)), smoothstep(0.68, 0.74, up));
+		}
 	}
 	// The fold down the middle of the leaf, seen close to.
 	// Veins along it, and flecks where it has weathered.
