@@ -457,7 +457,10 @@ governed, sync off. 1920x1080 window at every dot: **79.6 fps, half of frames un
 18.3; with the owner's programs paused 76.9 and 16.9). The whole built-in screen: 62.2 fps at 0.63, half
 under 15.9, 99% under 19.4: the governor spends what was saved on a bigger picture, as it is meant to with
 the sync off. Tried and left: fewer steps in the water's mirror (0.1 ms with a lake in view), a smaller
-map of the sky's light (nothing).
+map of the sky's light (nothing). And the near trees' leaves drawn for their depth first and lit after,
+writing no depth (there is no depth-equal test to be had in a shader here): leaves that are never cut away
+take 1.35 ms less, which is what the gaps between leaves cost, but the second drawing of them took back all
+that the first saved (12.2 to 12.8 ms either way, four runs).
 
 **The haze's sky tint is worked out once a frame, not by the dot (2026-12-30).** Under the Mobile
 renderer the haze took a third of its colour from the sky behind each dot (`fog_aerial_perspective`), 0.4 ms
