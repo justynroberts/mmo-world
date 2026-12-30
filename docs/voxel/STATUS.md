@@ -522,6 +522,17 @@ than the sky over it. Not the sun's own glint (turned off, the picture was the s
 dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
 is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
 
+**A build to send to somebody (2026-12-30).** `scripts/package_voxel.sh [SERVER]` makes
+`dist/mmo-world-mac.zip` (Apple silicon; signed and notarised where the certificate is) and with `--windows`
+`dist/mmo-world-windows.zip` (cross-built, not signed, never run on Windows). The packaged game opens on a
+start screen (`godot/voxel_start.tscn`, `scripts/voxel_start.gd`: play alone, or a server's address to join,
+kept in `user://voxel.server`; its look is the HUD's own ink, gold and Alegreya), which hands
+`join_asked` to `terrain_demo.gd`; `-- --join HOST` or `--alone` passes it over. The presets are
+"Voxel macOS" and "Voxel Windows" (feature `voxel`, by which `run/main_scene.voxel` is the start screen).
+Needs Godot's export templates for the same version. The Mac app unpacked: Gatekeeper accepts it, it opens
+on the start screen, and joined a running `voxel-server`. A server for people outside the house must be
+reachable by them (`voxel-server --listen 0.0.0.0:7870`, UDP 7870 forwarded or on a hosted machine).
+
 **Timed again after the day's look changes (2026-12-30).** The bench at 1080p, the start of the day against
 now, twice each in both orders: 14.6, 12.8, 14.3, 18.1 ms before and 18.1, 13.4, 13.2, 16.2 after, on a
 machine in use: the noise is far larger than any difference (best 12.8 against 13.2). Two more five-minute

@@ -199,6 +199,7 @@ var waters := {}                  # column (Vector2i) -> the MeshInstance3D of i
 var dig_note := ""
 var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
+var join_asked := ""            # set before it enters the tree: a server to join, as the start screen gives it
 var square_asked := false        # set before it enters the tree: the old 256 m square in place of the country
 var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
 
@@ -376,7 +377,7 @@ func _ready() -> void:
 		trees.chunk = float(terrain.chunk_size())
 		add_child(trees)
 		_stand_trader()
-		if not "--join" in OS.get_cmdline_user_args():
+		if join_asked == "" and not "--join" in OS.get_cmdline_user_args():
 			_take_up() # a country of our own; one a server keeps is as the server has it
 		first_ground = terrain.stream(pos, RING, true)
 	else:
@@ -3473,9 +3474,9 @@ func _join() -> void:
 	# `-- --join HOST[:PORT] [--server-key HEX]`: the world a voxel-server keeps, with whoever else is in it.
 	var args := OS.get_cmdline_user_args()
 	var at := args.find("--join")
-	if at < 0:
+	if at < 0 and join_asked == "":
 		return
-	var server := args[at + 1] if at + 1 < args.size() else "127.0.0.1"
+	var server := join_asked if join_asked != "" else (args[at + 1] if at + 1 < args.size() else "127.0.0.1")
 	if not ":" in server:
 		server += ":7870"
 	var k := args.find("--server-key")
