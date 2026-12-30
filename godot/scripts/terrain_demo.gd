@@ -71,6 +71,7 @@ const PLANTS := [
 const WILD := 6           # which of PLANTS is the flowers
 const FLOWERS := [[Color(0.70, 0.69, 0.64), Color(0.80, 0.58, 0.10), 9, 0.046], [Color(0.86, 0.70, 0.10), Color(0.66, 0.52, 0.08), 5, 0.028], [Color(0.46, 0.32, 0.74), Color(0.30, 0.20, 0.50), 14, 0.036], [Color(0.78, 0.16, 0.12), Color(0.10, 0.08, 0.08), 6, 0.05]] # petals, the middle, how many petals, how long
 const FILL := 1.7         # the sky's light without traced bounce light, against 1 with it
+const TWILIGHT := 0.4    # the afterglow's light on the land between sunset and moonlight
 const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
 const SHADE_COOL := 0.8   # how bright the cool shade of a low sun is, against the warm bounce of a high one
@@ -861,6 +862,12 @@ func _fill() -> void:
 	if not by_moon:
 		back = (Color(0.70, 0.74, 0.90) * SHADE_COOL).lerp(back, smoothstep(0.08, 0.45, sun_high))
 	env.ambient_light_color = back * (sun.light_energy / 3.4)
+	# Twilight: the sun's lamp goes out as it touches the horizon and the moon's is not yet lit, and for that
+	# while the wood under a still bright sky was near black. The whole sky's afterglow lights the land then,
+	# cool and from no side.
+	var dusk := smoothstep(-0.24, -0.03, sun_high) * (1.0 - smoothstep(0.0, 0.07, sun_high)) * (1.0 - inside)
+	if not traced and dusk > 0.0:
+		env.ambient_light_color += Color(0.50, 0.56, 0.78) * (TWILIGHT * dusk)
 	env.volumetric_fog_ambient_inject = 0.12 if traced else MIST_FILL
 	material.set_shader_parameter("roof_dark", 0.7 if traced else ROOF_DARK)
 
@@ -1215,7 +1222,9 @@ func _light_air() -> void:
 	moon_eye = 1.0 + EYE_MOON * (1.0 - smoothstep(0.12, 1.2, lit))
 	# With the exposure raised for a low sun (below), the sky toward it went to plain white from the horizon
 	# half way up: the sky is shown that much less bright, and the land given its light back (`_fill`).
-	sky_held = lerpf(1.0, SKY_HELD, pow(air_lit, 0.4) * smoothstep(0.12, 1.2, lit)) if lite else 1.0
+	# (Held by where the sun stands and not by how strong its light is: as the sun set its light went and the
+	# sky was let go with the exposure still raised, a sheet of plain white behind black trees.)
+	sky_held = lerpf(1.0, SKY_HELD, pow(air_lit, 0.4) * smoothstep(-0.14, -0.04, sun_high)) if lite else 1.0
 	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye * sky_held, 0.05)
 	# Water mirrors the sky as it is shown, or a lake under a low sun is a white band, brighter than its sky.
 	water_material.set_shader_parameter("sky_shown", env.background_energy_multiplier)

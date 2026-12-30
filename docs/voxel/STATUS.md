@@ -543,6 +543,15 @@ measured, the ground at night, is as dark).
 blue and the far peaks show against it where they were lost in white. Seen side by side at dawn and late
 afternoon. The pale band over far water late in the day is the haze, and is as it was.
 
+**Sunset: the sky kept, and twilight on the land (2026-12-30).** Two faults at about 18:14 (the sun just under
+the horizon, the moon's lamp not yet lit), seen in a wood looking toward the sunset. The sky was a sheet of
+plain white behind the trees: it was held back by how strong the sun's light was, and let go as that went
+with the exposure still raised; it is now held by where the sun stands, to well under the horizon. And the
+wood itself was near black, with no lamp on it at all: the land now takes a cool light from no side
+(`TWILIGHT`, added to the ambient colour) from the sun touching the horizon until well after. Turning up
+the ambient energy did nothing for it (26, then 95: no change to see), where a colour does; why is not
+found. Seen at 17:45, 18:14, 18:43 and a moonlit 05:45; the last two a little lighter than they were.
+
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight
