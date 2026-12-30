@@ -1202,6 +1202,8 @@ func _light_air() -> void:
 	# half way up: the sky is shown that much less bright, and the land given its light back (`_fill`).
 	sky_held = lerpf(1.0, SKY_HELD, pow(air_lit, 0.4) * smoothstep(0.12, 1.2, lit)) if lite else 1.0
 	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye * sky_held, 0.05)
+	# Water mirrors the sky as it is shown, or a lake under a low sun is a white band, brighter than its sky.
+	water_material.set_shader_parameter("sky_shown", env.background_energy_multiplier)
 	if lite:
 		# The Mobile renderer shows a clear noon about 0.6 times as bright as Forward+ does; and where
 		# Forward+ has the mist's volume (low sun, night, weather) that volume is itself full of light, which

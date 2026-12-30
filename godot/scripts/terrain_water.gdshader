@@ -11,6 +11,7 @@ uniform sampler2D behind : hint_screen_texture, filter_linear, repeat_disable;
 
 uniform sampler2D flow : filter_linear, repeat_disable; // which way the water goes (red, green), over the whole ground
 uniform float across = 256.0;
+uniform float sky_shown = 1.0; // how bright the sky is drawn, against how bright it is worked out
 uniform float gives_way = 0.0; // how far off the far country's water takes over (0: there is none)
 instance uniform float runs = 0.0; // 1 for a river: which way it goes is in its own vertices (UV), not the map
 varying vec2 own_way;
@@ -51,7 +52,7 @@ vec2 lean(vec2 p, float away) {
 // What the water mirrors: the hills and grass on the screen where the ray meets them, or else the sky.
 // The bounce light's own reflections are far too coarse for a mirror.
 vec3 mirrored(vec3 from, vec3 way, vec3 world_way, mat4 proj, mat4 inv) {
-	vec3 sky = sky_toward(normalize(vec3(world_way.x, abs(world_way.y) + 0.01, world_way.z)));
+	vec3 sky = sky_toward(normalize(vec3(world_way.x, abs(world_way.y) + 0.01, world_way.z))) * sky_shown;
 	float step_by = 0.35;
 	vec3 p = from;
 	for (int i = 0; i < 26; i++) {

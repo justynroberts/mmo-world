@@ -504,6 +504,11 @@ ground and little comes back: under a sun height of 0.45 that share turns to the
 `SHADE_COOL`), and the picture has what the hour is known for, gold light across grey-brown trunks and
 green ferns in shade. Noon and a moonlit night are as they were.
 
+**Water mirrors the sky as it is shown (2026-12-30).** A lake toward a low sun was a white band, brighter
+than the sky over it. Not the sun's own glint (turned off, the picture was the same): the sky is drawn
+dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
+is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
+
 **A cave is lamplit, and its air is dark (2026-12-30).** Walking into a cave was walking into black with
 a blue murk down the tunnel: nothing said there was a lamp (L), and the haze kept the sky's colour under
 ground, brighter than the rock. Whoever goes under ground now lights their lamp and puts it out coming
