@@ -291,8 +291,13 @@ country, none of 510 over 33. What Mobile lacks and what stands in for it:
 - It keeps its picture in ten bits a colour. A night lifted far past what a screen shows has no bands worth
   the name; a first reading that it had was distant trunks in rows.
 
-Not looked at under Mobile: under water, lightning, the lamp far under ground on ore (a dug chamber with
-the lamp lit looked the same as Forward+). A trap met on the way: giving the camera a `CameraAttributes`
+Looked at since: under water (clearer than Forward+'s murk, and sound), a lightning stroke in a night storm
+(as it should be), the whole screen as played (sharp at 0.59), and a crown from underneath. Haze over
+distance was added for depth across the water (`FAR_HAZE`). Open: a stormy night between strokes is very
+dark, and lifted ten times over shows the ten bits as patches of colour (not seen at a screen's own
+brightness); the lamp far under ground on ore is still not looked at (a dug chamber with the lamp lit
+looked the same as Forward+). Pictures shrunk by `sips` show fine upright stripes in dark places that are
+not in the picture: judge darks from a crop at full size. A trap met on the way: giving the camera a `CameraAttributes`
 changes the picture's brightness by itself, so it is no way to test exposure.
 
 **Where the frame goes (M1, 2026-12-29).** At 1280x720 drawn in full: 14-17 ms by the view, of which about 4 is
