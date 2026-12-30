@@ -522,6 +522,12 @@ than the sky over it. Not the sun's own glint (turned off, the picture was the s
 dimmer than it is worked out when the sun is low (`SKY_HELD`) and the water mirrored it as worked out. It
 is handed the same measure (`sky_shown`); the lake is the colour of its sky. Noon is unchanged.
 
+**Timed again after the day's look changes (2026-12-30).** The bench at 1080p, the start of the day against
+now, twice each in both orders: 14.6, 12.8, 14.3, 18.1 ms before and 18.1, 13.4, 13.2, 16.2 after, on a
+machine in use: the noise is far larger than any difference (best 12.8 against 13.2). Two more five-minute
+runs on the built-in screen with the sync on: 5 missed of 15,301 beats (at 0.55-0.60, nobody at the machine)
+and 11 (at 0.60, its owner back at it by the end). So: 0, 1, 1, 1, 5, 11 under the final rules.
+
 **The water's edge is soft (2026-12-30).** Played, the shore read as jagged: the flat sheet met the ground
 in straight pieces with corners, facet by facet, under a hard white line (the water came to full strength
 over its first 8 cm of depth). The edge now wanders in and out by a hand's breadth with the lap of the
