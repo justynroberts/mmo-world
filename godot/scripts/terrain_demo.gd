@@ -4166,12 +4166,15 @@ func _held_arm(tool: Node3D) -> void:
 		# The bones of that forearm and hand, as this mesh numbers them: they come together.
 		var lo := 1000
 		var hi := -1
+		var forearm := -1
 		for b in part.skin.get_bind_count():
 			var named := String(part.skin.get_bind_name(b))
 			if named == "":
 				named = bones.get_bone_name(part.skin.get_bind_bone(b))
 			if named.ends_with("_r") and not (named.contains("clavicle") or named.contains("upperarm") or named.contains("thigh") or named.contains("calf") or named.contains("foot") or named.contains("ball")):
 				lo = mini(lo, b)
+				if named == "lowerarm_r":
+					forearm = b
 				hi = maxi(hi, b)
 		for k in part.mesh.get_surface_count():
 			var as_worn := part.get_surface_override_material(k) as BaseMaterial3D
@@ -4182,7 +4185,9 @@ func _held_arm(tool: Node3D) -> void:
 			mine.set_shader_parameter("albedo_tex", as_worn.albedo_texture)
 			mine.set_shader_parameter("normal_tex", as_worn.normal_texture)
 			mine.set_shader_parameter("tint", as_worn.albedo_color)
+			mine.set_shader_parameter("glove", 1.0 if String(as_worn.resource_name).contains("Human") else 0.0)
 			mine.set_shader_parameter("lo", lo)
+			mine.set_shader_parameter("arm", forearm)
 			mine.set_shader_parameter("hi", hi)
 			part.set_surface_override_material(k, mine)
 

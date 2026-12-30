@@ -571,6 +571,12 @@ after, old shader against new switched within one run at 1920x1080 from the grou
 noon (10.05 to 10.14), 0.2 at a low sun (10.84 to 11.03), where the sky is read for each far dot. Not timed
 from a height, where far land fills more of the picture.
 
+**A hide glove on the hand that holds the pick (2026-12-30).** The fingers of the figure are plain shapes in one
+flat skin colour, and so near the eye, beside a photographed pick, they were a toy's. In first person the
+hand now wears a worn hide glove to the wrist, with a turned cuff (`terrain_arm.gdshader` `glove`, where the
+forearm's bone takes over from the hand's: `arm`); the forearm above it is the player's own skin or sleeve.
+Seen on a peasant (bare forearm) and a ranger (bracer). Others see the figure as before, bare-handed.
+
 **The whole picture held at 1920x1080 with the sync on (2026-12-30).** Five minutes walking, the window seen and
 with the keyboard throughout, load 5 to 7: the whole picture (1.00) from first second to last, every one of
 15,301 beats of the screen shown, none missed; 17 frames late, none over 30 ms. And a second straight
