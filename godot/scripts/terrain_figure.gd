@@ -208,13 +208,28 @@ static func anybody(seed_of: int, plain := false) -> Dictionary:
 		c[what] = clampi(2 + rng.randi_range(-1, 1) + rng.randi_range(-1, 1), 0, 4)
 	return c
 
+## The piece of the skin's picture a face from a photograph lies over: `FACE_RECT` as `scripts/face_from_photo.py --layout` prints it.
+const FACE_RECT := Rect2(0.7911, 0.3941, 0.9599 - 0.7911, 0.6186 - 0.3941)
+const FACE_KEPT := "user://face.png"
+
+## A face made by `scripts/face_from_photo.py`, read from a file: or null if there is none there.
+static func face_of(path: String) -> Texture2D:
+	if not FileAccess.file_exists(path):
+		return null
+	var picture := Image.load_from_file(path)
+	if picture == null or picture.is_empty():
+		return null
+	picture.generate_mipmaps()
+	return ImageTexture.create_from_image(picture)
+
 static func _picture(path: String) -> Texture2D:
 	if not pictures.has(path):
 		pictures[path] = load(path) if ResourceLoader.exists(path) else null
 	return pictures[path]
 
 ## `fine` is for a figure looked at closely and alone (the first screen): its skin in relief.
-func _init(height: float, tint: Color, look := PackedByteArray(), fine := false) -> void:
+## `face`: their own, from a photograph (`face_of`), worn over the skin's.
+func _init(height: float, tint: Color, look := PackedByteArray(), fine := false, face: Texture2D = null) -> void:
 	if scene == null:
 		scene = load(MODEL)
 		skin_shader = load("res://scripts/person_skin.gdshader")
@@ -269,6 +284,8 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false)
 	sleeve_colour = SKIN_SHOWN[c["skin"]] if top[0] == "" else (DYES[c["top_dye"]] if top[2] > 0.0 else Color(0.3, 0.27, 0.22))
 	# What is on, by its name in the file: and the dye each takes, if it takes one.
 	var on := {"eyes__high-poly": null, "brows": hair * 0.8, "lashes": Color(0.05, 0.04, 0.04)}
+	if face != null:
+		on.erase("brows") # the photograph has their own
 	# Nobody is bare: what is worn under the rest is always there, and drawn wherever nothing lies over it.
 	if legs[0] == "" and not long_top:
 		on["under__579"] = null
@@ -341,6 +358,10 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false)
 				skin.set_shader_parameter("albedo_tex", skin_picture if skin_picture != null else as_made.albedo_texture)
 				skin.set_shader_parameter("tint", skin_colour)
 				skin.set_shader_parameter("worn", worn)
+				if face != null:
+					skin.set_shader_parameter("face_tex", face)
+					skin.set_shader_parameter("face_rect", Vector4(FACE_RECT.position.x, FACE_RECT.position.y, 1.0 / FACE_RECT.size.x, 1.0 / FACE_RECT.size.y))
+					skin.set_shader_parameter("has_face", true)
 				skin.set_shader_parameter("relief", 0.005 if fine else 0.0)
 				part.set_surface_override_material(k, skin)
 			elif on[key] is Color:

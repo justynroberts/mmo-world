@@ -52,6 +52,7 @@ func _ready() -> void:
 	form.add_theme_constant_override("separation", 12)
 	sides.add_child(form)
 	_load_me()
+	own_face = TerrainFigure.face_of(TerrainFigure.FACE_KEPT)
 	sides.add_child(_who())
 	var title := Label.new()
 	title.text = "mmo-world"
@@ -313,6 +314,34 @@ func _who() -> Control:
 				line.add_child(b)
 				swatches[row[1]].append(b)
 			rows.add_child(line)
+	# Their own face, from a photograph, over the one chosen: made by a tool that is beside the game only where
+	# the game is run from its own source (`scripts/face_setup.sh`), so only there is it offered.
+	if FileAccess.file_exists(_face_tool()):
+		rows = leafs["Person"][1]
+		rows.add_child(_label("Own face"))
+		var faces := HFlowContainer.new()
+		faces.custom_minimum_size = Vector2(410.0, 0.0)
+		faces.add_theme_constant_override("h_separation", 6)
+		var from := _button("From a photo", false)
+		from.custom_minimum_size = Vector2(130.0, 30.0)
+		from.add_theme_font_size_override("font_size", 16)
+		from.tooltip_text = "A photograph of a face looking straight at the camera, evenly lit"
+		from.pressed.connect(_ask_photo)
+		faces.add_child(from)
+		var none := _button("None", false)
+		none.custom_minimum_size = Vector2(76.0, 30.0)
+		none.add_theme_font_size_override("font_size", 16)
+		none.pressed.connect(func() -> void:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(TerrainFigure.FACE_KEPT))
+			own_face = null
+			face_note.text = ""
+			_stand())
+		faces.add_child(none)
+		face_note = Label.new()
+		face_note.add_theme_font_size_override("font_size", 14)
+		face_note.add_theme_color_override("font_color", DIM)
+		faces.add_child(face_note)
+		rows.add_child(faces)
 	# And on the clothes' leaf, what goes over the rest: each worn or not.
 	rows = leafs["Clothes"][1]
 	rows.add_child(_label("Worn too"))
@@ -332,6 +361,56 @@ func _who() -> Control:
 	_leaf("Person")
 	_stand()
 	return all
+
+var own_face: Texture2D   # their own face from a photograph, if they have given one
+var face_note: Label
+
+func _face_tool() -> String:
+	return ProjectSettings.globalize_path("res://").path_join("../scripts/face_from_photo.sh").simplify_path()
+
+## Asks for a photograph, and makes their face of it.
+func _ask_photo() -> void:
+	var ask := FileDialog.new()
+	ask.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	ask.access = FileDialog.ACCESS_FILESYSTEM
+	ask.use_native_dialog = true
+	ask.filters = PackedStringArray(["*.jpg, *.jpeg, *.png, *.webp, *.heic ; Photographs"])
+	ask.file_selected.connect(_face_from)
+	add_child(ask)
+	ask.popup_centered(Vector2i(800, 560))
+
+func _face_from(photo: String) -> void:
+	face_note.text = "Working..."
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var kept := ProjectSettings.globalize_path(TerrainFigure.FACE_KEPT)
+	var said: Array = []
+	var went := OS.execute(_face_tool(), [photo, kept], said, true)
+	if went != 0:
+		var why := "".join(said).strip_edges().split("\n")
+		face_note.text = why[why.size() - 1].left(60) if why.size() > 0 else "It did not work"
+		return
+	own_face = TerrainFigure.face_of(TerrainFigure.FACE_KEPT)
+	face_note.text = ""
+	# The skin and the eyes nearest to those in the photograph: theirs to change after.
+	var told: Variant = JSON.parse_string(FileAccess.get_file_as_string(kept.get_basename() + ".json"))
+	if told is Dictionary:
+		for pair: Array in [["skin", TerrainFigure.SKIN_SHOWN], ["eyes", TerrainFigure.EYE_COLOURS]]:
+			if not told.has(pair[0]):
+				continue
+			var as_seen := Color(told[pair[0]][0], told[pair[0]][1], told[pair[0]][2])
+			var best := 0
+			var least := INF
+			for k in pair[1].size():
+				var c: Color = pair[1][k]
+				# By its colour more than by how light it is: a photograph is lit as it happened to be.
+				var off := Vector3(c.h - as_seen.h, (c.s - as_seen.s) * 0.7, (c.v - as_seen.v) * (0.9 if pair[0] == "skin" else 0.35)).length()
+				if off < least:
+					least = off
+					best = k
+			chosen[pair[0]] = best
+	close = true
+	_stand()
 
 var facing := 0.35
 var turned := 0.35 # where they face now, on the way to `facing`
@@ -397,7 +476,7 @@ func _stand() -> void:
 	var was := 0.0
 	if before != null:
 		was = before.clip_at()
-	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)), true)
+	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)), true, own_face)
 	stood.rotation.y = PI + turned # (a figure faces away as made)
 	stage.add_child(stood)
 	stood.settle(was) # in the breath the one before was in

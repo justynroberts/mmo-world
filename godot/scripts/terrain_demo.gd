@@ -1459,7 +1459,7 @@ func _make_body() -> void:
 
 	# What stands in for the player's figure in third person.
 	# The player's own figure: seen in third person, and through their own eyes only by its shadow.
-	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
+	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look, false, TerrainFigure.face_of(TerrainFigure.FACE_KEPT))
 	body.shadow_only(true)
 	add_child(body)
 
@@ -3576,7 +3576,7 @@ func _dress() -> void:
 		return
 	me_look = look
 	var was := body
-	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
+	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look, false, TerrainFigure.face_of(TerrainFigure.FACE_KEPT))
 	body.transform = was.transform
 	body.shadow_only(not third_person)
 	add_child(body)
@@ -4390,7 +4390,7 @@ func _held_arm(tool: Node3D) -> void:
 	if was != null:
 		held.remove_child(was)
 		was.queue_free()
-	var fig := TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
+	var fig := TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look, false, TerrainFigure.face_of(TerrainFigure.FACE_KEPT))
 	fig.name = "Arm"
 	fig.pick.visible = false
 	held.add_child(fig)

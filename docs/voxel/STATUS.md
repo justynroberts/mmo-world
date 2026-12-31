@@ -202,6 +202,17 @@ wear is kept in `user://voxel.me`. Not done: nothing is found lying in the world
 with an errand, clothes cannot be given or sold on, and a newcomer's own plain clothes are changed only on the
 first screen.
 
+**Their own face** (2026-12-31, a first try). `scripts/face_from_photo.py PHOTO OUT.png` finds the marks of the
+face in a photograph (MediaPipe; `scripts/face_setup.sh` fetches it into `.face/`, once), draws the photograph
+over a front view of the game's own head mark on mark, and from that every triangle of the head that faces the
+front into its place on the skin (`scripts/face_layout.npz`, made by `--layout` from `godot/tools/face_head.gd`'s
+output: run both again if the head or its skin layout changes, and set `TerrainFigure.FACE_RECT` to what it
+prints). `person_skin.gdshader` lays the patch over the skin in the chosen skin's own colour. The first screen
+offers it ("Own face: From a photo") only when run from the checkout with the tool fetched; it is kept in
+`user://face.png`, and the skin and eyes nearest the photograph's are chosen with it. Not done: other players
+do not see it (it is not sent), the head's shape is not theirs, a packaged game has no tool, and only a face
+looking straight at the camera comes out well. Tried on two made-up faces (thispersondoesnotexist.com).
+
 **How people move, and emotes** (2026-12-31). A jump is the spring, the hold in the air and the landing (the
 landing at a run too, shorter); walk, jog and sprint each hold a little past where they were taken up; the body
 leans into a bend and tips with a start or a stop (`terrain_figure.gd` `_lean`). H and a number does one of
