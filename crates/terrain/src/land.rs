@@ -281,9 +281,20 @@ impl Shape {
         let (_, q) = self.frame(x, y);
         let stretch = smooth(0.40, 0.58, noise(x / 1100.0 + 2.0, y / 1100.0, s + 580)) * smooth(0.0, -0.08, q);
         let h = if stretch > 0.0 {
-            let edge = out + (noise(x / 45.0, y / 45.0, s + 581) - 0.5) * 0.006;
-            let cliff = stretch * (1.0 - smooth(0.9085, 0.912, edge)) * smooth(0.55, 0.86, out);
-            h + cliff * (30.0 + 40.0 * noise(x / 700.0, y / 700.0, s + 582))
+            // Its line is coves and points, not the shore's own curve drawn again a little inland.
+            let edge = out + (noise(x / 260.0, y / 260.0, s + 583) - 0.5) * 0.016 + (noise(x / 45.0, y / 45.0, s + 581) - 0.5) * 0.006;
+            // Where water has cut it back there are gullies, and the cliff is half its height.
+            let gully = smooth(0.55, 0.8, ridges(x / 190.0, y / 190.0, s + 584));
+            let tall = (30.0 + 40.0 * noise(x / 700.0, y / 700.0, s + 582)) * (1.0 - 0.55 * gully);
+            // From its top to its foot it comes down in beds: walls with ledges between them, the ledges at no
+            // two places the same height.
+            let down = 1.0 - smooth(0.9070, 0.9125, edge);
+            let beds = down * 3.0 + (noise(x / 55.0, y / 55.0, s + 585) - 0.5) * 0.9 * down * (1.0 - down) * 4.0;
+            let stepped = ((beds.floor() + smooth(0.3, 0.7, beds - beds.floor())) / 3.0).clamp(0.0, 1.0);
+            // Fallen rock lies banked against its foot, and stacks the sea has left stand off it.
+            let scree = (1.0 - smooth(0.9115, 0.9165, edge)) * 5.0;
+            let stack = smooth(0.80, 0.90, noise(x / 34.0, y / 34.0, s + 586)) * smooth(0.9165, 0.919, edge) * (1.0 - smooth(0.925, 0.929, edge));
+            h + stretch * smooth(0.55, 0.86, out) * (stepped * tall + scree) + stretch * stack * (14.0 + 22.0 * noise(x / 90.0, y / 90.0, s + 587))
         } else {
             h
         };
@@ -634,10 +645,19 @@ impl Land {
                     let (x, y) = ((key.0 * CHUNK + ix as i32) as f32 * v, (key.1 * CHUNK + iy as i32) as f32 * v);
                     let top = self.cover(x, y, h, slope);
                     let rich = self.mountain(x, y);
+                    let craggy = if top == ROCK { smooth(0.8, 1.8, slope) } else { 0.0 };
                     for iz in 0..n {
                         let p = [x, y, (key.2 * CHUNK + iz as i32) as f32 * v];
                         let mut d = (p[2] - h) / fall;
                         let depth = h - p[2];
+                        // A crag is not a smooth wall. Its beds stand proud or are eaten back, a few feet each and
+                        // dipping a little; it is jointed into blocks; and whole buttresses stand out of it.
+                        if craggy > 0.0 && d.abs() < 4.0 {
+                            let bed = noise(p[2] * 0.55 + (p[0] + p[1]) * 0.03, (p[0] - p[1]) * 0.012, 101) - 0.5;
+                            let block = noise(p[0] * 0.23 + p[2] * 0.17, p[1] * 0.23 - p[2] * 0.13, 103) - 0.5;
+                            let buttress = noise(p[0] * 0.07 + p[2] * 0.05, p[1] * 0.07 + p[2] * 0.04, 107) - 0.5;
+                            d += craggy * (bed * 1.1 + block * 0.9 + buttress * 1.7);
+                        }
                         // Bare rock is rock all the way in: with earth a stride under it, every crag's face was earth.
                         let mut m = if depth > 4.0 || top == ROCK { ROCK } else if depth > 1.0 { SOIL } else { top };
                         let mut tunnel = f32::MAX;

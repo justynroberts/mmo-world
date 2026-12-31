@@ -1141,6 +1141,21 @@ ground is refused by a server of the new, a server will not open a world file du
 stops: the file must be moved aside or the server given another), and the game leaves an old `country.save`
 alone and begins again.
 
+**Heath** (`Land::kinds`, `TerrainWorld.land_map`, `terrain_land.gdshaderinc`): a picture of the whole
+country, 512 dots each way, says how much of each place is moor; the ground, the grass, the far country and the
+map all read it. On the moor the blades are low wiry brown stems, about half the tufts in purple bloom, and the
+ground under them and the moor seen from far off are brown and purple to match.
+
+**Sea cliffs** (`Shape::height`): stretches of the north coast stand 30 to 70 over the sea to their edge. The
+line of the edge is coves and points; the face comes down in three beds with ledges between, the ledges at no
+two places the same height; gullies halve it here and there; fallen rock lies banked at its foot above a narrow
+strand, and stacks stand off it in the sea. **Steep rock everywhere** (`chunk_of`) is no longer a smooth wall
+with earth a stride inside it: bare rock is rock all the way in, and its surface is pushed in and out by beds a
+few feet thick, joints and buttresses (up to about 1.8 either way). A mountain column costs 2.6 to 3.4 ms to
+make for it, where it was 2.1 to 2.7; the low country 1.65. Far off (`terrain_far.gdshader`, `far_tile`) a face
+too steep to hold anything is drawn and lit as rock, whatever lies at its top and foot. Not right yet: far-off
+cliffs are hazier and greyer than the same rock near to, and the far squares still show as facets on them.
+
 **Seen**: the whole island on the map, and six places on the ground (dunes, moor, a tarn in the spine, the
 north shore, an isle, the west shore). **Not yet**: the moor's turf is the same turf as everywhere (it should be
 heath), there are no sea cliffs of bare rock as such, and nobody has walked it.
