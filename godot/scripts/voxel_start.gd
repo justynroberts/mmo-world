@@ -41,22 +41,48 @@ func _ready() -> void:
 	back.color = BACK
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
-	var middle := CenterContainer.new()
-	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(middle)
-	var sides := HBoxContainer.new()
-	sides.add_theme_constant_override("separation", 40)
-	middle.add_child(sides)
-	var form := VBoxContainer.new()
-	form.custom_minimum_size = Vector2(320.0, 0.0)
-	form.add_theme_constant_override("separation", 12)
-	sides.add_child(form)
+	# Behind everything, the country's own map: faint, feathered to the dark at the edges, coming in as the
+	# screen opens.
+	land = TextureRect.new()
+	land.texture = load("res://ui/island.jpg")
+	land.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	land.stretch_mode = TextureRect.STRETCH_SCALE
+	land.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	land.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	land.material = ShaderMaterial.new()
+	(land.material as ShaderMaterial).shader = load("res://scripts/start_backdrop.gdshader")
+	add_child(land)
+	create_tween().tween_method(func(v: float) -> void: (land.material as ShaderMaterial).set_shader_parameter("shown", v), 0.0, 1.0, 1.4).set_ease(Tween.EASE_OUT)
 	_load_me()
 	own_face = TerrainFigure.face_of(TerrainFigure.FACE_KEPT)
-	sides.add_child(_who())
+	# The player, the height of the screen, in the middle of it; what is asked at the left, what may be chosen
+	# at the right.
+	var choices := _who()
+	var edges := MarginContainer.new()
+	edges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edges.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right"]:
+		edges.add_theme_constant_override("margin_" + side, 44)
+	for side in ["top", "bottom"]:
+		edges.add_theme_constant_override("margin_" + side, 40)
+	add_child(edges)
+	var sides := HBoxContainer.new()
+	sides.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edges.add_child(sides)
+	var form := VBoxContainer.new()
+	form.custom_minimum_size = Vector2(280.0, 0.0)
+	form.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	form.add_theme_constant_override("separation", 12)
+	sides.add_child(form)
+	between = Control.new()
+	between.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	between.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sides.add_child(between)
+	choices.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sides.add_child(choices)
 	var title := Label.new()
 	title.text = "mmo-world"
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", INK)
 	form.add_child(title)
 	form.add_child(_gap(8.0))
@@ -168,23 +194,18 @@ func _label(words: String) -> Label:
 ## The player as others will see them, and beside it what may be chosen: nobody is a kind of person here, only
 ## what they put on. What they can do is what they have learned.
 func _who() -> Control:
-	var all := HBoxContainer.new()
-	all.add_theme_constant_override("separation", 24)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 10)
-	all.add_child(left)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _box(FIELD, LINE, 1.0))
 	# The figure is drawn dot for dot of the screen, whatever the window is stretched to (`_process` keeps it so):
 	# drawn at the size of its frame in the layout, it was a third of the screen's sharpness in a full window.
 	shown = TextureRect.new()
-	shown.custom_minimum_size = SHOWN
+	shown.anchor_top = 0.0
+	shown.anchor_bottom = 1.0
 	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shown.stretch_mode = TextureRect.STRETCH_SCALE
 	stage = SubViewport.new()
 	stage.own_world_3d = true
 	stage.msaa_3d = Viewport.MSAA_4X
 	stage.size = Vector2i(SHOWN)
+	stage.transparent_bg = true
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	stage.positional_shadow_atlas_size = 4096
 	add_child(stage)
@@ -202,18 +223,25 @@ func _who() -> Control:
 		elif event is InputEventPanGesture:
 			facing -= event.delta.x * 0.06
 			turned = facing)
-	frame.add_child(shown)
-	left.add_child(frame)
+	add_child(shown)
 	var turns := HBoxContainer.new()
 	turns.add_theme_constant_override("separation", 6)
-	left.add_child(turns)
+	turns.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	turns.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	turns.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	turns.offset_bottom = -18.0
+	turns.custom_minimum_size = Vector2(340.0, 0.0)
+	add_child(turns)
+	turns_row = turns
 	var round := _button("Turn round", false)
-	round.custom_minimum_size = Vector2(0.0, 32.0)
+	round.custom_minimum_size = Vector2(0.0, 30.0)
+	round.add_theme_font_size_override("font_size", 15)
 	round.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	round.pressed.connect(func() -> void: facing += PI * 0.5)
 	turns.add_child(round)
 	var other := _button("Somebody else", false)
-	other.custom_minimum_size = Vector2(0.0, 32.0)
+	other.custom_minimum_size = Vector2(0.0, 30.0)
+	other.add_theme_font_size_override("font_size", 15)
 	other.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	other.tooltip_text = "A look taken at random"
 	other.pressed.connect(func() -> void:
@@ -221,7 +249,8 @@ func _who() -> Control:
 		_stand())
 	turns.add_child(other)
 	var nearer := _button("Closer", false)
-	nearer.custom_minimum_size = Vector2(0.0, 32.0)
+	nearer.custom_minimum_size = Vector2(0.0, 30.0)
+	nearer.add_theme_font_size_override("font_size", 15)
 	nearer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nearer.tooltip_text = "The face, or the whole of them"
 	nearer.pressed.connect(func() -> void: close = not close)
@@ -249,8 +278,7 @@ func _who() -> Control:
 		stage.add_child(sun)
 	var air := WorldEnvironment.new()
 	air.environment = Environment.new()
-	air.environment.background_mode = Environment.BG_COLOR
-	air.environment.background_color = FIELD
+	air.environment.background_mode = Environment.BG_CLEAR_COLOR
 	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.environment.ambient_light_color = Color(0.72, 0.72, 0.76)
 	air.environment.ambient_light_energy = 0.5
@@ -259,8 +287,7 @@ func _who() -> Control:
 	# The choices in two leaves, the person and what they wear: one shown at a time, by the two words over them.
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 14)
-	right.custom_minimum_size = Vector2(510.0, 0.0)
-	all.add_child(right)
+	right.custom_minimum_size = Vector2(556.0, 0.0)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 18)
 	right.add_child(tabs)
@@ -305,7 +332,7 @@ func _who() -> Control:
 		for row: Array in leaves[leaf]:
 			rows.add_child(_label(row[0]))
 			var line := HFlowContainer.new()
-			line.custom_minimum_size = Vector2(410.0, 0.0)
+			line.custom_minimum_size = Vector2(478.0, 0.0)
 			line.add_theme_constant_override("h_separation", 6)
 			line.add_theme_constant_override("v_separation", 6)
 			swatches[row[1]] = []
@@ -331,7 +358,7 @@ func _who() -> Control:
 		rows = leafs["Person"][1]
 		rows.add_child(_label("Own face"))
 		var faces := HFlowContainer.new()
-		faces.custom_minimum_size = Vector2(410.0, 0.0)
+		faces.custom_minimum_size = Vector2(478.0, 0.0)
 		faces.add_theme_constant_override("h_separation", 6)
 		var from := _button("Take a photo", false)
 		from.custom_minimum_size = Vector2(130.0, 30.0)
@@ -357,7 +384,7 @@ func _who() -> Control:
 	rows = leafs["Clothes"][1]
 	rows.add_child(_label("Worn too"))
 	var over := HFlowContainer.new()
-	over.custom_minimum_size = Vector2(410.0, 0.0)
+	over.custom_minimum_size = Vector2(478.0, 0.0)
 	over.add_theme_constant_override("h_separation", 6)
 	over.add_theme_constant_override("v_separation", 6)
 	for pair: Array in [["scarf", "Scarf"]]:
@@ -371,7 +398,7 @@ func _who() -> Control:
 	rows.add_child(over)
 	_leaf("Person")
 	_stand()
-	return all
+	return right
 
 var own_face: Texture2D   # their own face from a photograph, if they have given one
 var face_note: Label
@@ -444,9 +471,12 @@ var turned := 0.35 # where they face now, on the way to `facing`
 var close := false # looked at from near: the face
 var eye: Camera3D
 var shown: TextureRect
+var land: TextureRect
+var between: Control # the room between what is asked and what is chosen: the player stands in the middle of it
+var turns_row: HBoxContainer
 var closer: Button
 const SHOWN := Vector2(300.0, 440.0)
-const WHOLE := Vector3(0.0, 0.98, 3.5)
+const WHOLE := Vector3(0.0, 0.84, 4.05)
 const FACE := Vector3(0.0, 1.6, 1.05)
 ## What is chosen with the face in view, and what with the whole of them.
 const OF_FACE := ["age", "face", "skin", "eyes", "beard", "hair", "hair_dye", "patch", "scarf"]
@@ -456,7 +486,18 @@ func _process(delta: float) -> void:
 		return
 	# Twice the screen's dots each way, and shown at half that: every strand of hair is cut out of its picture
 	# hard-edged, and four dots to one is what softens it.
-	var dots := Vector2i((SHOWN * get_viewport().get_screen_transform().get_scale() * 2.0).round().clamp(SHOWN, SHOWN * 6.0))
+	# (The height of the screen, and as wide as a body with its arms a little out.)
+	var tall := size.y
+	var mid := between.global_position.x + between.size.x * 0.5 if between.size.x > 0.0 else size.x * 0.5
+	shown.offset_left = mid - tall * 0.34
+	shown.offset_right = mid + tall * 0.34 - size.x
+	turns_row.position.x = mid - turns_row.size.x * 0.5
+	shown.anchor_right = 1.0
+	var as_shown := Vector2(tall * 0.68, tall)
+	var by := get_viewport().get_screen_transform().get_scale() * 2.0
+	by *= minf(1.0, 2600.0 / maxf(as_shown.y * by.y, 1.0))
+	var dots := Vector2i((as_shown * by).round().clamp(SHOWN, SHOWN * 8.0))
+	(land.material as ShaderMaterial).set_shader_parameter("cover", Vector2(minf(1.0, (size.x / size.y) / (2880.0 / 1676.0)), minf(1.0, (2880.0 / 1676.0) / (size.x / size.y))))
 	if stage.size != dots:
 		stage.size = dots
 	var ease := 1.0 - exp(-delta * 9.0)
