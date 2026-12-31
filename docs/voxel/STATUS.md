@@ -260,6 +260,11 @@ frames it takes (`batch`, `SLIDE_MS` a frame) and shown in one (`_mesh_some`), a
 been (`_settle`). Not seen in a run by me: the checks pass, the cause is as read from the code. A dig across
 several chunks still shows the nearest at once and the rest a frame or two later (`_edited`).
 
+**Shipped** (2026-12-31, 22:28 UTC). `0cbafd1f` is GitHub's main, the server at voxel.apps.fintonlabs.com:7777
+(protocol 7; its image scanned with nothing that has a fix) and the release `voxel-20261231.2226` (Mac signed
+and notarised, Windows unsigned). A guest joined it from the game and reached play with seven recipes. The
+release before it cannot join.
+
 **Going about, and building** (2026-12-31). Two modes (`building`), shown as buttons over the bag
 (`TerrainHud._modes`): Normal, in which a click does nothing to the ground and no pick is in hand, and Build (B),
 in which the left button uses the tool chosen: the pick, or Lay (E), Flatten (Q), Smooth (Z), each a toggle that
