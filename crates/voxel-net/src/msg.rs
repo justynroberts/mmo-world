@@ -14,6 +14,21 @@ const STATE: u8 = 0x50;
 // Who somebody is to look at. Both came after the rest, and an end that does not know them takes no notice.
 const ME: u8 = 0x42;
 const WHO: u8 = 0x51;
+// Somebody's own face, a picture: sent up and handed on a piece at a time.
+const PIC_UP: u8 = 0x43;
+const PIC_ASK: u8 = 0x44;
+const PIC_HAS: u8 = 0x52;
+const PIC: u8 = 0x53;
+/// The most a face's picture may be, in bytes, and the most of it in one packet.
+pub const PIC_MOST: usize = 48_000;
+pub const PIC_PIECE: usize = 900;
+/// How many people one telling of who they are has room for: more go in another.
+pub const WHO_MOST: usize = 16;
+
+/// A number that stands for a picture: never 0, which is no picture.
+pub fn pic_hash(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5u32, |h, b| (h ^ *b as u32).wrapping_mul(0x0100_0193)).max(1)
+}
 
 pub mod key {
     pub const AHEAD: u16 = 1;
@@ -294,11 +309,14 @@ pub fn tidy_name(name: &str) -> String {
 pub struct Face {
     pub name: String,
     pub look: [u8; LOOK],
+    /// Their own face, if they wear one: `pic_hash` of its picture (0: none). The picture itself is asked for.
+    pub pic: u32,
 }
 
 impl Face {
     fn put(&self, b: &mut Vec<u8>) {
         b.extend_from_slice(&self.look);
+        put_u32(b, self.pic);
         let name = tidy_name(&self.name);
         put_u8(b, name.len() as u8);
         b.extend_from_slice(name.as_bytes());
@@ -308,13 +326,14 @@ impl Face {
         for l in &mut look {
             *l = r.u8()?;
         }
+        let pic = r.u32()?;
         let n = r.u8()? as usize;
         if n > NAME_MOST {
             return None;
         }
         let bytes = (0..n).map(|_| r.u8()).collect::<Option<Vec<u8>>>()?;
         let name = String::from_utf8(bytes).ok()?;
-        Some(Face { name: tidy_name(&name), look })
+        Some(Face { name: tidy_name(&name), look, pic })
     }
 }
 
@@ -332,6 +351,19 @@ pub enum FromClient {
     Bye,
     /// Who they are to look at. Said again every so often: one may be lost, and they may change their mind.
     Me(Face),
+    /// A piece of the picture of their own face: of the picture `hash` stands for, `total` bytes long, the
+    /// bytes from `at`. Sent on from where the server says it has it to (`FromServer::PicHas`).
+    PicUp { hash: u32, total: u16, at: u16, data: Vec<u8> },
+    /// Asks for somebody's picture (the one `hash` stands for), from `at`.
+    PicAsk { id: u16, hash: u32, at: u16 },
+}
+
+fn piece(r: &mut Reader) -> Option<Vec<u8>> {
+    let n = r.u16()? as usize;
+    if n > PIC_PIECE {
+        return None;
+    }
+    (0..n).map(|_| r.u8()).collect()
 }
 
 impl FromClient {
@@ -351,6 +383,20 @@ impl FromClient {
                 put_u8(&mut b, ME);
                 f.put(&mut b);
             }
+            FromClient::PicUp { hash, total, at, data } => {
+                put_u8(&mut b, PIC_UP);
+                put_u32(&mut b, *hash);
+                put_u16(&mut b, *total);
+                put_u16(&mut b, *at);
+                put_u16(&mut b, data.len() as u16);
+                b.extend_from_slice(data);
+            }
+            FromClient::PicAsk { id, hash, at } => {
+                put_u8(&mut b, PIC_ASK);
+                put_u16(&mut b, *id);
+                put_u32(&mut b, *hash);
+                put_u16(&mut b, *at);
+            }
         }
         b
     }
@@ -367,6 +413,8 @@ impl FromClient {
             }
             BYE => Some(FromClient::Bye),
             ME => Face::read(&mut r).map(FromClient::Me),
+            PIC_UP => Some(FromClient::PicUp { hash: r.u32()?, total: r.u16()?, at: r.u16()?, data: piece(&mut r)? }),
+            PIC_ASK => Some(FromClient::PicAsk { id: r.u16()?, hash: r.u32()?, at: r.u16()? }),
             _ => None,
         }
     }
@@ -413,6 +461,10 @@ pub enum FromServer {
     /// Who the others are to look at, by their number, and what of the things to wear is theirs (`Kit::owns`: what
     /// they say they have on and do not own is not drawn). Told every so often, apart from where they are.
     Who(Vec<(u16, Face, u32)>),
+    /// How much of the picture they are sending up has come, all of it up to there.
+    PicHas { hash: u32, have: u16 },
+    /// A piece of somebody's picture, as asked for.
+    Pic { id: u16, hash: u32, total: u16, at: u16, data: Vec<u8> },
 }
 
 fn flags(on: [bool; 4]) -> u8 {
@@ -465,6 +517,20 @@ impl FromServer {
                     f.put(&mut b);
                 }
             }
+            FromServer::PicHas { hash, have } => {
+                put_u8(&mut b, PIC_HAS);
+                put_u32(&mut b, *hash);
+                put_u16(&mut b, *have);
+            }
+            FromServer::Pic { id, hash, total, at, data } => {
+                put_u8(&mut b, PIC);
+                put_u16(&mut b, *id);
+                put_u32(&mut b, *hash);
+                put_u16(&mut b, *total);
+                put_u16(&mut b, *at);
+                put_u16(&mut b, data.len() as u16);
+                b.extend_from_slice(data);
+            }
         }
         debug_assert!(b.len() <= MOST, "{} bytes", b.len());
         b
@@ -493,6 +559,8 @@ impl FromServer {
                 }
                 Some(FromServer::State(State { tick, done, body, ready, at, bytes: stream, others, bag, health }))
             }
+            PIC_HAS => Some(FromServer::PicHas { hash: r.u32()?, have: r.u16()? }),
+            PIC => Some(FromServer::Pic { id: r.u16()?, hash: r.u32()?, total: r.u16()?, at: r.u16()?, data: piece(&mut r)? }),
             WHO => {
                 let n = r.u8()? as usize;
                 (0..n).map(|_| Some((r.u16()?, r.u32()?, Face::read(&mut r)?)).map(|(id, owns, f)| (id, f, owns))).collect::<Option<Vec<_>>>().map(FromServer::Who)
@@ -523,16 +591,21 @@ mod tests {
 
     #[test]
     fn who_everybody_is_fits_a_packet_and_a_name_is_made_fit_to_show() {
-        let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4, 5, 6, 7, 8] };
-        let all = FromServer::Who(vec![(7, long.clone(), 0x01ff_ffff); PEOPLE_MOST]);
+        let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4, 5, 6, 7, 8], pic: 0xdead_beef };
+        let up = FromClient::PicUp { hash: 7, total: 2000, at: 900, data: vec![3; PIC_PIECE] };
+        assert_eq!(FromClient::decode(&up.encode()), Some(up));
+        let down = FromServer::Pic { id: 4, hash: 7, total: 2000, at: 900, data: vec![3; PIC_PIECE] };
+        assert!(down.encode().len() <= MOST);
+        assert_eq!(FromServer::decode(&down.encode()), Some(down));
+        let all = FromServer::Who(vec![(7, long.clone(), 0x01ff_ffff); WHO_MOST]);
         let bytes = all.encode();
         assert!(bytes.len() <= MOST);
         assert_eq!(FromServer::decode(&bytes), Some(all));
         assert_eq!(FromClient::decode(&FromClient::Me(long.clone()).encode()), Some(FromClient::Me(long)));
         assert_eq!(tidy_name("  Nia\n\u{7} of the  hill and far beyond it "), "Nia of the  hill and");
         assert_eq!(tidy_name("éééééééééééé"), "éééééééééé"); // cut between letters, never through one
-        let odd = FromClient::Me(Face { name: " x\ty ".into(), look: [0; LOOK] });
-        assert_eq!(FromClient::decode(&odd.encode()), Some(FromClient::Me(Face { name: "xy".into(), look: [0; LOOK] })));
+        let odd = FromClient::Me(Face { name: " x\ty ".into(), look: [0; LOOK], pic: 0 });
+        assert_eq!(FromClient::decode(&odd.encode()), Some(FromClient::Me(Face { name: "xy".into(), look: [0; LOOK], pic: 0 })));
     }
 
     #[test]

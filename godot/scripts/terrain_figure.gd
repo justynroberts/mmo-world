@@ -211,7 +211,7 @@ static func anybody(seed_of: int, plain := false) -> Dictionary:
 
 ## The piece of the skin's picture a face from a photograph lies over: `FACE_RECT` as `scripts/face_from_photo.py --layout` prints it.
 const FACE_RECT := Rect2(0.7911, 0.3941, 0.9599 - 0.7911, 0.6186 - 0.3941)
-const FACE_KEPT := "user://face.png"
+const FACE_KEPT := "user://own_face.png" # (face.png was an earlier kind, in the photograph's own colours)
 
 ## A face made by `scripts/face_from_photo.py`, read from a file: or null if there is none there.
 static func face_of(path: String) -> Texture2D:
@@ -219,6 +219,28 @@ static func face_of(path: String) -> Texture2D:
 		return null
 	var picture := Image.load_from_file(path)
 	if picture == null or picture.is_empty():
+		return null
+	picture.generate_mipmaps()
+	return ImageTexture.create_from_image(picture)
+
+## That face small enough to send to the others (`voxel_net::msg::PIC_MOST`): or nothing, with none there.
+static func face_to_send(path: String) -> PackedByteArray:
+	if not FileAccess.file_exists(path):
+		return PackedByteArray()
+	var picture := Image.load_from_file(path)
+	if picture == null or picture.is_empty():
+		return PackedByteArray()
+	picture.resize(384, 384, Image.INTERPOLATE_LANCZOS)
+	for quality in [0.86, 0.75, 0.6, 0.45]:
+		var bytes := picture.save_webp_to_buffer(true, quality)
+		if bytes.size() <= 48000:
+			return bytes
+	return PackedByteArray()
+
+## And one that was sent, as a face to wear: or null if it is not a picture.
+static func face_sent(bytes: PackedByteArray) -> Texture2D:
+	var picture := Image.new()
+	if bytes.is_empty() or picture.load_webp_from_buffer(bytes) != OK or picture.is_empty() or picture.get_width() > 1024 or picture.get_height() > 1024:
 		return null
 	picture.generate_mipmaps()
 	return ImageTexture.create_from_image(picture)

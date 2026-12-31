@@ -481,6 +481,30 @@ fn two_people_walk_into_the_cave_and_dig_over_a_poor_connection() {
 }
 
 #[test]
+fn a_face_of_their_own_reaches_the_other_over_a_poor_connection() {
+    let mut s = server();
+    let mut all = [Person::new(&s, 31, 3, 2, 0.1), Person::new(&s, 32, 2, 3, 0.1)];
+    wait_to_play(&mut s, &mut all);
+    let picture: Vec<u8> = (0..40_000u32).map(|k| (k.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    all[0].client.me = Some(voxel_net::msg::Face { name: "Aoife".into(), ..Default::default() });
+    all[0].client.set_pic(picture.clone());
+    all[1].client.me = Some(voxel_net::msg::Face { name: "Brid".into(), ..Default::default() });
+    let got = |p: &Person| p.client.faces.keys().find_map(|id| p.client.pic_of(*id).map(|(_, b)| b.to_vec()));
+    for _ in 0..40 {
+        go(&mut s, &mut all, 60);
+        if got(&all[1]).is_some() {
+            break;
+        }
+    }
+    assert_eq!(got(&all[1]), Some(picture), "the picture came whole");
+    assert_eq!(got(&all[0]), None, "and nobody is given one who has none");
+    // They take it off again: the other is told there is none.
+    all[0].client.set_pic(Vec::new());
+    go(&mut s, &mut all, 200);
+    assert_eq!(got(&all[1]), None);
+}
+
+#[test]
 fn nobody_goes_faster_by_saying_more() {
     let mut s = server();
     let mut all = vec![Person::new(&s, 3, 0, 0, 0.0)];

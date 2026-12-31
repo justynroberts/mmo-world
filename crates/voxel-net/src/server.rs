@@ -90,6 +90,10 @@ struct Player {
     id: u16,
     /// What they are called and look like, as they last said.
     face: Face,
+    /// Their own face, a picture, once all of it has come; and what has come of one on its way (what stands for
+    /// it, how long it will be, its bytes so far).
+    pic: Vec<u8>,
+    pic_in: (u32, u16, Vec<u8>),
     addr: SocketAddrV4,
     client_pub: [u8; 32],
     /// Who they say they are (`GUEST`: nobody, and nothing is remembered), and whether they have shown it: a
@@ -894,6 +898,8 @@ impl Server {
         let mut p = Player {
             id,
             face: Face::default(),
+            pic: Vec::new(),
+            pic_in: (0, 0, Vec::new()),
             addr,
             client_pub: hdr.client_pub,
             who: open.id_pub,
@@ -980,6 +986,46 @@ impl Server {
                 }
             }
             FromClient::Me(face) => p.face = face,
+            // Their own face, a piece at a time and in order: what does not follow on from what has come is not
+            // taken, and they are told how far it has come either way.
+            FromClient::PicUp { hash, total, at, data } => {
+                use crate::msg::{pic_hash, PIC_MOST};
+                if total as usize > PIC_MOST || total == 0 {
+                    return;
+                }
+                if pic_hash(&p.pic) != hash || p.pic.len() != total as usize {
+                    if p.pic_in.0 != hash || p.pic_in.1 != total {
+                        p.pic_in = (hash, total, Vec::new());
+                    }
+                    if at as usize == p.pic_in.2.len() && p.pic_in.2.len() + data.len() <= total as usize {
+                        p.pic_in.2.extend_from_slice(&data);
+                    }
+                    if p.pic_in.2.len() == total as usize {
+                        let whole = std::mem::take(&mut p.pic_in.2);
+                        p.pic_in = (0, 0, Vec::new());
+                        if pic_hash(&whole) == hash {
+                            p.pic = whole;
+                        }
+                    }
+                }
+                let have = if pic_hash(&p.pic) == hash && p.pic.len() == total as usize { total } else { p.pic_in.2.len() as u16 };
+                let mut out = Vec::new();
+                if p.session.seal(&FromServer::PicHas { hash, have }.encode(), &mut out) {
+                    let _ = self.sock.send_to(&out, p.addr);
+                }
+            }
+            FromClient::PicAsk { id, hash, at } => {
+                let addr = p.addr;
+                let Some(theirs) = self.players.values().find(|o| o.id == id && !o.pic.is_empty() && crate::msg::pic_hash(&o.pic) == hash).map(|o| o.pic.clone()) else { return };
+                let at_ = (at as usize).min(theirs.len());
+                let data = theirs[at_..(at_ + crate::msg::PIC_PIECE).min(theirs.len())].to_vec();
+                let m = FromServer::Pic { id, hash, total: theirs.len() as u16, at, data }.encode();
+                let p = self.players.get_mut(&sid).unwrap();
+                let mut out = Vec::new();
+                if p.session.seal(&m, &mut out) {
+                    let _ = self.sock.send_to(&out, addr);
+                }
+            }
             FromClient::Bye => {
                 self.news.push(format!("player {} leaves", p.id));
                 self.remember(sid);
@@ -1239,7 +1285,7 @@ impl Server {
         let seen_to = if self.country.is_some() { SEEN_TO * SEEN_TO } else { f32::MAX };
         let mut out = Vec::new();
         // Who each of them is to look at, twice a second: by number, so it need not go with where they are.
-        let faces: Vec<(u16, Face, u32)> = if self.tick % WHO_EVERY == 0 { self.players.values().filter(|p| p.is_in()).map(|p| (p.id, p.face.clone(), p.kit.owns)).collect() } else { Vec::new() };
+        let faces: Vec<(u16, Face, u32)> = if self.tick % WHO_EVERY == 0 { self.players.values().filter(|p| p.is_in()).map(|p| (p.id, Face { pic: if !p.pic.is_empty() && crate::msg::pic_hash(&p.pic) == p.face.pic { p.face.pic } else { 0 }, ..p.face.clone() }, p.kit.owns)).collect() } else { Vec::new() };
         for p in self.players.values_mut() {
             let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
             let mut others: Vec<Other> = if p.is_in() { everybody.iter().filter(|o| o.id != p.id && far(o) < seen_to).copied().collect() } else { Vec::new() };
@@ -1250,8 +1296,10 @@ impl Server {
             }
             if !faces.is_empty() && p.is_in() {
                 let who: Vec<(u16, Face, u32)> = others.iter().filter_map(|o| faces.iter().find(|f| f.0 == o.id).cloned()).collect();
-                if !who.is_empty() && p.session.seal(&FromServer::Who(who).encode(), &mut out) {
-                    let _ = self.sock.send_to(&out, p.addr);
+                for some in who.chunks(crate::msg::WHO_MOST) {
+                    if p.session.seal(&FromServer::Who(some.to_vec()).encode(), &mut out) {
+                        let _ = self.sock.send_to(&out, p.addr);
+                    }
                 }
             }
             let room = FromServer::room(others.len()) as u32;

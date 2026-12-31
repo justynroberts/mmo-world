@@ -213,6 +213,16 @@ offers it ("Own face: From a photo") only when run from the checkout with the to
 do not see it (it is not sent), the head's shape is not theirs, a packaged game has no tool, and only a face
 looking straight at the camera comes out well. Tried on two made-up faces (thispersondoesnotexist.com).
 
+**A face of their own, seen by the others** (2026-12-31). The setup screen's "Take a photo" opens the camera's
+picture with an oval to put the face in (`face_camera.gd`; "A photo instead" takes a file). The patch is kept not
+as the photograph's colours but as how each place differs from the skin about it, so it takes whichever skin is
+chosen (`face_from_photo.py` `EVEN`, `person_skin.gdshader`); it is `user://own_face.png`. Online it is shrunk
+(384 across, WebP, about 23 KB; `PIC_MOST` 48,000) and sent up a piece at a time (`PicUp`/`PicHas`), `Face::pic`
+says which picture somebody wears, and the others ask for it (`PicAsk`/`Pic`) and stand them again when it is
+whole. The server keeps it only while they are in: it is sent again on joining. Who everybody is now goes 16 to
+a packet. Not tried: the camera itself (tried with a still standing for it: the game has not asked this Mac for
+the camera yet), two real clients seeing each other's faces (the test has two clients over a lossy link).
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H

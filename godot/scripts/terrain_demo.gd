@@ -3592,6 +3592,7 @@ func _dress() -> void:
 		_held_arm(held.get_child(0))
 	if online:
 		terrain.set_face(me_name, me_look)
+		terrain.set_pic(TerrainFigure.face_to_send(TerrainFigure.FACE_KEPT))
 	# Kept with the name, so they are dressed the same when they come again.
 	if me_chose and FileAccess.file_exists(ME_KEPT):
 		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(ME_KEPT))
@@ -3843,6 +3844,7 @@ func _together() -> void:
 		var wrong: String = terrain.join(net["server"], net["key"], net["identity"])
 		if wrong == "" and (me_name != "" or me_look.size() > 0):
 			terrain.set_face(me_name, me_look)
+			terrain.set_pic(TerrainFigure.face_to_send(TerrainFigure.FACE_KEPT))
 		if wrong != "":
 			net = {"stage": "lost", "why": wrong}
 			_say_stage()
@@ -3973,12 +3975,16 @@ func _show_others(now: Array) -> void:
 		# They have on only what is theirs, whatever they say (the server says what that is).
 		if o.has("look") and (o["look"] as PackedByteArray).size() == 8:
 			o["look"] = TerrainFigure.pack(TerrainFigure.allowed(TerrainFigure.unpack(o["look"]), o.get("owns", 0)))
-		if o.has("look") and who.get_meta("look", null) != o["look"]:
+		# Their own face comes a piece at a time: they are stood again when all of it is here.
+		var pic: int = o.get("pic", 0)
+		if o.has("look") and (who.get_meta("look", null) != o["look"] or who.get_meta("pic", 0) != pic):
 			who.set_meta("look", o["look"])
+			who.set_meta("pic", pic)
 			var was := who.get_node("Body")
 			who.remove_child(was)
 			was.queue_free()
-			var as_chosen := TerrainFigure.new(STAND, Color.from_hsv(fmod(id * 0.381 + 0.65, 1.0), 0.42, 0.34), o["look"])
+			var theirs: Texture2D = TerrainFigure.face_sent(terrain.pic_of(id)) if pic != 0 else null
+			var as_chosen := TerrainFigure.new(STAND, Color.from_hsv(fmod(id * 0.381 + 0.65, 1.0), 0.42, 0.34), o["look"], false, theirs)
 			as_chosen.name = "Body"
 			who.add_child(as_chosen)
 		if o.get("name", "") != "":

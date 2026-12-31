@@ -68,6 +68,11 @@ pub struct Client {
     /// Who we are to look at, to be told to the server, and who it says the others are.
     pub me: Option<Face>,
     pub faces: HashMap<u16, (Face, u32)>,
+    /// This player's own face, a picture, and how much of it the server has; and the others', as much as has
+    /// come of each (what stands for it, how long it is, its bytes).
+    pic: Vec<u8>,
+    pic_sent: usize,
+    pics: HashMap<u16, (u32, usize, Vec<u8>)>,
     /// What was done to the ground near us: how much of it has come, what of that is not yet a whole part, and
     /// what came before its turn.
     have: u32,
@@ -115,6 +120,9 @@ impl Client {
             heard: 0,
             me: None,
             faces: HashMap::new(),
+            pic: Vec::new(),
+            pic_sent: 0,
+            pics: HashMap::new(),
             have: 0,
             buf: Vec::new(),
             early: BTreeMap::new(),
@@ -146,8 +154,25 @@ impl Client {
             self.lose(if self.session.is_some() { "the server has gone quiet" } else { "no answer from the server" });
         }
         if self.session.is_some() && self.steps % HZ == 7 {
-            if let Some(me) = self.me.clone() {
+            if let Some(mut me) = self.me.clone() {
+                me.pic = if self.pic.is_empty() { 0 } else { crate::msg::pic_hash(&self.pic) };
                 self.send(&FromClient::Me(me));
+            }
+        }
+        // A piece of a picture every few steps: this player's own up until the server has it all, then whichever
+        // of the others' is wanted and not all here.
+        if self.session.is_some() && self.steps % 4 == 2 {
+            use crate::msg::{pic_hash, PIC_PIECE};
+            if self.pic_sent < self.pic.len() {
+                let at = self.pic_sent;
+                let data = self.pic[at..(at + PIC_PIECE).min(self.pic.len())].to_vec();
+                self.send(&FromClient::PicUp { hash: pic_hash(&self.pic), total: self.pic.len() as u16, at: at as u16, data });
+            } else if let Some((id, hash, at)) = self.faces.iter().filter(|(_, (f, _))| f.pic != 0).find_map(|(id, (f, _))| match self.pics.get(id) {
+                Some((h, total, got)) if *h == f.pic && got.len() >= *total => None,
+                Some((h, _, got)) if *h == f.pic => Some((*id, f.pic, got.len())),
+                _ => Some((*id, f.pic, 0)),
+            }) {
+                self.send(&FromClient::PicAsk { id, hash, at: at as u16 });
             }
         }
         match self.stage {
@@ -228,6 +253,21 @@ impl Client {
             self.send(&FromClient::Bye);
         }
         self.lose("left");
+    }
+
+    /// This player's own face, a picture (no bytes: none), to be sent up for the others to see.
+    pub fn set_pic(&mut self, bytes: Vec<u8>) {
+        if bytes.len() <= crate::msg::PIC_MOST && bytes != self.pic {
+            self.pic = bytes;
+            self.pic_sent = 0;
+        }
+    }
+
+    /// Somebody's own face, if they wear one and all of it has come: what stands for it, and the picture.
+    pub fn pic_of(&self, id: u16) -> Option<(u32, &[u8])> {
+        let (f, _) = self.faces.get(&id)?;
+        let (hash, total, got) = self.pics.get(&id)?;
+        (f.pic != 0 && *hash == f.pic && got.len() == *total).then_some((*hash, got.as_slice()))
     }
 
     fn lose(&mut self, why: &str) {
@@ -326,6 +366,26 @@ impl Client {
                         FromServer::State(s) => s,
                         FromServer::Who(all) => {
                             self.faces.extend(all.into_iter().map(|(id, f, owns)| (id, (f, owns))));
+                            continue;
+                        }
+                        FromServer::PicHas { hash, have } => {
+                            if !self.pic.is_empty() && hash == crate::msg::pic_hash(&self.pic) {
+                                self.pic_sent = (have as usize).min(self.pic.len());
+                            }
+                            continue;
+                        }
+                        FromServer::Pic { id, hash, total, at, data } => {
+                            let e = self.pics.entry(id).or_insert((hash, total as usize, Vec::new()));
+                            if e.0 != hash || e.1 != total as usize {
+                                *e = (hash, total as usize, Vec::new());
+                            }
+                            if at as usize == e.2.len() && e.2.len() + data.len() <= e.1 {
+                                e.2.extend_from_slice(&data);
+                            }
+                            // All of it, and it is what it was said to be: or it is begun again.
+                            if e.2.len() == e.1 && crate::msg::pic_hash(&e.2) != hash {
+                                e.2.clear();
+                            }
                             continue;
                         }
                     };

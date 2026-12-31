@@ -576,8 +576,23 @@ impl TerrainWorld {
             l[k] = *b;
         }
         if let Some(c) = &mut self.net {
-            c.me = Some(voxel_net::msg::Face { name: voxel_net::msg::tidy_name(&name.to_string()), look: l });
+            c.me = Some(voxel_net::msg::Face { name: voxel_net::msg::tidy_name(&name.to_string()), look: l, pic: 0 });
         }
+    }
+
+    /// This player's own face, a picture file's bytes (none: no face of their own), for the others to see.
+    #[func]
+    fn set_pic(&mut self, picture: PackedByteArray) {
+        if let Some(c) = &mut self.net {
+            c.set_pic(picture.to_vec());
+        }
+    }
+
+    /// The picture of somebody's own face, once all of it has come (`others`' `pic` says which they wear, 0 for
+    /// none): empty until then.
+    #[func]
+    fn pic_of(&self, id: i64) -> PackedByteArray {
+        self.net.as_ref().and_then(|c| c.pic_of(id as u16)).map_or(PackedByteArray::new(), |(_, bytes)| PackedByteArray::from(bytes))
     }
 
     /// Returns what is wrong, or "".
@@ -718,6 +733,7 @@ impl TerrainWorld {
                     e.set("emote", o.emote as i64);
                     if let Some((f, owns)) = c.faces.get(&o.id) {
                         e.set("owns", *owns as i64);
+                        e.set("pic", if c.pic_of(o.id).is_some() { f.pic as i64 } else { 0 });
                         e.set("name", f.name.as_str());
                         e.set("look", &PackedByteArray::from(&f.look[..]));
                     }
