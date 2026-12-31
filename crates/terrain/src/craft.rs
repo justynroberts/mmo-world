@@ -11,13 +11,15 @@ use crate::bag::Bag;
 use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SAND, SILVER, SOIL, TIMBER, WOOD};
 
 /// The tools that are made. A kit holds how many blows each has left in it: tools wear, and are made again.
-pub const THINGS: usize = 3;
+pub const THINGS: usize = 4;
 pub const STONE_AXE: usize = 0;
 pub const BRONZE_PICK: usize = 1;
 pub const BRONZE_AXE: usize = 2;
-pub const THING_NAMES: [&str; THINGS] = ["stone axe", "bronze pick", "bronze axe"];
+/// A wooden frame soil is pressed into: bricks of earth want one, and each pressing wears it.
+pub const BRICK_MOULD: usize = 3;
+pub const THING_NAMES: [&str; THINGS] = ["stone axe", "bronze pick", "bronze axe", "brick mould"];
 /// How many blows a new one is good for: stone some eight trees, bronze many times that.
-pub const LASTS: [u16; THINGS] = [150, 900, 500];
+pub const LASTS: [u16; THINGS] = [150, 900, 500, 40];
 
 /// What can be known.
 pub const KNOWN: usize = 5;
@@ -50,18 +52,21 @@ pub struct Recipe {
     pub needs: &'static [(u8, f32)],
     pub knows: u8,
     pub what: &'static str,
+    /// A made thing it is made with, which must be to hand and is the worse for it.
+    pub with: Option<usize>,
 }
 
 pub const SAW_TIMBER: usize = 0;
 pub const CUT_BRICKS: usize = 1;
-pub const RECIPES: [Recipe; 6] = [
-    Recipe { name: "timber", makes: Makes::Stuff(TIMBER, 6.0), needs: &[(WOOD, 2.0)], knows: WOODWORK, what: "sawn wood, laid in blocks: floors, walls, roofs" },
-    Recipe { name: "bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(ROCK, 4.0)], knows: STONECUT, what: "stone cut to blocks, laid as walls that stand" },
-    Recipe { name: "stone axe", makes: Makes::Tool(STONE_AXE), needs: &[(WOOD, 2.0), (ROCK, 2.0)], knows: TOOLS, what: "fells a tree in two thirds of the blows" },
-    Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast" },
-    Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows" },
+pub const RECIPES: [Recipe; 7] = [
+    Recipe { name: "timber", makes: Makes::Stuff(TIMBER, 6.0), needs: &[(WOOD, 2.0)], knows: WOODWORK, what: "sawn wood, laid in blocks: floors, walls, roofs", with: None },
+    Recipe { name: "bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(ROCK, 4.0)], knows: STONECUT, what: "stone cut to blocks, laid as walls that stand", with: None },
+    Recipe { name: "stone axe", makes: Makes::Tool(STONE_AXE), needs: &[(WOOD, 2.0), (ROCK, 2.0)], knows: TOOLS, what: "fells a tree in two thirds of the blows", with: None },
+    Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast", with: None },
+    Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows", with: None },
     // (At the end: which recipe is asked for travels as its place here, and what was ever made is kept by it.)
-    Recipe { name: "earth bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(SOIL, 4.0)], knows: EARTHWORK, what: "soil pressed and dried to blocks, laid as stone ones are" },
+    Recipe { name: "earth bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(SOIL, 4.0)], knows: EARTHWORK, what: "soil pressed in a mould and dried to blocks, laid as stone ones are", with: Some(BRICK_MOULD) },
+    Recipe { name: "brick mould", makes: Makes::Tool(BRICK_MOULD), needs: &[(WOOD, 2.0)], knows: EARTHWORK, what: "a wooden frame: presses soil into bricks, forty times", with: None },
 ];
 
 /// What the trader at the post (`Land::post`) will do: so much of one thing for so much of another. Ore is sold
@@ -181,6 +186,8 @@ pub enum Why {
     NotKnown,
     Lacks(u8),
     HasOne,
+    /// A thing it is made with is not to hand.
+    Wants(usize),
     /// A thing to wear that is not made or bought but given for a deed, or bought and the trader not by.
     NotSo,
 }
@@ -283,6 +290,9 @@ impl Kit {
         if matches!(r.makes, Makes::Tool(t) if self.made[t] > LASTS[t] / 4) {
             return Err(Why::HasOne);
         }
+        if let Some(t) = r.with.filter(|t| self.made[*t] == 0) {
+            return Err(Why::Wants(t));
+        }
         match r.needs.iter().find(|(m, n)| bag[*m as usize] < *n) {
             Some((m, _)) => Err(Why::Lacks(*m)),
             None => Ok(()),
@@ -299,6 +309,9 @@ impl Kit {
         match r.makes {
             Makes::Stuff(m, n) => bag[m as usize] = (bag[m as usize] + n).min(60000.0),
             Makes::Tool(t) => self.made[t] = self.made[t].saturating_add(LASTS[t]),
+        }
+        if let Some(t) = r.with {
+            self.wear(t);
         }
         self.ever |= 1 << recipe;
         Ok(())
@@ -360,13 +373,18 @@ impl Kit {
     }
 
     /// (One kept before there was anything to own is four bytes shorter, and owns nothing.)
+    /// (And one kept when there were three things to make is two bytes shorter again: 12 with what is owned.)
     pub fn from_bytes(b: &[u8]) -> Option<Kit> {
-        if b.len() != Kit::BYTES && b.len() != Kit::BYTES - 4 {
-            return None;
-        }
-        let made = std::array::from_fn(|k| u16::from_le_bytes([b[k * 2], b[k * 2 + 1]]));
-        let owns = if b.len() == Kit::BYTES { u32::from_le_bytes(b[THINGS * 2 + 2..].try_into().unwrap()) & ((1u32 << WEARS.len()) - 1) } else { 0 };
-        Some(Kit { made, known: b[THINGS * 2] & ((1 << KNOWN) - 1), ever: b[THINGS * 2 + 1] & ((1 << RECIPES.len()) - 1), owns })
+        let (things, owned) = match b.len() {
+            n if n == Kit::BYTES => (THINGS, true),
+            n if n == Kit::BYTES - 4 => (THINGS, false),
+            12 => (3, true),
+            8 => (3, false),
+            _ => return None,
+        };
+        let made = std::array::from_fn(|k| if k < things { u16::from_le_bytes([b[k * 2], b[k * 2 + 1]]) } else { 0 });
+        let owns = if owned { u32::from_le_bytes(b[things * 2 + 2..things * 2 + 6].try_into().unwrap()) & ((1u32 << WEARS.len()) - 1) } else { 0 };
+        Some(Kit { made, known: b[things * 2] & ((1 << KNOWN) - 1), ever: b[things * 2 + 1] & ((1 << RECIPES.len()) - 1), owns })
     }
 }
 
@@ -413,7 +431,7 @@ mod tests {
         assert!(bag.iter().all(|n| *n >= 0.0), "{bag:?}");
         // Tools wear: the bronze axe goes blow by blow, then the stone one, then it is the first pick again,
         // and another can be made once the one in hand is three parts gone.
-        assert_eq!(kit.made, [LASTS[STONE_AXE], LASTS[BRONZE_PICK], LASTS[BRONZE_AXE]]);
+        assert_eq!(kit.made, [LASTS[STONE_AXE], LASTS[BRONZE_PICK], LASTS[BRONZE_AXE], 0]);
         bag[WOOD as usize] = 9.0;
         bag[ROCK as usize] = 9.0;
         for _ in 0..LASTS[BRONZE_AXE] {
@@ -462,8 +480,16 @@ mod tests {
         assert_eq!(kit.discover(&bag), 0);
         bag[SOIL as usize] = 60.0;
         assert_eq!(kit.discover(&bag), 1 << EARTHWORK);
-        assert_eq!(kit.make(&mut bag, RECIPES.len() - 1), Ok(()));
-        assert_eq!((bag[SOIL as usize], bag[BRICK as usize]), (56.0, 4.0));
+        // They are pressed in a mould, which is made of wood and is the worse for each pressing.
+        assert_eq!(kit.make(&mut bag, 5), Err(Why::Wants(BRICK_MOULD)));
+        bag[WOOD as usize] = 2.0;
+        assert_eq!(kit.make(&mut bag, 6), Ok(()));
+        assert_eq!(kit.make(&mut bag, 5), Ok(()));
+        assert_eq!((bag[SOIL as usize], bag[BRICK as usize], kit.made[BRICK_MOULD]), (56.0, 4.0, LASTS[BRICK_MOULD] - 1));
+        // One kept when there were three things to make is read as it was.
+        let old = Kit::from_bytes(&[5, 0, 0, 0, 7, 0, 3, 1, 2, 0, 0, 0]).unwrap();
+        assert_eq!((old.made, old.known, old.ever, old.owns), ([5, 0, 7, 0], 3, 1, 2));
+        kit.made[BRICK_MOULD] = 0;
         bag = [0.0; MATERIALS];
         let got = kit.earn(&bag);
         assert_eq!(got, 1 << 9 | 1 << 10 | 1 << 13, "{got:b}");

@@ -349,7 +349,7 @@ fn what_is_made_is_known_and_taught() {
     assert_eq!(all[0].client.bag[WOOD as usize], 2);
     // The one beside them made nothing and carries nothing, and knows all three for having watched.
     let theirs = s.kit_of(b).unwrap();
-    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 3], "{theirs:?}");
+    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 4], "{theirs:?}");
     assert_eq!(all[1].client.kit, theirs);
 
     // Bricks are laid as a block on the grid, out of the bag, and it is brick that then stands there: for both.

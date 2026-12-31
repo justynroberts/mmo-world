@@ -260,6 +260,21 @@ frames it takes (`batch`, `SLIDE_MS` a frame) and shown in one (`_mesh_some`), a
 been (`_settle`). Not seen in a run by me: the checks pass, the cause is as read from the code. A dig across
 several chunks still shows the nearest at once and the rest a frame or two later (`_edited`).
 
+**Going about, and building** (2026-12-31). Two modes (`building`), shown as buttons over the bag
+(`TerrainHud._modes`): Normal, in which a click does nothing to the ground and no pick is in hand, and Build (B),
+in which the left button uses the tool chosen: the pick, or Lay (E), Flatten (Q), Smooth (Z), each a toggle that
+goes back to the pick. Right click, or Option and a click, still lays whatever the tool. With the mouse let go
+(Esc) the buttons are pressed with it (`hud.button_at`, `_hud_button`). The ground a click would change is lit
+as a ring as wide as the tool reaches (`_aim`, the ground shader's `aim`, level for flatten); blocks keep their
+drawn edges. Boulders are thrown with J now. One function says what is being done (`_doing`), for the game
+alone and for the keys sent to a server. Driven in a window by key and by button and seen in pictures; the game
+begins in Normal.
+
+**A mould** (2026-12-31). A fourth made thing, the brick mould (`craft::BRICK_MOULD`: 2 wood, by whoever knows
+brick making, good for forty pressings), and a recipe may want a made thing to hand (`Recipe::with`,
+`Why::Wants`), wearing it: earth bricks want the mould. A kit is two bytes longer; one kept with three things
+is still read (`Kit::from_bytes`). Only bricks have a mould so far.
+
 **Earth bricks, and in the air** (2026-12-31). A sixth recipe, at the end of `craft::RECIPES` (its place
 travels): 4 of soil makes 4 bricks, for whoever knows brick making (`EARTHWORK`, the fifth thing known), which
 comes of carrying 60 of soil: more than the 40 anybody begins with, so of digging. They are the bricks cut

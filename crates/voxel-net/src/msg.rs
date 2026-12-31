@@ -630,7 +630,7 @@ mod tests {
             Frame::Chunk((3, -4, 5), vec![1, 2, 3, 4, 5]),
             Frame::Chunk((0, 0, 0), Vec::new()),
             Frame::Felled(0xdead_beef, 2),
-            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500], known: 5, ever: 3, owns: 0x0100_2001 }),
+            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500, 9], known: 5, ever: 3, owns: 0x0100_2001 }),
             Frame::Op(Op::fell([1.0, 2.0, 3.0], 4.0, true)),
         ];
         let mut bytes = Vec::new();

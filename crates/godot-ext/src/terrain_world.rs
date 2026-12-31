@@ -933,6 +933,7 @@ impl TerrainWorld {
                 Err(Why::NotKnown) => format!("not known: {}", KNOWN_HOW[r.knows as usize]),
                 Err(Why::Lacks(m)) => format!("needs more {}", terrain::demo::NAMES[m as usize]),
                 Err(Why::HasOne) => "one is enough".to_string(),
+                Err(Why::Wants(t)) => format!("wants a {}: make one", THING_NAMES[t]),
                 Err(Why::NoSuchThing) | Err(Why::NotSo) => "no such thing".to_string(),
             }.as_str());
             recipes.push(&e.to_variant());

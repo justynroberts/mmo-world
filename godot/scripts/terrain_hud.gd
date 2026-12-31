@@ -35,6 +35,50 @@ var knows: Array = []       # what there is to know: {name, known, how}
 var learned := ""           # what has just come to be known, said large for a while
 var learned_for := 0.0
 var words: Font
+var building := false       # the mode: going about, or working the ground
+var using := 0              # the tool in build mode: 0 pick, 1 lay, 2 flatten, 3 smooth
+var reach := 1.5            # how wide the tool works
+var buttons: Array = []     # what can be pressed, as drawn: [Rect2, what]
+
+## What is pressed at a place, or "".
+func button_at(at: Vector2) -> String:
+	for b: Array in buttons:
+		if (b[0] as Rect2).has_point(at):
+			return b[1]
+	return ""
+
+func _button(at: Vector2, name: String, key: String, what: String, on: bool) -> float:
+	var wide := words.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (words.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0 if key != "" else 0.0) + 22.0
+	var r := Rect2(at, Vector2(wide, 28.0))
+	# (Dark enough to be read over pale sand, which the rest of this is not asked to be.)
+	draw_rect(r, Color(0.05, 0.06, 0.07, 0.92 if on else 0.72))
+	if on:
+		draw_rect(r, Color(0.85, 0.72, 0.36), false, 1.0)
+	_text(at + Vector2(11.0, 19.0), name, 13, INK if on else Color(INK, 0.78))
+	if key != "":
+		_text(at + Vector2(0.0, 19.0), key, 11, Color(INK, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, wide - 10.0)
+	buttons.append([r, what])
+	return wide + 6.0
+
+func _modes(s: Vector2) -> void:
+	# The mode, and in build mode the tools: over what is carried, in the middle.
+	buttons.clear()
+	var all := [["Normal", "", "normal", not building], ["Build", "B", "build", building]]
+	if building:
+		all.append_array([["Pick", "", "dig", using == 0], ["Lay", "E", "lay", using == 1], ["Flatten", "Q", "flatten", using == 2], ["Smooth", "Z", "smooth", using == 3]])
+	# (Laid out once to find how wide, then drawn.)
+	var wide := 0.0
+	for b: Array in all:
+		wide += words.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (words.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0 if b[1] != "" else 0.0) + 28.0
+	wide += 14.0 if building else 0.0
+	var at := Vector2(s.x * 0.5 - wide * 0.5, s.y - 98.0)
+	for i in all.size():
+		if i == 2:
+			at.x += 14.0
+		at.x += _button(at, all[i][0], all[i][1], all[i][2], all[i][3])
+	if building:
+		draw_rect(Rect2(at, Vector2(96.0, 28.0)), Color(0.05, 0.06, 0.07, 0.72))
+		_text(at + Vector2(10.0, 19.0), "reach %.1f   [ ]" % reach, 11, Color(INK, 0.78))
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -89,7 +133,8 @@ func _draw() -> void:
 			_text(r.position + Vector2(22.0, 14.0), b["name"], 11, DIM)
 			_text(r.position + Vector2(22.0, 29.0), str(b["count"]), 14, INK)
 		if worth > 0:
-			_text(Vector2(x, s.y - 52.0), "worth %d" % worth, 12, DIM)
+			_text(Vector2(x, s.y - 52.0), "worth %d" % worth, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, each * bag.size() - 6.0)
+	_modes(s)
 	if making_open:
 		_making(s)
 	if learned_for > 0.0:

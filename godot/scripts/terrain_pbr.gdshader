@@ -53,6 +53,8 @@ uniform vec3 stones_tint = vec3(0.95, 1.0, 0.98);
 uniform vec3 meadow : source_color = vec3(0.245, 0.345, 0.12);   // what standing grass adds up to from far off
 uniform vec3 meadow_dry : source_color = vec3(0.38, 0.385, 0.19);
 uniform vec4 pond = vec4(0.0, -1000.0, 0.0, 1.0); // its middle, at its surface, and how far it reaches
+uniform vec4 aim = vec4(0.0, -10000.0, 0.0, 0.0); // where a tool would work, and how far out: lit as a ring
+uniform float aim_flat = 0.0; // 1: the tool works on a level, so the ring is by distance along the ground
 uniform float grain = 1.0; // broad light and dark patches that hide the pictures repeating
 uniform float relief = 1.0; // how strongly the normal maps shade; 0 for none
 uniform float glints = 1.0; // the sparkle of single grains in sand, rock and wet ground
@@ -504,5 +506,12 @@ void fragment() {
 			ROUGHNESS = 0.16;
 			SPECULAR = 0.9;
 		}
+	}
+	if (aim.w > 0.0) {
+		float off = mix(distance(world_pos, aim.xyz), distance(world_pos.xz, aim.xz), aim_flat);
+		float ring = 1.0 - smoothstep(0.0, 0.03 + aim.w * 0.025, abs(off - aim.w));
+		float within = step(off, aim.w);
+		ALBEDO = mix(ALBEDO, vec3(1.0, 0.93, 0.74), ring * 0.55 + within * 0.07);
+		EMISSION += vec3(1.0, 0.86, 0.55) * (ring * 0.5 + within * 0.035);
 	}
 }

@@ -179,6 +179,11 @@ var on_ground := false
 var crouching := false
 var third_person := false
 var brush := 1.5
+## Going about, or working the ground: only in build mode is the pick in hand and the ground changed by a
+## click. What the left button then does is the tool chosen (Q, Z and E choose; again for digging).
+var building := false
+enum {DIG, LAY, FLATTEN, SMOOTH}
+var using := DIG
 var fill_with := 1
 var act_wait := 0.0
 var dig_at := Vector3.INF # the spot being worked at, and how much of the work on it is done
@@ -3133,6 +3138,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		yaw -= event.relative.x * 0.0024
 		pitch = clampf(pitch - event.relative.y * 0.0024, -1.5, 1.5)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# With the mouse let go (Esc) the buttons along the bottom are pressed with it.
+		var asked: String = hud.button_at(event.position)
+		if asked != "":
+			_hud_button(asked)
+			return
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		act_wait = 0.4 # the click that takes the mouse does not dig
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -3168,7 +3178,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_chart_open(not chart.visible)
 			KEY_P:
 				sound_on = not sound_on
-			KEY_B when not online: # boulders are not shared yet
+			KEY_B:
+				_hud_button("normal" if building else "build")
+			KEY_Q when building:
+				_hud_button("flatten")
+			KEY_Z when building:
+				_hud_button("smooth")
+			KEY_E when building:
+				_hud_button("lay")
+			KEY_J when not online: # boulders are not shared yet
 				throw_boulder(_eye() + _look() * 1.2, _look() * THROW + vel, randf_range(0.3, 0.65))
 				body.act(TerrainFigure.THROW)
 			KEY_R:
@@ -3290,7 +3308,7 @@ var turned := false              # blocks are laid an eighth of a turn round (/)
 func _block_ghost() -> void:
 	# With brick or timber in hand, the edges of the block that a click would lay: building is exact work.
 	var t := -1.0
-	if fill_with >= 10:
+	if fill_with >= 10 and building:
 		t = terrain.raycast(_eye(), _look(), REACH)
 	if t < 0.0:
 		if block_ghost != null:
@@ -3326,19 +3344,82 @@ func _block_ghost() -> void:
 ## held: a trackpad's two-finger click does not always come through as the right button while the game has the
 ## pointer, and a Mac has no other.
 func _lay_pressed() -> bool:
-	return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_physical_key_pressed(KEY_E) \
-		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.is_physical_key_pressed(KEY_ALT))
+	return building and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and (using == LAY or Input.is_physical_key_pressed(KEY_ALT))))
+
+## A button along the bottom, or its key: the mode, or a tool taken up (and put down for the pick if it was in use).
+func _hud_button(what: String) -> void:
+	match what:
+		"normal":
+			building = false
+		"build":
+			building = true
+		"dig":
+			using = DIG
+		"lay":
+			using = DIG if using == LAY else LAY
+		"flatten":
+			using = DIG if using == FLATTEN else FLATTEN
+		"smooth":
+			using = DIG if using == SMOOTH else SMOOTH
+	if what != "normal":
+		building = true
+	act_wait = maxf(act_wait, 0.25)
+
+## What is being done to the ground this moment, as the server's keys have it (`_keys`): 128 dig, 256 lay,
+## 512 smooth, 1024 flatten, 0 nothing.
+func _doing() -> int:
+	if not building:
+		return 0
+	if _lay_pressed():
+		return 256
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		return 512
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return [128, 256, 1024, 512][using]
+	return 0
+
+## The ground a click would change is lit: a ring as wide as the tool reaches, where it is looked at. (Blocks
+## have their own edges drawn, `_block_ghost`.)
+func _aim() -> void:
+	var at := Vector4(0.0, -10000.0, 0.0, 0.0)
+	var flat := 0.0
+	if building and not hands_off and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not (using == LAY and fill_with >= 10):
+		var from := _eye()
+		var dir := _look()
+		var t: float = terrain.raycast(from, dir, REACH)
+		if t >= 0.0:
+			var hit := from + dir * t
+			match using:
+				DIG:
+					at = Vector4(hit.x, hit.y, hit.z, brush)
+				LAY:
+					hit -= dir * brush * 0.4
+					at = Vector4(hit.x, hit.y, hit.z, brush)
+				FLATTEN:
+					at = Vector4(hit.x, pos.y, hit.z, brush * 1.6)
+					flat = 1.0
+				SMOOTH:
+					at = Vector4(hit.x, hit.y, hit.z, brush * 1.5)
+	if at != aimed:
+		aimed = at
+		material.set_shader_parameter("aim", at)
+		material.set_shader_parameter("aim_flat", flat)
+
+var aimed := Vector4.ZERO
 
 func _tools(delta: float) -> void:
 	_block_ghost()
+	_aim()
 	act_wait -= delta
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or hands_off or (act_wait > 0.0 and not online):
 		return
-	var fill := _lay_pressed()
-	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not fill
-	var smooth := Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z)
-	var flatten := Input.is_physical_key_pressed(KEY_Q)
-	if not (dig or fill or smooth or flatten):
+	var doing := _doing()
+	var fill := doing == 256
+	var dig := doing == 128
+	var smooth := doing == 512
+	var flatten := doing == 1024
+	if doing == 0:
 		return
 	var from := _eye()
 	var dir := _look()
@@ -3767,14 +3848,7 @@ func _keys() -> int:
 		act_wait = 0.62
 		keys |= 128
 	if online and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and act_wait <= 0.0:
-		if _lay_pressed():
-			keys |= 256
-		elif Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			keys |= 128
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_physical_key_pressed(KEY_Z):
-			keys |= 512
-		if Input.is_physical_key_pressed(KEY_Q):
-			keys |= 1024
+		keys |= _doing()
 	return keys
 
 func _moved(b: Dictionary, delta: float) -> void:
@@ -3915,7 +3989,7 @@ func _together() -> void:
 func _chop_along() -> void:
 	# The server fells the tree, a blow each time the key reaches it: the swing, its sound and how far through
 	# are shown here as each is asked for.
-	if trees == null or act_wait > 0.0 or hands_off or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if trees == null or act_wait > 0.0 or hands_off or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or _doing() != 128:
 		return
 	var from := _eye()
 	var dir := _look()
@@ -4309,6 +4383,9 @@ func _wellbeing(delta: float) -> void:
 	# What is carried: whatever there is any of, and what is in hand to build with.
 	var carried: PackedFloat32Array = terrain.bag()
 	var worth := 0.0
+	hud.building = building
+	hud.using = using
+	hud.reach = brush
 	hud.bag.clear()
 	for k in carried.size():
 		worth += carried[k] * WORTH[k]
@@ -4400,7 +4477,7 @@ func _held(delta: float) -> void:
 		held.add_child(tool)
 		camera.add_child(held)
 		_held_arm(tool)
-	held.visible = not third_person and not swimming and not underwater
+	held.visible = building and not third_person and not swimming and not underwater
 	if not held.visible:
 		return
 	# The swing: back over the shoulder, down hard, and up again, in time with the body's own.
@@ -4557,7 +4634,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  B build mode (the pick in hand): Left click uses the tool, Q flatten, Z smooth, E lay (again for the pick); Right or Option+click lays  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nJ boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
