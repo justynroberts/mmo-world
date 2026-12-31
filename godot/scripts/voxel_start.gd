@@ -231,7 +231,7 @@ func _who() -> Control:
 	turns.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	turns.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	turns.offset_bottom = -18.0
-	turns.custom_minimum_size = Vector2(340.0, 0.0)
+	turns.custom_minimum_size = Vector2(420.0, 0.0)
 	add_child(turns)
 	turns_row = turns
 	var round := _button("Turn round", false)
@@ -256,6 +256,18 @@ func _who() -> Control:
 	nearer.tooltip_text = "The face, or the whole of them"
 	nearer.pressed.connect(func() -> void: close = not close)
 	turns.add_child(nearer)
+	# How they stand while they are looked at: a few ways, one after another.
+	var stance := _button("Pose", false)
+	stance.custom_minimum_size = Vector2(0.0, 30.0)
+	stance.add_theme_font_size_override("font_size", 15)
+	stance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stance.tooltip_text = String(POSES[pose][0])
+	stance.pressed.connect(func() -> void:
+		pose = (pose + 1) % POSES.size()
+		stance.tooltip_text = String(POSES[pose][0])
+		stood.stands = POSES[pose][1]
+		stood._play(stood.stands, 1.0, 0.35))
+	turns.add_child(stance)
 	closer = nearer
 	eye = Camera3D.new()
 	eye.position = WHOLE
@@ -467,6 +479,9 @@ func _face_from(photo: String) -> void:
 	close = true
 	_stand()
 
+## The ways they may stand on this screen: what it is called, and the clip.
+const POSES := [["Arms folded", "Idle_FoldArms"], ["Ready", "Idle"], ["At ease", "idle-listening"], ["Talking", "Idle_Talking"]]
+var pose := 0
 var facing := 0.35
 var turned := 0.35 # where they face now, on the way to `facing`
 var close := false # looked at from near: the face
@@ -546,7 +561,7 @@ func _stand() -> void:
 	if before != null:
 		was = before.clip_at()
 	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)), true, own_face)
-	stood.stands = "idle-listening" # at ease, weight on one leg: not the game's ready stance
+	stood.stands = POSES[pose][1]
 	stood._play(stood.stands, 1.0)
 	stood.rotation.y = PI + turned # (a figure faces away as made)
 	stage.add_child(stood)
