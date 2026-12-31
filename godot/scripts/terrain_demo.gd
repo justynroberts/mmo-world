@@ -211,7 +211,15 @@ var me_wants := {}                # what they would wear, choice by choice: worn
 var me_under := {}                # the newcomer's clothes under it, back on when a thing come by is taken off
 var me_chose := false             # whether they chose it on the first screen (a game started without is nobody's)
 var owned := -1                   # the things to wear that are theirs, as last seen (`terrain.owns`)
-var emote_asked := false # H has been pressed: the next number is which of `TerrainFigure.EMOTES`
+var emote_page := 0 # which page of `TerrainFigure.EMOTES` H has put up (0: none): the next number is one of it
+
+func _emote_note() -> void:
+	var names: Array = []
+	for k in range((emote_page - 1) * 9, mini(emote_page * 9, TerrainFigure.EMOTES.size())):
+		names.append("%d %s" % [k % 9 + 1, TerrainFigure.EMOTES[k][0]])
+	dig_note = "   ".join(names) + "   (H: more)" if emote_page > 0 else ""
+	dig_note_for = 8.0 if emote_page > 0 else 0.0
+
 var wardrobe := 0                 # which page of the clothes is up (0: none)
 const WARDROBE_ROWS := 9
 var join_asked := ""            # set before it enters the tree: a server to join, as the start screen gives it
@@ -3154,18 +3162,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				trading = false
 				hud.making_open = wardrobe > 0
 			KEY_H:
-				# Something done to be seen: H, then its number. (Moving off ends it.)
-				emote_asked = not emote_asked
-				var names: Array = []
-				for k in TerrainFigure.EMOTES.size():
-					names.append("%d %s" % [k + 1, TerrainFigure.EMOTES[k][0]])
-				dig_note = "   ".join(names) if emote_asked else ""
-				dig_note_for = 6.0 if emote_asked else 0.0
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when emote_asked:
-				emote_asked = false
+				# Something done to be seen: H for a page of them (H again for the next), then its number.
+				# (Moving off ends it.)
+				var pages := int(ceil(TerrainFigure.EMOTES.size() / 9.0))
+				emote_page = (emote_page + 1) % (pages + 1)
+				_emote_note()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when emote_page > 0:
+				var which: int = (emote_page - 1) * 9 + event.physical_keycode - KEY_1
+				emote_page = 0
 				dig_note_for = 0.0
-				if event.physical_keycode - KEY_1 < TerrainFigure.EMOTES.size():
-					body.emote(event.physical_keycode - KEY_1 + 1)
+				if which < TerrainFigure.EMOTES.size():
+					body.emote(which + 1)
 					# Seen from outside, or it is done for nobody.
 					third_person = true
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open and wardrobe > 0:
@@ -3992,7 +3999,10 @@ func _show_others(now: Array) -> void:
 		if told != int(who.get_meta("emote", 0)):
 			who.set_meta("emote", told)
 			figure.emote(told)
-		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet, false)
+		var facing: float = o["yaw"]
+		var went := gone / maxf(step, 0.001)
+		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet, false,
+			-went.x * sin(facing) - went.z * cos(facing), went.x * cos(facing) - went.z * sin(facing))
 		who.position = at
 		who.rotation.y = o["yaw"]
 		who.get_node("Name").position.y = tall + 0.3
@@ -4245,6 +4255,8 @@ func _wellbeing(delta: float) -> void:
 			health = minf(health + delta * 2.5, 100.0)
 		hud.warning = "Fallout: get under a roof" if dose > 0.25 else ("Out of breath" if breath < 25.0 and underwater else "")
 		dig_note_for -= delta
+		if dig_note_for <= 0.0:
+			emote_page = 0 # the list has gone: numbers are materials again
 		if hud.warning == "" and dig_note_for > 0.0:
 			hud.warning = dig_note
 		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active and not (chart != null and chart.visible):
@@ -4328,7 +4340,8 @@ func _camera() -> void:
 	body.shadow_only(not third_person)
 	body.position = pos
 	body.rotation.y = yaw
-	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing)
+	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing,
+		-vel.x * sin(yaw) - vel.z * cos(yaw), vel.x * cos(yaw) - vel.z * sin(yaw))
 	terrain.set_emote(body.emoting)
 	lamp.position = eye + look * 0.3 + Vector3.UP * 0.1
 	_held(get_process_delta_time())
@@ -4510,7 +4523,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H then a number: nod, dance, sit...\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

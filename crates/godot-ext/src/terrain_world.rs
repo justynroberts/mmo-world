@@ -976,10 +976,10 @@ impl TerrainWorld {
         })
     }
 
-    /// What this player is doing to be seen, told to the others in a joined world: 0 for nothing, 7 at most.
+    /// What this player is doing to be seen, told to the others in a joined world: 0 for nothing.
     #[func]
     fn set_emote(&mut self, which: i64) {
-        self.emote = which.clamp(0, 7) as u8;
+        self.emote = which.clamp(0, 255) as u8;
     }
 
     /// Whether a change reaching `reach` from `at` would touch the ground kept round the trader, which nobody

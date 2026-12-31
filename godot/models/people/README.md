@@ -6,6 +6,11 @@ what a person has on. `mannequin.glb` and `moves_1.res` are the skeleton the cli
 (Quaternius' Universal Animation Library, CC0): it is never seen, and its bones' turning is carried over to the
 body's each frame. `eyes/` are MakeHuman's iris pictures.
 
+`moves_2.res` is 75 more clips (waves, bows, claps, dances, sitting and sleeping, work with tools, walking
+backwards and sideways, climbing), from Mesh2Motion's human animations (github.com/Mesh2Motion/mesh2motion-app,
+its `LICENSE-CC0.MD`: "All 3d models, blend files, rigs, animations: CC0 1.0 Universal"), carried over to the
+mannequin by `tools/make_moves_2.gd`. That set has about 250; the tool's `WANTED` says which are taken.
+
 Made by `scripts/make_people.py` from `scripts/people_set.txt` (see the head of the script). What it does past
 putting the pieces on:
 

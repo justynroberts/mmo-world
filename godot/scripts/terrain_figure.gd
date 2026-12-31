@@ -10,16 +10,17 @@ extends Node3D
 
 const MODEL := "res://models/people/mannequin.glb"
 const MOVES := "res://models/people/moves_1.res"
+const MOVES_2 := "res://models/people/moves_2.res" # Mesh2Motion's (CC0), baked by `tools/make_moves_2.gd`
 const BODIES := ["res://models/people/man.glb", "res://models/people/woman.glb"]
 const EYE_PICTURES := "res://models/people/eyes/%s_eye.png"
 
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle", "Idle_Talking",
-	"Idle_FoldArms", "Dance", "Sitting_Idle"]
+	"Idle_FoldArms", "Dance", "Sitting_Idle", "walk-backwards", "strafe-left", "strafe-right", "climb-wall"]
 const TALL := 1.83          # the mannequin's own height, in metres
 const BLEND := 0.22         # seconds from one clip into the next
 
 # What each clip's feet cover in a second played as made, so they neither slide nor skate.
-const STRIDE := {"Walk": 1.5, "Jog_Fwd": 3.6, "Sprint": 6.2, "Crouch_Fwd": 1.1, "Swim_Fwd": 1.4}
+const STRIDE := {"walk-backwards": 1.2, "strafe-left": 1.3, "strafe-right": 1.3, "Walk": 1.5, "Jog_Fwd": 3.6, "Sprint": 6.2, "Crouch_Fwd": 1.1, "Swim_Fwd": 1.4}
 
 # Clips played once over the rest, and how much faster than made.
 const DIG := "TreeChopping"   # a two-handed swing down at the ground
@@ -247,12 +248,16 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false,
 	# by `tools/make_moves.gd`. Every figure shares the one library, so they are put in once.
 	var clips := player.get_animation_library("")
 	if not clips.has_animation("Walk"):
-		var more: AnimationLibrary = load(MOVES)
-		for name in more.get_animation_list():
-			if not clips.has_animation(name):
-				clips.add_animation(name, more.get_animation(name))
+		for file: String in [MOVES, MOVES_2]:
+			var more: AnimationLibrary = load(file)
+			for name in more.get_animation_list():
+				if not clips.has_animation(name):
+					clips.add_animation(name, more.get_animation(name))
 		for name in ROUND:
 			clips.get_animation(name).loop_mode = Animation.LOOP_LINEAR
+		for row: Array in EMOTES:
+			if row[2] and row[1] != "Death01":
+				clips.get_animation(row[1]).loop_mode = Animation.LOOP_LINEAR
 	from = model.find_child("Skeleton3D", true, false) as Skeleton3D
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
 		found.queue_free()
@@ -554,10 +559,26 @@ func act(what: String) -> void:
 	busy_until = clock + player.get_animation(what).length / rate * 0.85
 
 ## Things done to be seen, by number from 1 (0 is nothing): [what it is called, the clip, whether it goes on until
-## they move, the clip played first]. All of the library's own (CC0). Seven at most: `voxel_net::msg::Input::emote`.
+## they move, the clip played first]. From the three libraries here, all CC0. Their order is what travels
+## (`voxel_net::msg::Input::emote`): add to the end.
 const EMOTES := [["Nod", "Yes", false, ""], ["Shake head", "Idle_No", false, ""], ["Talk", "Idle_Talking", true, ""],
 	["Fold arms", "Idle_FoldArms", true, ""], ["Dance", "Dance", true, ""], ["Sit", "Sitting_Idle", true, "Sitting_Enter"],
-	["Lie down", "Death01", true, ""]]
+	["Lie down", "Death01", true, ""],
+	["Wave", "greeting", false, ""], ["Bow", "bow", false, ""], ["Salute", "salute", false, ""], ["Clap", "clapping", true, ""],
+	["Cheer", "cheer-two-arms", true, ""], ["Hurrah", "cheer-one-arms", false, ""], ["Victory", "victory", false, ""],
+	["Fist pump", "victory-fist-pump", false, ""], ["Angry", "angry", false, ""], ["Confused", "confused", false, ""],
+	["Dizzy", "dizzy", true, ""], ["Shiver", "shiver", true, ""], ["Cry", "sit-ground-crying", true, ""],
+	["Insult", "insult", false, ""], ["Refuse", "reject", false, ""], ["Call for help", "help-two-arms", true, ""],
+	["Beckon", "help-one-arm", false, ""], ["Sit on the ground", "sit-ground-idle", true, ""], ["Kneel", "kneel", true, ""],
+	["Meditate", "meditate", true, ""], ["Pray", "pray", true, ""], ["Sleep", "sleeping", true, ""],
+	["Listen", "idle-listening", true, ""], ["Tired", "tired-hunched", true, ""], ["Hurt", "idle-hurt", true, ""],
+	["Step dance", "dance-simple", true, ""], ["Arm pump", "dance-arm-pump", true, ""], ["Body roll", "dance-body-roll", true, ""],
+	["Charleston", "dance-charleston", true, ""], ["Hip dance", "dance-reach-hip", true, ""], ["Moonwalk", "moonwalk", true, ""],
+	["Sing", "singing", true, ""], ["Play guitar", "guitar-playing", true, ""], ["Drum", "drumming", true, ""],
+	["Jumping jacks", "jumping-jacks", true, ""], ["Push-ups", "pushup", true, ""], ["Backflip", "backflip", false, ""],
+	["Dab", "dab", false, ""], ["Knock", "knock", false, ""], ["Hammer", "hammering", true, ""], ["Shovel", "shovel-dig", true, ""],
+	["Chop", "chop-wood", true, ""], ["Cast a line", "fishing-cast", false, ""], ["Reel in", "fishing-reel", true, ""],
+	["Pick up", "pick-up", false, ""], ["Shake off", "idle-shakeoff", false, ""], ["Yell", "zombie-yell", false, ""]]
 var emoting := 0            # which of `EMOTES` the body is at, from 1
 var emote_until := 0.0      # when one done once is over
 var last_speed := 0.0
@@ -585,7 +606,9 @@ func emote(which: int) -> void:
 	emote_until = clock + player.get_animation(row[1]).length - 0.1 if not row[2] else INF
 
 ## What the body is doing this frame: `speed` over the ground in metres a second, and how it stands.
-func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: bool, climbing: bool) -> void:
+## `ahead` and `aside`: how much of that speed is the way they face and to their right (all of it ahead, if
+## nobody says).
+func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: bool, climbing: bool, ahead := INF, aside := 0.0) -> void:
 	clock += delta
 	_lean(delta, speed, swimming or climbing or in_air)
 	if emoting != 0:
@@ -612,7 +635,7 @@ func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: b
 		want = "Swim_Fwd" if speed > 0.4 else "Swim_Idle"
 		blend = 0.35
 	elif climbing:
-		want = "Swim_Fwd" # hand over hand up the face: the nearest the library has to it
+		want = "climb-wall" # hand over hand up the face
 	elif in_air:
 		# The spring first (its second half: the crouch before it is over by the time the feet leave), then
 		# held in the air. Stepping off a kerb is not a jump: the stride goes on a moment.
@@ -641,6 +664,11 @@ func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: b
 			want = "Jog_Fwd"
 		elif speed > up_walk:
 			want = "Walk"
+			# Backing off, or stepping aside, at a walk: not the stride ahead played while going another way.
+			if ahead != INF and ahead < -absf(aside) * 0.8:
+				want = "walk-backwards"
+			elif ahead != INF and absf(aside) > absf(ahead) * 1.6:
+				want = "strafe-right" if aside > 0.0 else "strafe-left"
 		blend = 0.28 if want == "Idle" else 0.2
 	var rate := 1.0
 	if STRIDE.has(want) and not climbing:

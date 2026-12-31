@@ -213,6 +213,13 @@ offers it ("Own face: From a photo") only when run from the checkout with the to
 do not see it (it is not sent), the head's shape is not theirs, a packaged game has no tool, and only a face
 looking straight at the camera comes out well. Tried on two made-up faces (thispersondoesnotexist.com).
 
+**More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
+mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
+is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H
+again for the next, then a number), each with a byte of its own in the input and in what others are told. At a
+walk, going backwards or sideways plays its own stride, and climbing its own clip. Not looked at in motion:
+whether each emote marked as going on loops without a jerk, and the sideways stride's direction.
+
 **How people move, and emotes** (2026-12-31). A jump is the spring, the hold in the air and the landing (the
 landing at a run too, shorter); walk, jog and sprint each hold a little past where they were taken up; the body
 leans into a bend and tips with a start or a stop (`terrain_figure.gd` `_lean`). H and a number does one of
