@@ -3,7 +3,7 @@ extends SceneTree
 ## `models/people` seen square from the front (`head.png`), and every triangle of it that faces that way, each
 ## corner with where it is in that picture and where it is in the skin's picture (`head.json`).
 ##   godot --path godot --script res://tools/face_head.gd -- OUT_DIR
-## With `shapes` after it, instead a picture of the head in each shape a face can be chosen in (`shape_N.png`,
+## With `woman` after it, the woman's head (for `--fit`: where her face's marks are). With `shapes` after it, instead a picture of the head in each shape a face can be chosen in (`shape_N.png`,
 ## N as `TerrainFigure.FACE_SHAPES`), for it to say which of them a photographed face is nearest.
 const DOTS := 1024
 const ACROSS := 0.36 # metres of head the picture is across
@@ -13,7 +13,8 @@ var skin_of: MeshInstance3D
 func _initialize() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
 	root.size = Vector2i(DOTS, DOTS)
-	var body: Node3D = load("res://models/people/man.glb").instantiate()
+	var woman := OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "woman"
+	var body: Node3D = load("res://models/people/%s.glb" % ("woman" if woman else "man")).instantiate()
 	root.add_child(body)
 	await process_frame
 	var bones := body.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -31,7 +32,7 @@ func _initialize() -> void:
 		skin_of = part
 		var m := ShaderMaterial.new()
 		m.shader = load("res://scripts/person_skin.gdshader")
-		m.set_shader_parameter("albedo_tex", load("res://models/people/skins/young_caucasian_male.webp"))
+		m.set_shader_parameter("albedo_tex", load("res://models/people/skins/young_caucasian_%s.webp" % ("female" if woman else "male")))
 		part.set_surface_override_material(0, m)
 		var arrays := part.mesh.surface_get_arrays(0)
 		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -70,7 +71,7 @@ func _initialize() -> void:
 	root.add_child(air)
 	for i in 8:
 		await process_frame
-	if OS.get_cmdline_user_args().size() > 1:
+	if OS.get_cmdline_user_args().size() > 1 and not woman:
 		for n in TerrainFigure.FACE_SHAPES.size():
 			for k in skin_of.get_blend_shape_count():
 				skin_of.set_blend_shape_value(k, 1.0 if String(skin_of.mesh.get_blend_shape_name(k)) == TerrainFigure.FACE_SHAPES[n] else 0.0)
@@ -82,7 +83,7 @@ func _initialize() -> void:
 		return
 	root.get_texture().get_image().save_png(out.path_join("head.png"))
 	var f := FileAccess.open(out.path_join("head.json"), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"across": ACROSS, "corners": Array(tris)}))
+	f.store_string(JSON.stringify({"across": ACROSS, "corners": Array(tris), "head": [head.x, head.y, head.z], "middle": [middle.x, middle.y, middle.z]}))
 	f.close()
 	print("HEAD ", tris.size() / 15, " triangles")
 	quit()

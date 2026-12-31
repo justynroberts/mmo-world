@@ -580,6 +580,38 @@ impl TerrainWorld {
         }
     }
 
+    /// Points moved as a face's fit moves them (`scripts/face_from_photo.py`): each by the sum of `push`, each
+    /// counted by how near its `at` is (a bell `reach` wide). `to` takes the points to where `at` is said (the
+    /// body's own space, the head's bone the middle), and what is given back is where they were given.
+    #[func]
+    fn warp(points: PackedVector3Array, to: Transform3D, at: PackedVector3Array, push: PackedVector3Array, reach: f32) -> PackedVector3Array {
+        let back = to.affine_inverse();
+        let (at, push) = (at.as_slice(), push.as_slice());
+        let far = reach * 4.0;
+        let (mut lo, mut hi) = (Vector3::splat(f32::MAX), Vector3::splat(f32::MIN));
+        for c in at {
+            lo = lo.coord_min(*c);
+            hi = hi.coord_max(*c);
+        }
+        let out: Vec<Vector3> = points
+            .as_slice()
+            .iter()
+            .map(|p| {
+                let v = to * *p;
+                if v.x < lo.x - far || v.y < lo.y - far || v.z < lo.z - far || v.x > hi.x + far || v.y > hi.y + far || v.z > hi.z + far {
+                    return *p;
+                }
+                let mut d = Vector3::ZERO;
+                for (c, a) in at.iter().zip(push) {
+                    let r2 = (v - *c).length_squared();
+                    d += *a * (-r2 / (2.0 * reach * reach)).exp();
+                }
+                back * (v + d)
+            })
+            .collect();
+        PackedVector3Array::from(out.as_slice())
+    }
+
     /// This player's own face, a picture file's bytes (none: no face of their own), for the others to see.
     #[func]
     fn set_pic(&mut self, picture: PackedByteArray) {

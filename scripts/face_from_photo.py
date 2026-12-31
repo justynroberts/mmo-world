@@ -32,14 +32,17 @@ MOUTH = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 1
 MARKS = 468  # the rest are the irises
 
 
-def marks(picture):
-    """Where the marks of the one face in a picture are, in dots: or None."""
+def marks(picture, deep=False):
+    """Where the marks of the one face in a picture are, in dots: or None. `deep`: with how far off each is as
+    well (in the same dots, less being nearer)."""
     options = mp.tasks.vision.FaceLandmarkerOptions(base_options=mp.tasks.BaseOptions(model_asset_path=MODEL), num_faces=1)
     with mp.tasks.vision.FaceLandmarker.create_from_options(options) as finder:
         found = finder.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(picture, cv2.COLOR_BGR2RGB)))
     if not found.face_landmarks:
         return None
     h, w = picture.shape[:2]
+    if deep:
+        return np.array([[m.x * w, m.y * h, m.z * w] for m in found.face_landmarks[0]], dtype=np.float32)
     return np.array([[m.x * w, m.y * h] for m in found.face_landmarks[0]], dtype=np.float32)
 
 
@@ -86,6 +89,102 @@ def shapes(head_dir):
         made.append(build(at))
     json.dump(made, open(SHAPES, "w"))
     print("shapes:", len(made))
+
+
+FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "godot", "models", "people", "face_fit.json")
+OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58,
+        132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
+# The marks a head is fitted by: round the face, the eyes, brows, nose, mouth, chin and cheeks.
+CONTROL = OVAL + [33, 133, 362, 263, 159, 145, 386, 374, 70, 105, 107, 336, 334, 300, 1, 2, 98, 327, 168, 6, 197, 48, 278, 61, 291, 0, 17,
+                  13, 14, 199, 175, 50, 280, 205, 425, 187, 411, 117, 346]
+REACH = 0.028  # metres: how far round each mark what is done there is felt (`TerrainFigure.FIT_REACH`)
+MORE = float(os.environ.get('FACE_MORE', '1.8'))
+UNIT = 0.00002  # metres to one of the whole numbers a fit is kept in
+
+
+def head_marks(head_dir):
+    """Where each mark is on the head itself, in metres from its bone (x to its left as seen, y up, z towards
+    whoever looks at it); nan where a mark is on nothing."""
+    head = cv2.imread(os.path.join(head_dir, "head.png"))
+    at = marks(head)
+    if at is None:
+        sys.exit("no face found in the head's own picture")
+    told = json.load(open(os.path.join(head_dir, "head.json")))
+    size, across = head.shape[0], float(told["across"])
+    corners = np.array(told["corners"], dtype=np.float64).reshape(-1, 3, 5)
+    a, b, c = corners[:, 0, :2], corners[:, 1, :2], corners[:, 2, :2]
+    d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+    out = np.full((MARKS, 3), np.nan)
+    for k, m in enumerate(at[:MARKS] / size):
+        w0 = ((b[:, 1] - c[:, 1]) * (m[0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (m[1] - c[:, 1])) / d
+        w1 = ((c[:, 1] - a[:, 1]) * (m[0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (m[1] - c[:, 1])) / d
+        w2 = 1.0 - w0 - w1
+        inside = np.where((w0 >= 0) & (w1 >= 0) & (w2 >= 0))[0]
+        if len(inside):
+            z = w0[inside] * corners[inside, 0, 2] + w1[inside] * corners[inside, 1, 2] + w2[inside] * corners[inside, 2, 2]
+            out[k] = [(m[0] - 0.5) * across + told["middle"][0] - told["head"][0], (0.5 - m[1]) * across + told["middle"][1] - told["head"][1],
+                      z.max() - told["head"][2]]
+        else:
+            # Just off the head's edge as seen (the jaw's line): the edge nearest it.
+            mids = corners[:, :, :2].mean(1)
+            near = np.argmin(((mids - m) ** 2).sum(1))
+            out[k] = [(mids[near][0] - 0.5) * across + told["middle"][0] - told["head"][0],
+                      (0.5 - mids[near][1]) * across + told["middle"][1] - told["head"][1], corners[near, :, 2].mean() - told["head"][2]]
+    return out
+
+
+def fit_head(head_dir, who):
+    """Once for each body, when the head changes: where the marks a head is fitted by are on it."""
+    at = head_marks(head_dir)
+    if np.isnan(at[CONTROL]).any():
+        sys.exit("a mark the fit goes by is on nothing: %s" % [k for k in CONTROL if np.isnan(at[k]).any()])
+    told = json.load(open(FIT)) if os.path.exists(FIT) else {}
+    told[who] = [[round(float(v), 5) for v in at[k]] for k in CONTROL]
+    told["reach"], told["unit"] = REACH, UNIT
+    if who == "man":
+        told["all"] = [[round(float(v), 5) for v in p] for p in np.nan_to_num(at, nan=9.0)]
+    json.dump(told, open(FIT, "w"))
+    print("fit:", who, len(CONTROL), "marks")
+
+
+def fit(photo):
+    """How the head is to be pushed to be shaped as the face in a photograph is: for each of `CONTROL`, a push
+    (x, y, z in `UNIT`s) that `TerrainWorld.warp` spreads round it. None if there is nothing to go by."""
+    if not os.path.exists(FIT):
+        return None
+    told = json.load(open(FIT))
+    head = np.array(told["all"])
+    theirs = marks(photo, deep=True)
+    if theirs is None:
+        return None
+    theirs = theirs[:MARKS] * np.array([1.0, -1.0, -1.0])
+    ok = head[:, 0] < 8.0
+    # Theirs turned, moved and sized to lie on the head's as nearly as it will (so which way they faced and
+    # how far off they were do not come into it): what is left is how they differ.
+    a, b = theirs[ok], head[ok]
+    ma, mb = a.mean(0), b.mean(0)
+    u, s, vt = np.linalg.svd((b - mb).T @ (a - ma))
+    flip = np.diag([1.0, 1.0, np.sign(np.linalg.det(u @ vt))])
+    turn = u @ flip @ vt
+    size = (s * np.diag(flip)).sum() / ((a - ma) ** 2).sum()
+    laid = (theirs - ma) @ turn.T * size + mb
+    at = head[CONTROL]
+    push = (laid - head)[CONTROL] * np.array([1.0, 1.0, 0.5])  # how deep is the least sure of the three
+    # A face is nearly the same either side, and what is not is mostly which way they were turned: each mark's
+    # push is evened with that of the one across from it.
+    across = np.array([np.argmin(np.linalg.norm(at - p * np.array([-1.0, 1.0, 1.0]), axis=1)) for p in at])
+    mirrored = push[across] * np.array([-1.0, 1.0, 1.0])
+    push = push * 0.5 + mirrored * 0.5
+    # A little more than was measured: a likeness is in how a face differs from most, and the marks are
+    # found shyer of the usual than the face is.
+    push *= MORE
+    long = np.linalg.norm(push, axis=1, keepdims=True)
+    push *= np.minimum(1.0, 0.035 / np.maximum(long, 1e-9))
+    # What to put at each mark so that, spread and summed, the push at every mark is the one wanted.
+    k = np.exp(-((at[:, None] - at[None]) ** 2).sum(2) / (2.0 * REACH * REACH))
+    weights = np.linalg.solve(k + 0.25 * np.eye(len(at)), push)
+    return [int(v) for v in np.clip(np.round(weights / UNIT), -32767, 32767).reshape(-1)]
 
 
 def layout(head_dir):
@@ -147,8 +246,13 @@ def patch(photo_path, out_path):
     # How much of it shows: all of it well inside the marks, less and less to nothing at their edge.
     shows = np.zeros((size, size), np.uint8)
     cv2.fillConvexPoly(shows, cv2.convexHull(np.round(head_marks).astype(np.int32)), 255)
-    edge = size / 16.0
-    rise = np.clip((cv2.distanceTransform(shows, cv2.DIST_L2, 5) - edge * 0.35) / edge, 0.0, 1.0)
+    # Below the eyes little is given up at the edge (a beard, the jaw and the cheeks are there); above them
+    # more, where the edge is the hair's line and whatever hangs over it.
+    far = cv2.distanceTransform(shows, cv2.DIST_L2, 5)
+    low, top = size / 40.0, size / 16.0
+    rows = np.arange(size, dtype=np.float32)[:, None]
+    down = np.clip((rows - head_marks[168][1]) / max(float(head_marks[2][1] - head_marks[168][1]), 1.0), 0.0, 1.0)
+    rise = np.clip((far - top * 0.35) / top, 0.0, 1.0) * (1.0 - down) + np.clip((far - low * 0.2) / low, 0.0, 1.0) * down
     shows = (rise * rise * (3.0 - 2.0 * rise) * 255.0).astype(np.uint8)
     # Then each triangle of the head that faces the front, into its place on the skin: the squarest on first
     # where two would lie on the same place, and those turning away fainter.
@@ -173,7 +277,7 @@ def patch(photo_path, out_path):
     middling = out[solid].mean(0) if solid.any() else np.array([128.0, 128.0, 128.0])
     has = (done > 0).astype(np.float32)[..., None]
     light = (out.astype(np.float32) / 255.0) ** 2.2
-    broad = PATCH / 4.0  # broad enough that a beard, a flush or the hollows of a face are still "differences"
+    broad = PATCH / float(os.environ.get("FACE_BROAD", "4.0"))  # broad enough that a beard, a flush or the hollows of a face are still "differences"
     about = cv2.GaussianBlur(light * has, (0, 0), broad) / np.maximum(cv2.GaussianBlur(has, (0, 0), broad), 1e-4)[..., None]
     differs = np.where(has > 0, light / np.maximum(about, 0.004), 1.0)
     filled = (np.clip(differs * EVEN, 0.0, 1.0) ** (1.0 / 2.2)) * 255.0
@@ -216,12 +320,17 @@ def patch(photo_path, out_path):
         apart = (made - np.array(build(all_marks))) / np.maximum(made.std(0), 1e-4)
         said["face"] = int(np.argmin((apart ** 2).sum(1)))
         said["face_off"] = [round(float(v), 2) for v in np.sqrt((apart ** 2).mean(1))]
+    fitted = fit(photo)
+    if fitted is not None:
+        said["fit"] = fitted
     json.dump(said, open(os.path.splitext(out_path)[0] + ".json", "w"))
     print("face written:", out_path)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--shapes":
+    if len(sys.argv) == 4 and sys.argv[1] == "--fit":
+        fit_head(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--shapes":
         shapes(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "--layout":
         layout(sys.argv[2])

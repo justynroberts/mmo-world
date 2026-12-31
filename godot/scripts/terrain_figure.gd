@@ -221,7 +221,42 @@ static func face_of(path: String) -> Texture2D:
 	if picture == null or picture.is_empty():
 		return null
 	picture.generate_mipmaps()
-	return ImageTexture.create_from_image(picture)
+	var face := ImageTexture.create_from_image(picture)
+	# And how the head is shaped to it, from beside it.
+	var told: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.get_basename() + ".json")) if FileAccess.file_exists(path.get_basename() + ".json") else null
+	if told is Dictionary and told.get("fit") is Array:
+		face.set_meta("fit", PackedInt32Array(told["fit"]))
+	return face
+
+const FIT := "res://models/people/face_fit.json"
+static var fit_told: Variant
+
+## A mesh pushed as a face's fit says (`face_from_photo.py` `fit`: whole numbers, three to each mark of
+## `face_fit.json`), for a part that lies `to` away from the body it is of, whose head's bone is at `head`.
+static func fitted(mesh: ArrayMesh, to: Transform3D, head: Vector3, woman: bool, fit: PackedInt32Array) -> ArrayMesh:
+	if fit_told == null:
+		fit_told = JSON.parse_string(FileAccess.get_file_as_string(FIT)) if FileAccess.file_exists(FIT) else {}
+	var marks: Array = fit_told.get("woman" if woman else "man", [])
+	if marks.is_empty() or fit.size() != marks.size() * 3:
+		return mesh
+	var at := PackedVector3Array()
+	var push := PackedVector3Array()
+	var unit: float = fit_told["unit"]
+	for k in marks.size():
+		at.append(head + Vector3(marks[k][0], marks[k][1], marks[k][2]))
+		push.append(Vector3(fit[k * 3], fit[k * 3 + 1], fit[k * 3 + 2]) * unit)
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = mesh.blend_shape_mode
+	for k in mesh.get_blend_shape_count():
+		out.add_blend_shape(mesh.get_blend_shape_name(k))
+	for k in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(k)
+		arrays[Mesh.ARRAY_VERTEX] = TerrainWorld.warp(arrays[Mesh.ARRAY_VERTEX], to, at, push, fit_told["reach"])
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(k), arrays, mesh.surface_get_blend_shape_arrays(k), {},
+			mesh.surface_get_format(k) & (Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS | Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE))
+		out.surface_set_material(k, mesh.surface_get_material(k))
+		out.surface_set_name(k, mesh.surface_get_name(k))
+	return out
 
 ## That face small enough to send to the others (`voxel_net::msg::PIC_MOST`): or nothing, with none there.
 static func face_to_send(path: String) -> PackedByteArray:
@@ -231,8 +266,15 @@ static func face_to_send(path: String) -> PackedByteArray:
 	if picture == null or picture.is_empty():
 		return PackedByteArray()
 	picture.resize(384, 384, Image.INTERPOLATE_LANCZOS)
+	# Before the picture, how the head is shaped to it: how many marks, and three numbers to each.
+	var whole := face_of(path)
+	var fit: PackedInt32Array = whole.get_meta("fit", PackedInt32Array()) if whole != null else PackedInt32Array()
+	var first := PackedByteArray([fit.size() / 3])
+	for v in fit:
+		first.resize(first.size() + 2)
+		first.encode_s16(first.size() - 2, clampi(v, -32767, 32767))
 	for quality in [0.86, 0.75, 0.6, 0.45]:
-		var bytes := picture.save_webp_to_buffer(true, quality)
+		var bytes := first + picture.save_webp_to_buffer(true, quality)
 		if bytes.size() <= 48000:
 			return bytes
 	return PackedByteArray()
@@ -240,10 +282,19 @@ static func face_to_send(path: String) -> PackedByteArray:
 ## And one that was sent, as a face to wear: or null if it is not a picture.
 static func face_sent(bytes: PackedByteArray) -> Texture2D:
 	var picture := Image.new()
+	if bytes.is_empty() or bytes.size() < 1 + bytes[0] * 6:
+		return null
+	var fit := PackedInt32Array()
+	for k in bytes[0] * 3:
+		fit.append(bytes.decode_s16(1 + k * 2))
+	bytes = bytes.slice(1 + bytes[0] * 6)
 	if bytes.is_empty() or picture.load_webp_from_buffer(bytes) != OK or picture.is_empty() or picture.get_width() > 1024 or picture.get_height() > 1024:
 		return null
 	picture.generate_mipmaps()
-	return ImageTexture.create_from_image(picture)
+	var face := ImageTexture.create_from_image(picture)
+	if fit.size() > 0:
+		face.set_meta("fit", fit)
+	return face
 
 static func _picture(path: String) -> Texture2D:
 	if not pictures.has(path):
@@ -369,6 +420,19 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false,
 			part.free()
 			continue
 		meshes.append(part)
+		# The head shaped as their own face is: this part of it, with whatever is on it.
+		if face != null and face.has_meta("fit") and part.mesh is ArrayMesh:
+			var to := Transform3D.IDENTITY
+			var up: Node = part
+			while up != body:
+				to = (up as Node3D).transform * to
+				up = up.get_parent()
+			var bone_to := Transform3D.IDENTITY
+			up = bones
+			while up != body:
+				bone_to = (up as Node3D).transform * bone_to
+				up = up.get_parent()
+			part.mesh = fitted(part.mesh, to, bone_to * bones.get_bone_global_rest(bones.find_bone("head")).origin, c["body"] == 1, face.get_meta("fit"))
 		part.extra_cull_margin = 1.0
 		part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		for shape: String in shaped:

@@ -228,6 +228,17 @@ eight shapes a face can be chosen in, `face_from_photo.py --shapes DIR` measures
 nine widths and lengths against each other), and a photograph is given the nearest (`face` in its sidecar, which
 the setup screen takes with the skin and eyes). A coarse likeness: one of eight, and a smile throws it off.
 
+**The head fitted to the photograph** (2026-12-31). Before, a face was laid on the one head whatever its own
+proportions. Now `face_from_photo.py` `fit` lays the photograph's marks (with their depth) on the head's, turned
+and sized to match, and what is left over, at 75 of them (`CONTROL`, where they are on each body in
+`models/people/face_fit.json`, made by `--fit DIR man|woman` from `face_head.gd`), is the push that makes the
+head theirs: evened side to side, half as much in depth, 1.8 times what was measured (`MORE`). It is in the
+sidecar (`fit`), goes before the picture when sent (one byte of how many, then three 16-bit numbers each), and
+`TerrainFigure.fitted` moves every mesh of the head by it (`TerrainWorld.warp`, in the extension). The photo
+also covers the jaw and chin now. Seen on one real webcam picture: wider and shorter as it should be, but a
+full face and neck are not something the marks say, and a soft picture gives a soft, young skin. Not tried:
+a fitted head with hats and long hair, in motion, or sent between two real clients.
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H
