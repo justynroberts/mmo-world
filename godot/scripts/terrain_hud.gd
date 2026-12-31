@@ -35,6 +35,7 @@ var knows: Array = []       # what there is to know: {name, known, how}
 var learned := ""           # what has just come to be known, said large for a while
 var learned_for := 0.0
 var words: Font
+var hint := ""              # what a click does now, said over the buttons
 var alone := true           # playing alone: a castle can be asked for
 var building := false       # the mode: going about, or working the ground
 var using := 0              # the tool in build mode: 0 pick, 1 lay, 2 flatten, 3 smooth
@@ -67,13 +68,16 @@ func _modes(s: Vector2) -> void:
 	var all := [["Normal", "", "normal", not building], ["Build", "B", "build", building]]
 	if building:
 		all.append_array([["Pick", "", "dig", using == 0], ["Lay", "E", "lay", using == 1], ["Flatten", "Q", "flatten", using == 2], ["Smooth", "Z", "smooth", using == 3]])
-		if alone:
-			all.append(["Castle", "F9", "castle", false])
+		all.append(["Castle", "F9", "castle", false])
 	# (Laid out once to find how wide, then drawn.)
 	var wide := 0.0
 	for b: Array in all:
 		wide += words.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (words.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0 if b[1] != "" else 0.0) + 28.0
 	wide += 14.0 if building else 0.0
+	if hint != "":
+		var long := words.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0
+		draw_rect(Rect2(s.x * 0.5 - long * 0.5, s.y - 130.0, long, 26.0), Color(0.05, 0.06, 0.07, 0.72))
+		_text(Vector2(0.0, s.y - 112.0), hint, 13, INK, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	var at := Vector2(s.x * 0.5 - wide * 0.5, s.y - 98.0)
 	for i in all.size():
 		if i == 2:

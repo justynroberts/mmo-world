@@ -49,6 +49,8 @@ pub mod key {
     pub const TRADE: u16 = 8192;
     /// Blocks are laid an eighth of a turn round, for walls across the grid.
     pub const TURNED: u16 = 16384;
+    /// Asks for a castle ahead (`terrain::castle`): the server lays it, a few blocks a step.
+    pub const CASTLE: u16 = 32768;
 }
 
 /// One step's keys and looking, in the few bytes they travel in.

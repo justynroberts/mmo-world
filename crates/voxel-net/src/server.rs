@@ -206,6 +206,8 @@ pub struct Server {
     sent_as: HashMap<Key, Arc<Vec<u8>>>,
     /// Trees that are down: 1 for a stump left, 2 for none.
     felled: HashMap<u32, (Col, u8)>,
+    /// The blocks of a castle still to lay (`terrain::castle`), lowest first.
+    raising: std::collections::VecDeque<Op>,
     felled_in: HashMap<Col, Vec<u32>>,
     trees: HashMap<Col, Arc<Vec<Tree>>>,
     made: u32,
@@ -268,6 +270,7 @@ impl Server {
             by_col: HashMap::new(),
             sent_as: HashMap::new(),
             felled: HashMap::new(),
+            raising: Default::default(),
             felled_in: HashMap::new(),
             trees: HashMap::new(),
             made: 0,
@@ -644,6 +647,7 @@ impl Server {
         for sid in sids {
             self.move_player(sid);
         }
+        self.raise();
         self.slump();
         match self.keeper.as_mut().and_then(Keeper::news) {
             Some(Ok(bytes)) => {
@@ -1105,6 +1109,8 @@ impl Server {
                     p.push(&kit);
                     self.news.push(format!("player {id} has a {}", terrain::craft::WEARS[wear].name));
                 }
+            } else if i.has(key::CASTLE) {
+                self.castle(sid, &i);
             } else if make {
                 self.make(sid, i.material as usize);
             } else if trade {
@@ -1122,6 +1128,45 @@ impl Server {
                 let kit = Frame::Kit(p.kit);
                 p.push(&kit);
             }
+        }
+    }
+
+    /// A castle is begun ahead of a player, its gate towards them and its floor the ground there: one at a
+    /// time in the world. A gift: it is not out of anybody's bag.
+    fn castle(&mut self, sid: u32, i: &Input) {
+        if !self.raising.is_empty() {
+            return;
+        }
+        let p = &self.players[&sid];
+        let (pos, id) = (p.body.pos, p.id);
+        let dir = look(yaw_of(i.yaw), 0.0);
+        let ahead = terrain::castle::ahead_of([dir[0], dir[1]]);
+        let gate = terrain::castle::gate(pos, ahead);
+        let from = [gate[0], gate[1], pos[2] + 40.0];
+        self.world.realise(from, 4.0);
+        let Some(t) = self.world.raycast(from, [0.0, 0.0, -1.0], 120.0) else { return };
+        let blocks = terrain::castle::plan(gate, from[2] - t, ahead);
+        self.news.push(format!("player {id} raises a castle: {} blocks", blocks.len()));
+        self.raising = blocks.into_iter().map(|at| Op::block(at, terrain::castle::BLOCK, terrain::demo::BRICK, false)).collect();
+    }
+
+    /// A few blocks of the castle that is rising are laid: where blocks may be, and not on anybody.
+    fn raise(&mut self) {
+        const A_STEP: usize = 12;
+        let size = self.country.as_ref().map_or(self.land.across as f32 * CHUNK as f32 * self.land.voxel, |c| c.size);
+        for _ in 0..A_STEP {
+            let Some(op) = self.raising.pop_front() else { return };
+            let inside = (0..2).all(|k| op.at[k] >= 0.0 && op.at[k] <= size);
+            let kept = self.post.is_some_and(|post| terrain::craft::kept(post, op.at, op.reach()));
+            let on_somebody = self.players.values().any(|p| {
+                let mid = [p.body.pos[0], p.body.pos[1], p.body.pos[2] + p.body.height() * 0.5];
+                p.is_in() && (0..2).all(|k| (mid[k] - op.at[k]).abs() < op.radius + RADIUS + 0.15) && (mid[2] - op.at[2]).abs() < op.radius + p.body.height() * 0.5
+            });
+            if !inside || kept || on_somebody || op.at[2] + op.reach() > self.top + OVER_TOP {
+                continue;
+            }
+            self.world.realise(op.at, op.reach());
+            self.change(op);
         }
     }
 

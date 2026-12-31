@@ -1221,6 +1221,20 @@ impl TerrainWorld {
         d
     }
 
+    /// The blocks of a castle (`terrain::castle`) ahead of somebody at `pos` looking along `look`, lowest first:
+    /// the middle of each, to `build` at with no direction and a brush of 1.5. Empty with no ground there.
+    #[func]
+    fn castle_plan(&self, pos: Vector3, look: Vector3) -> PackedVector3Array {
+        let (pos, dir) = (to_engine(pos), to_engine(look));
+        let ahead = terrain::castle::ahead_of([dir[0], dir[1]]);
+        let gate = terrain::castle::gate(pos, ahead);
+        let from = [gate[0], gate[1], pos[2] + 40.0];
+        match self.w.raycast(from, [0.0, 0.0, -1.0], 120.0) {
+            Some(t) => PackedVector3Array::from_iter(terrain::castle::plan(gate, from[2] - t, ahead).into_iter().map(to_godot)),
+            None => PackedVector3Array::new(),
+        }
+    }
+
     /// Lays it there, out of the bag. Returns the chunks to mesh again.
     #[func]
     fn build(&mut self, hit: Vector3, dir: Vector3, brush: f64, material: i64, turned: bool) -> Array<Vector3i> {

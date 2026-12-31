@@ -218,10 +218,11 @@ impl Kit {
         // Anybody with soil can press it into bricks, and so everybody from the first: building is not kept
         // behind anything. Who learns it has a mould with it, the first being nobody's to find a tree for.
         if has(SOIL) >= 1.0 {
-            if now >> EARTHWORK & 1 == 0 && self.made[BRICK_MOULD] == 0 {
-                self.made[BRICK_MOULD] = LASTS[BRICK_MOULD];
-            }
             now |= 1 << EARTHWORK;
+        }
+        // (And everybody has a mould, always: one who learned brick making before there were moulds too.)
+        if self.made[BRICK_MOULD] == 0 {
+            self.made[BRICK_MOULD] = LASTS[BRICK_MOULD];
         }
         if ever(SAW_TIMBER) && ever(CUT_BRICKS) {
             now |= 1 << TOOLS;
@@ -321,7 +322,8 @@ impl Kit {
             Makes::Stuff(m, n) => bag[m as usize] = (bag[m as usize] + n).min(60000.0),
             Makes::Tool(t) => self.made[t] = self.made[t].saturating_add(LASTS[t]),
         }
-        if let Some(t) = r.with {
+        // (The mould does not wear: building is not to stop for want of one.)
+        if let Some(t) = r.with.filter(|t| *t != BRICK_MOULD) {
             self.wear(t);
         }
         self.ever |= 1 << recipe;
@@ -442,7 +444,7 @@ mod tests {
         assert!(bag.iter().all(|n| *n >= 0.0), "{bag:?}");
         // Tools wear: the bronze axe goes blow by blow, then the stone one, then it is the first pick again,
         // and another can be made once the one in hand is three parts gone.
-        assert_eq!(kit.made, [LASTS[STONE_AXE], LASTS[BRONZE_PICK], LASTS[BRONZE_AXE], 0]);
+        assert_eq!(kit.made, [LASTS[STONE_AXE], LASTS[BRONZE_PICK], LASTS[BRONZE_AXE], LASTS[BRICK_MOULD]]);
         bag[WOOD as usize] = 9.0;
         bag[ROCK as usize] = 9.0;
         for _ in 0..LASTS[BRONZE_AXE] {
@@ -491,13 +493,11 @@ mod tests {
         assert_eq!(kit.discover(&bag), 1 << EARTHWORK);
         assert_eq!(kit.made[BRICK_MOULD], LASTS[BRICK_MOULD]);
         assert_eq!(kit.make(&mut bag, 5), Ok(()));
-        // The mould is the worse for each pressing; worn out, another is made of wood.
+        // Without a mould there is no pressing; but nobody is long without one.
         kit.made[BRICK_MOULD] = 0;
         assert_eq!(kit.make(&mut bag, 5), Err(Why::Wants(BRICK_MOULD)));
         assert_eq!(kit.discover(&bag), 0);
-        assert_eq!(kit.made[BRICK_MOULD], 0);
-        bag[WOOD as usize] = 2.0;
-        assert_eq!(kit.make(&mut bag, 6), Ok(()));
+        assert_eq!(kit.made[BRICK_MOULD], LASTS[BRICK_MOULD]);
         let newcomer = Kit::newcomer();
         assert!(newcomer.knows(EARTHWORK) && newcomer.can(&crate::bag::starting(), 5).is_ok());
         assert_eq!((bag[SOIL as usize], bag[BRICK as usize], kit.made[BRICK_MOULD]), (56.0, 8.0, LASTS[BRICK_MOULD]));

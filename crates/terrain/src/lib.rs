@@ -20,6 +20,7 @@
 //! machines that apply the same edits in the same order hold the same bytes (`World::digest`).
 
 pub mod bag;
+pub mod castle;
 pub mod body;
 pub mod changes;
 pub mod chart;

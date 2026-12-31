@@ -270,6 +270,16 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**Laying bricks in one step, and the castle from the server** (2026-12-31, late). The owner was playing joined
+to the server all along, where the castle was refused and nobody had a mould. Now: E (Lay) takes bricks in
+hand; laying with none left presses soil into more as it goes (`EARTH_BRICKS`, alone and through the server);
+everybody always has a mould and it does not wear; a line over the buttons says what a click does
+(`hud.hint`). The castle's plan is `terrain::castle` (tested), the game alone lays it from
+`TerrainWorld.castle_plan`, and joined the game asks with one step of `key::CASTLE` and the server lays it
+(`Server::castle`, `raise`: 12 blocks a step, one castle rising at a time, not on anybody nor on the
+trader's ground). Seen through the real game joined to a server on this machine. Nothing stops anybody
+asking for castle after castle.
+
 **Shipped** (2026-12-31, 22:28 UTC). `0cbafd1f` is GitHub's main, the server at voxel.apps.fintonlabs.com:7777
 (protocol 7; its image scanned with nothing that has a fix) and the release `voxel-20261231.2226` (Mac signed
 and notarised, Windows unsigned). A guest joined it from the game and reached play with seven recipes. The
