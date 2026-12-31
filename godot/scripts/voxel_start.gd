@@ -137,7 +137,7 @@ func _load_me() -> void:
 		kept_name = String(was.get("name", ""))
 		# (A look kept before people were as they are now meant something else by its bytes: they choose again.)
 		var l: Variant = was.get("look", [])
-		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) == 4:
+		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) == 5:
 			chosen = TerrainFigure.unpack(PackedByteArray(l))
 	if chosen.is_empty():
 		chosen = TerrainFigure.anybody(randi(), true)
@@ -145,7 +145,7 @@ func _load_me() -> void:
 func _save_me() -> void:
 	var f := FileAccess.open(ME, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 4}))
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 5}))
 		f.close()
 
 ## The name as it will be shown: no longer than the server takes, cut between letters.
@@ -233,8 +233,9 @@ func _who() -> Control:
 		return which
 	var plain := range(TerrainFigure.DYES_PLAIN)
 	var leaves := {"Person": [["Body", "body", ["Man", "Woman"]], ["Height", "height", ["Short", "Shortish", "Middling", "Tallish", "Tall"]],
-			["Build", "build", ["Slight", "Lean", "Middling", "Sturdy", "Broad"]], ["Head", "face", ["Even", "Long", "Broad", "Small", "Large"]],
-			["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.9, 0.7, 0.6) * c)],
+			["Build", "build", ["Slight", "Lean", "Middling", "Sturdy", "Broad"]], ["Age", "age", ["Young", "Middle years", "Old"]],
+			["Face", "face", ["First", "Second", "Third", "Round", "Long", "Strong", "Fine", "Broad"]],
+			["Skin", "skin", TerrainFigure.SKIN_SHOWN],
 			["Eyes", "eyes", TerrainFigure.EYE_COLOURS], ["Beard", "beard", named.call(TerrainFigure.BEARDS)]],
 		"Hair": [["Hair", "hair", named.call(TerrainFigure.HAIR_CUTS)], ["Colour", "hair_dye", TerrainFigure.HAIRS]],
 		"Clothes": [["Top", "top", named.call(TerrainFigure.TOPS), mine.call(TerrainFigure.TOPS)],
@@ -335,7 +336,8 @@ func _stand() -> void:
 	if stood != null:
 		stage.remove_child(stood)
 		stood.queue_free()
-	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(chosen))
+	# (Shown in a newcomer's clothes: what else they would wear goes on in the world, if it is theirs there.)
+	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)))
 	stood.rotation.y = PI + facing # (a figure faces away as made)
 	stage.add_child(stood)
 	for what: String in swatches:

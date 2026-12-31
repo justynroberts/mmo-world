@@ -41,6 +41,8 @@ pub struct News {
     pub down: Vec<(u32, u8)>,
     /// What has just come to be known: a bit for each (`terrain::craft`).
     pub learned: u8,
+    /// Things to wear newly theirs.
+    pub earned: u32,
     pub felt: Felt,
 }
 
@@ -65,7 +67,7 @@ pub struct Client {
     heard: u32,
     /// Who we are to look at, to be told to the server, and who it says the others are.
     pub me: Option<Face>,
-    pub faces: HashMap<u16, Face>,
+    pub faces: HashMap<u16, (Face, u32)>,
     /// What was done to the ground near us: how much of it has come, what of that is not yet a whole part, and
     /// what came before its turn.
     have: u32,
@@ -293,6 +295,7 @@ impl Client {
                         Frame::Felled(id, how) => news.down.push((id, how)),
                         Frame::Kit(kit) => {
                             news.learned |= kit.known & !self.kit.known;
+                            news.earned |= kit.owns & !self.kit.owns;
                             self.kit = kit;
                         }
                     }
@@ -322,7 +325,7 @@ impl Client {
                     let s = match m {
                         FromServer::State(s) => s,
                         FromServer::Who(all) => {
-                            self.faces.extend(all);
+                            self.faces.extend(all.into_iter().map(|(id, f, owns)| (id, (f, owns))));
                             continue;
                         }
                     };

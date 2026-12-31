@@ -1049,7 +1049,17 @@ impl Server {
                 let wait = self.tool(sid, &body, &i);
                 self.players.get_mut(&sid).unwrap().tool_wait = wait;
             }
-            if make {
+            if make && i.material >= crate::msg::WEAR {
+                // A thing to wear, made or (standing by the trader) bought.
+                let p = self.players.get_mut(&sid).unwrap();
+                let near = self.post.is_some_and(|at| (0..3).map(|k| (p.body.pos[k] - at[k]).powi(2)).sum::<f32>().sqrt() <= terrain::craft::TRADE_REACH);
+                let wear = (i.material - crate::msg::WEAR) as usize;
+                if p.kit.have(&mut p.bag, wear, near).is_ok() {
+                    let (kit, id) = (Frame::Kit(p.kit), p.id);
+                    p.push(&kit);
+                    self.news.push(format!("player {id} has a {}", terrain::craft::WEARS[wear].name));
+                }
+            } else if make {
                 self.make(sid, i.material as usize);
             } else if trade {
                 // Only standing by the trader, who is where the land says.
@@ -1062,7 +1072,7 @@ impl Server {
             }
             // What they carry may have shown them something.
             let p = self.players.get_mut(&sid).unwrap();
-            if p.kit.discover(&p.bag) != 0 {
+            if p.kit.discover(&p.bag) != 0 || p.kit.earn(&p.bag) != 0 {
                 let kit = Frame::Kit(p.kit);
                 p.push(&kit);
             }
@@ -1226,7 +1236,7 @@ impl Server {
         let seen_to = if self.country.is_some() { SEEN_TO * SEEN_TO } else { f32::MAX };
         let mut out = Vec::new();
         // Who each of them is to look at, twice a second: by number, so it need not go with where they are.
-        let faces: Vec<(u16, Face)> = if self.tick % WHO_EVERY == 0 { self.players.values().filter(|p| p.is_in()).map(|p| (p.id, p.face.clone())).collect() } else { Vec::new() };
+        let faces: Vec<(u16, Face, u32)> = if self.tick % WHO_EVERY == 0 { self.players.values().filter(|p| p.is_in()).map(|p| (p.id, p.face.clone(), p.kit.owns)).collect() } else { Vec::new() };
         for p in self.players.values_mut() {
             let far = |o: &Other| (0..3).map(|k| (o.pos[k] - p.body.pos[k]).powi(2)).sum::<f32>();
             let mut others: Vec<Other> = if p.is_in() { everybody.iter().filter(|o| o.id != p.id && far(o) < seen_to).copied().collect() } else { Vec::new() };
@@ -1236,7 +1246,7 @@ impl Server {
                 others.truncate(PEOPLE_MOST - 1);
             }
             if !faces.is_empty() && p.is_in() {
-                let who: Vec<(u16, Face)> = others.iter().filter_map(|o| faces.iter().find(|f| f.0 == o.id).cloned()).collect();
+                let who: Vec<(u16, Face, u32)> = others.iter().filter_map(|o| faces.iter().find(|f| f.0 == o.id).cloned()).collect();
                 if !who.is_empty() && p.session.seal(&FromServer::Who(who).encode(), &mut out) {
                     let _ = self.sock.send_to(&out, p.addr);
                 }

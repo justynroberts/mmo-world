@@ -179,14 +179,34 @@ millimetres. Nobody is ever bare: underwear is always on where nothing covers it
 
 The first screen offers the person and only the plain things to wear (each list's `true`, and the first five
 dyes): the rest (mail, the habit, the apron dress, cloaks, boots, the bright dyes) is there to be come by in the
-world, which nothing yet does: there is no owning of clothes, and `anybody` dresses strangers in any of it.
+world (below).
+
+**Faces and ages.** Each body's file carries nine shapes of the head as blend shapes (`make_people.py` `FACES`:
+`mid` and `old`, two of other peoples', five by their features; each is another MakeHuman person's head, taken
+as its difference from the body's and faded out down the neck, and given to hair, beards and hats too so they
+still sit), and `models/people/skins` has MakeHuman's photographed skin for three peoples at three ages, man
+and woman (`make_people_skins.py`). A look's `face` is one of eight, `age` one of three, and `skin` chooses a
+people's skin and a tint for it (`SKINS`). The old are mostly grey (`anybody`).
+
+**Owning clothes.** What a newcomer may not have is come by, each thing once and for good
+(`terrain::craft::WEARS`, 25 of them, a bit each in `Kit::owns`, kept and sent with the rest of the kit): made
+out of the bag by one who knows how (mail of bronze; black, white and yellow dye), bought of the trader for coin
+(most garments; red, blue, green and purple dye), or given for a thing done (`Kit::earn`: carrying so much at
+once, having made a tool, knowing every craft; a diamond found is an eyepatch). The server decides
+(`key::MAKE` with a `material` of `msg::WEAR` and up; buying only by the trader) and tells everybody what each
+other owns beside who they are (`FromServer::Who`), so a look that claims what is not theirs is drawn without
+it (`TerrainFigure.allowed`, by `OWNED`, which must keep `WEARS`' order). In the game O turns the pages of the
+clothes in the making panel: a number makes or buys a thing, puts on or takes off what is theirs, or lays a dye
+on the top, the legs, then hat and cloak (`terrain_demo.gd` `_wardrobe`, `_wear`, `_dress`); what they would
+wear is kept in `user://voxel.me`. Not done: nothing is found lying in the world or handed over by a person
+with an errand, clothes cannot be given or sold on, and a newcomer's own plain clothes are changed only on the
+first screen.
 
 **Seen**: line-ups near and far, the first screen at 1280x720, nine of them stood and walking on the moor at
 midday beside the first-person arm. `check_terrain.gd` 0 failed, `check_together.sh` all as it should be.
 **Not right yet**: a figure is 35,000 to 70,000 triangles (the old were about 40,000) and nothing has timed a
-crowd of them; skin is one photographed picture a body, tinted, with no normal map; faces differ only by head
-shape, eyes, hair and beard (MakeHuman can make ages and faces: not yet used); the arm seen through your own
-eyes is thin and its hand not well on the handle; hems cross trousers in a long stride. The two files are 20 MB
+crowd of them; skin has no normal map, and some face shapes are slight (`f6` moves 3 mm); the arm seen through your own
+eyes is thin and its hand not well on the handle; hems cross trousers in a long stride. The two files are 30 MB
 each, their pictures kept inside them (`gltf/embedded_image_handling=2`). Windows untried. The dev build still
 cannot join the live server (protocol 7 against its 6).
 

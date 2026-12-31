@@ -31,6 +31,7 @@ struct TerrainWorld {
     make_next: Option<u8>,
     trade_next: Option<u8>,
     news_known: u8,
+    news_owned: u32,
     /// The country's ground coming in round the player: see `stream`.
     stream: Option<Stream>,
     /// Maps of it being drawn on other threads: see `chart_ask`.
@@ -171,11 +172,17 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, stream: None, charter: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, news_owned: 0, stream: None, charter: None }
     }
 }
 
 impl TerrainWorld {
+    /// Whether somebody standing at `at` is by the trader.
+    fn by_trader(&self, at: Vector3) -> bool {
+        let post = self.post();
+        post.w != 0.0 && at.distance_to(Vector3::new(post.x, post.y, post.z)) <= terrain::craft::TRADE_REACH
+    }
+
     /// What has been made and is known: the server's word in a joined world.
     fn kit_now(&self) -> terrain::craft::Kit {
         self.net.as_ref().map_or(self.kit, |c| c.kit)
@@ -664,6 +671,7 @@ impl TerrainWorld {
         }
         d.set("fell", &fell);
         self.news_known |= news.learned;
+        self.news_owned |= news.earned;
         d.set("down", &PackedInt64Array::from_iter(news.down.iter().flat_map(|(id, how)| [*id as i64, *how as i64])));
         let mut ops = VarArray::new();
         for o in &news.ops {
@@ -705,7 +713,8 @@ impl TerrainWorld {
                     e.set("crouching", o.crouching);
                     e.set("swimming", o.swimming);
                     e.set("lamp", o.lamp);
-                    if let Some(f) = c.faces.get(&o.id) {
+                    if let Some((f, owns)) = c.faces.get(&o.id) {
+                        e.set("owns", *owns as i64);
                         e.set("name", f.name.as_str());
                         e.set("look", &PackedByteArray::from(&f.look[..]));
                     }
@@ -873,7 +882,7 @@ impl TerrainWorld {
                 Err(Why::NotKnown) => format!("not known: {}", KNOWN_HOW[r.knows as usize]),
                 Err(Why::Lacks(m)) => format!("needs more {}", terrain::demo::NAMES[m as usize]),
                 Err(Why::HasOne) => "one is enough".to_string(),
-                Err(Why::NoSuchThing) => "no such thing".to_string(),
+                Err(Why::NoSuchThing) | Err(Why::NotSo) => "no such thing".to_string(),
             }.as_str());
             recipes.push(&e.to_variant());
         }
@@ -1014,6 +1023,83 @@ impl TerrainWorld {
         }
         let new = std::mem::take(&mut self.news_known);
         PackedStringArray::from_iter(terrain::craft::KNOWN_NAMES.iter().enumerate().filter(|(k, _)| new >> k & 1 == 1).map(|(_, n)| GString::from(*n)))
+    }
+
+    /// The things to wear that are come by (`terrain::craft::WEARS`), as somebody standing at `at` finds them:
+    /// each {name, has, how: "made", "bought" or "given", needs: what it takes as text, told: how it is come by,
+    /// can: whether it can be had now, why: why not}.
+    #[func]
+    fn wears(&self, at: Vector3) -> Array<VarDictionary> {
+        use terrain::craft::{How, Why, KNOWN_NAMES, WEARS};
+        let kit = self.kit_now();
+        let bag: terrain::bag::Bag = match &self.net {
+            Some(c) => c.bag.map(|n| n as f32),
+            None => self.bag,
+        };
+        let near = self.by_trader(at);
+        let mut out = Array::new();
+        for (k, w) in WEARS.iter().enumerate() {
+            let mut e = VarDictionary::new();
+            let can = kit.can_have(&bag, k, near);
+            let (how, needs) = match w.how {
+                How::Made(needs, _) => ("made", needs.iter().map(|(m, n)| format!("{} {}", *n as i32, terrain::demo::NAMES[*m as usize])).collect::<Vec<_>>().join(", ")),
+                How::Bought(coin) => ("bought", format!("{} coin", coin as i32)),
+                _ => ("given", String::new()),
+            };
+            e.set("name", w.name);
+            e.set("has", kit.has(k));
+            e.set("how", how);
+            e.set("needs", needs.as_str());
+            e.set("told", w.told);
+            e.set("can", can.is_ok());
+            e.set("why", match (can, w.how) {
+                (Ok(()), _) | (Err(Why::HasOne), _) => String::new(),
+                (Err(Why::NotKnown), How::Made(_, knows)) => format!("not known: {}", KNOWN_NAMES[knows as usize]),
+                (Err(Why::Lacks(m)), _) => format!("needs more {}", terrain::demo::NAMES[m as usize]),
+                (Err(Why::NotSo), How::Bought(_)) => "the trader is not here".to_string(),
+                _ => w.told.to_string(),
+            }.as_str());
+            out.push(&e);
+        }
+        out
+    }
+
+    /// Makes or buys a thing to wear (its place in `wears`), by somebody standing at `at`. In a joined world the
+    /// server is asked, and `owns` shows it when it has. Returns why not, or "".
+    #[func]
+    fn have(&mut self, wear: i64, at: Vector3) -> GString {
+        let wear = wear.clamp(0, 99) as usize;
+        let near = self.by_trader(at);
+        let bag: terrain::bag::Bag = match &self.net {
+            Some(c) => c.bag.map(|n| n as f32),
+            None => self.bag,
+        };
+        if let Err(why) = self.kit_now().can_have(&bag, wear, near) {
+            return GString::from(&format!("{why:?}"));
+        }
+        if self.net.is_some() {
+            self.make_next = Some(voxel_net::msg::WEAR + wear as u8);
+        } else {
+            let _ = self.kit.have(&mut self.bag, wear, near);
+            self.news_owned |= 1 << wear;
+        }
+        "".into()
+    }
+
+    /// What of the things to wear is theirs: a bit for each of `wears`.
+    #[func]
+    fn owns(&self) -> i64 {
+        self.kit_now().owns as i64
+    }
+
+    /// The names of the things to wear that have become theirs since this was last asked.
+    #[func]
+    fn earned(&mut self) -> PackedStringArray {
+        if self.net.is_none() {
+            self.news_owned |= self.kit.earn(&self.bag);
+        }
+        let new = std::mem::take(&mut self.news_owned);
+        PackedStringArray::from_iter(terrain::craft::WEARS.iter().enumerate().filter(|(k, _)| new >> k & 1 == 1).map(|(_, w)| GString::from(w.name)))
     }
 
     /// The kit as it is kept, and put back (alone only).

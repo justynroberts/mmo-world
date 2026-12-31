@@ -207,6 +207,12 @@ var dig_note_for := 0.0
 var always_active := false       # keys count without the mouse taken: for tools/check_terrain.gd
 var me_name := ""                 # what the player is called and looks like, as chosen on the first screen
 var me_look := PackedByteArray()  # (`voxel_start.gd`; `TerrainFigure.CHOICES`)
+var me_wants := {}                # what they would wear, choice by choice: worn as far as it is theirs (`_dress`)
+var me_under := {}                # the newcomer's clothes under it, back on when a thing come by is taken off
+var me_chose := false             # whether they chose it on the first screen (a game started without is nobody's)
+var owned := -1                   # the things to wear that are theirs, as last seen (`terrain.owns`)
+var wardrobe := 0                 # which page of the clothes is up (0: none)
+const WARDROBE_ROWS := 9
 var join_asked := ""            # set before it enters the tree: a server to join, as the start screen gives it
 var square_asked := false        # set before it enters the tree: the old 256 m square in place of the country
 var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
@@ -3140,7 +3146,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_TAB:
 				hud.making_open = not hud.making_open
 				trading = false
+				wardrobe = 0
+			KEY_O:
+				# The clothes that are come by, a page at a time, and then away.
+				wardrobe = (wardrobe + 1) % (ceili(float(TerrainFigure.OWNED.size()) / WARDROBE_ROWS) + 1)
+				trading = false
+				hud.making_open = wardrobe > 0
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open and wardrobe > 0:
+				_wear((wardrobe - 1) * WARDROBE_ROWS + event.physical_keycode - KEY_1)
 			KEY_Y when _by_trader():
+				wardrobe = 0
 				trading = not trading
 				hud.making_open = trading
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open and trading:
@@ -3461,7 +3476,7 @@ func _trading() -> void:
 		dig_note = "Y: trade"
 		dig_note_for = 0.4
 	hud.making_title = "The trader" if trading else "Making"
-	hud.making_close = "Y closes" if trading else "Tab closes"
+	hud.making_close = "Y closes" if trading else "O: clothes   Tab closes"
 	if trading:
 		hud.making.clear()
 		hud.knows = []
@@ -3508,12 +3523,116 @@ func _knowing() -> void:
 			dig_note_for = 4.0
 	made = now
 	_trading()
+	_dress()
+	if wardrobe > 0 and hud.making_open and not trading:
+		_wardrobe()
+		return
+	wardrobe = 0
 	if not hud.making_open or trading:
 		return
 	hud.making.clear()
 	for r: Dictionary in kit["recipes"]:
 		hud.making.append({"name": ("%d %s" % [r["count"], r["makes"]] if r["count"] > 1 else r["makes"]).capitalize(), "needs": r["needs"], "what": r["what"], "why": r["why"], "can": r["can"], "known": r["known"]})
 	hud.knows = kit["known"]
+
+## Has on what they would wear, as far as it is theirs: when what they own changes, or what they would wear.
+func _dress() -> void:
+	var news: PackedStringArray = terrain.earned()
+	if not news.is_empty():
+		hud.learned = "Yours to wear: " + ", ".join(news)
+		hud.learned_for = 6.0
+	var owns: int = terrain.owns()
+	if owns == owned:
+		return
+	if me_wants.is_empty():
+		me_chose = me_look.size() == 8
+		me_wants = TerrainFigure.unpack(me_look) if me_chose else TerrainFigure.anybody(7, true)
+		me_under = TerrainFigure.allowed(me_wants, 0)
+	owned = owns
+	var look := TerrainFigure.pack(TerrainFigure.allowed(me_wants, owns, me_under))
+	if look == me_look:
+		return
+	me_look = look
+	var was := body
+	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look)
+	body.transform = was.transform
+	body.shadow_only(not third_person)
+	add_child(body)
+	was.queue_free()
+	if held != null:
+		_held_arm(held.get_child(0))
+	if online:
+		terrain.set_face(me_name, me_look)
+	# Kept with the name, so they are dressed the same when they come again.
+	if me_chose and FileAccess.file_exists(ME_KEPT):
+		var kept: Variant = JSON.parse_string(FileAccess.get_file_as_string(ME_KEPT))
+		if kept is Dictionary:
+			kept["look"] = Array(TerrainFigure.pack(me_wants))
+			var f := FileAccess.open(ME_KEPT, FileAccess.WRITE)
+			if f != null:
+				f.store_string(JSON.stringify(kept))
+				f.close()
+
+const ME_KEPT := "user://voxel.me"
+
+## The page of clothes that is up, in the rows things are made in.
+func _wardrobe() -> void:
+	var all: Array = terrain.wears(pos)
+	var pages := ceili(float(all.size()) / WARDROBE_ROWS)
+	hud.making_title = "Clothes  %d of %d" % [wardrobe, pages]
+	hud.making_close = "O: next   Tab closes"
+	hud.making.clear()
+	hud.knows = []
+	if me_wants.is_empty():
+		return
+	for k in range((wardrobe - 1) * WARDROBE_ROWS, mini(wardrobe * WARDROBE_ROWS, all.size())):
+		var w: Dictionary = all[k]
+		var on := _wearing(k)
+		var what: String = w["told"]
+		if w["has"]:
+			what = ("on: press to take it off" if on else "yours: press to put it on") if TerrainFigure.OWNED[k][0] != "dye" else "yours: press to dye the top, the legs, then the hat and cloak"
+		hud.making.append({"name": (w["name"] as String).capitalize(), "needs": ("worn" if on else "yours") if w["has"] else w["needs"], "what": what,
+			"why": "" if w["has"] or w["how"] == "given" else w["why"], "can": w["has"] or w["can"], "known": true})
+
+func _wearing(k: int) -> bool:
+	var o: Array = TerrainFigure.OWNED[k]
+	if o[0] == "dye":
+		return TerrainFigure.DYED.any(func(what: String) -> bool: return me_wants[what] == o[1])
+	return me_wants[o[0]] == o[1]
+
+## A row of the clothes is pressed: what is theirs goes on or comes off; what is not is made or bought, if it can be.
+func _wear(k: int) -> void:
+	var all: Array = terrain.wears(pos)
+	if k >= all.size() or me_wants.is_empty():
+		return
+	var w: Dictionary = all[k]
+	var o: Array = TerrainFigure.OWNED[k]
+	var called: String = (w["name"] as String).capitalize()
+	dig_note_for = 2.5
+	if not w["has"]:
+		if not w["can"]:
+			dig_note = "%s: %s" % [called, w["why"]]
+		elif terrain.have(k, pos) == "":
+			dig_note = "%s: yours" % called
+			body.act(TerrainFigure.FILL)
+		return
+	if o[0] == "dye":
+		# Onto the next cloth that has not got it, and off them all once they all have.
+		var next := TerrainFigure.DYED.filter(func(what: String) -> bool: return me_wants[what] != o[1])
+		if next.is_empty():
+			for what: String in TerrainFigure.DYED:
+				me_wants[what] = me_under[what]
+			dig_note = "%s washed out" % called
+		else:
+			me_wants[next[0]] = o[1]
+			dig_note = "%s on the %s" % [called, {"top_dye": "top", "legs_dye": "legs", "trim_dye": "hat and cloak"}[next[0]]]
+	elif me_wants[o[0]] == o[1]:
+		me_wants[o[0]] = me_under[o[0]]
+		dig_note = "%s off" % called
+	else:
+		me_wants[o[0]] = o[1]
+		dig_note = "%s on" % called
+	owned = -1 # dressed again at the next look
 
 func _chop(tree: Dictionary, at: Vector3) -> void:
 	# Felling: blow after blow at the trunk, and then it goes.
@@ -3822,6 +3941,9 @@ func _show_others(now: Array) -> void:
 			people[id] = _make_person(id)
 		var who: Node3D = people[id]
 		# Who they are comes apart from where they are, a moment later, and they may change it.
+		# They have on only what is theirs, whatever they say (the server says what that is).
+		if o.has("look") and (o["look"] as PackedByteArray).size() == 8:
+			o["look"] = TerrainFigure.pack(TerrainFigure.allowed(TerrainFigure.unpack(o["look"]), o.get("owns", 0)))
 		if o.has("look") and who.get_meta("look", null) != o["look"]:
 			who.set_meta("look", o["look"])
 			var was := who.get_node("Body")
@@ -4360,7 +4482,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

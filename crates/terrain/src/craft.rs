@@ -8,7 +8,7 @@
 //! The server and a player alone use these same rules.
 
 use crate::bag::Bag;
-use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SILVER, TIMBER, WOOD};
+use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SAND, SILVER, TIMBER, WOOD};
 
 /// The tools that are made. A kit holds how many blows each has left in it: tools wear, and are made again.
 pub const THINGS: usize = 3;
@@ -95,13 +95,67 @@ pub fn trade(bag: &mut Bag, which: usize) -> Result<(), Why> {
     Ok(())
 }
 
-/// What somebody has made and knows.
+/// How a thing to wear is come by. A newcomer has plain clothes and dull dyes; the rest is one of these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum How {
+    /// Made out of the bag, by somebody who knows how.
+    Made(&'static [(u8, f32)], u8),
+    /// Bought of the trader, for so much coin.
+    Bought(f32),
+    /// Given for a thing done: carrying so much of a material at once,
+    Carried(u8, f32),
+    /// having ever made a recipe,
+    EverMade(usize),
+    /// or knowing everything there is to know.
+    KnowsAll,
+}
+
+/// A thing to wear that is owned or not (`Kit::owns`). What each looks like is the game's affair
+/// (`terrain_figure.gd` `OWNED`, in this order: add at the end only, there are 32 at most).
+pub struct Wear {
+    pub name: &'static str,
+    pub how: How,
+    /// How it is come by, said to whoever has not.
+    pub told: &'static str,
+}
+
+pub const WEARS: [Wear; 25] = [
+    Wear { name: "knitted top", how: How::Bought(12.0), told: "the trader sells it" },
+    Wear { name: "jerkin", how: How::Bought(15.0), told: "the trader sells it" },
+    Wear { name: "belted tunic", how: How::Bought(40.0), told: "the trader sells it" },
+    Wear { name: "mail", how: How::Made(&[(BRONZE, 12.0), (COAL, 4.0)], BRONZEWORK), told: "made of bronze, by one who works it" },
+    Wear { name: "habit", how: How::Carried(BRICK, 40.0), told: "carry 40 bricks at once: a builder's due" },
+    Wear { name: "apron dress", how: How::Bought(40.0), told: "the trader sells it" },
+    Wear { name: "corded dress", how: How::Carried(BRONZE, 5.0), told: "carry 5 of bronze out of the hill" },
+    Wear { name: "hide trousers", how: How::Bought(20.0), told: "the trader sells them" },
+    Wear { name: "boots", how: How::Bought(18.0), told: "the trader sells them" },
+    Wear { name: "bound boots", how: How::EverMade(2), told: "make a stone axe" },
+    Wear { name: "high boots", how: How::EverMade(3), told: "make a bronze pick" },
+    Wear { name: "hose", how: How::Bought(8.0), told: "the trader sells them" },
+    Wear { name: "cap", how: How::Bought(6.0), told: "the trader sells it" },
+    Wear { name: "hood", how: How::KnowsAll, told: "know every craft there is" },
+    Wear { name: "cloak", how: How::Bought(30.0), told: "the trader sells it" },
+    Wear { name: "long cloak", how: How::Carried(GOLD, 10.0), told: "carry 10 of gold at once" },
+    Wear { name: "gloves", how: How::Bought(10.0), told: "the trader sells them" },
+    Wear { name: "eyepatch", how: How::Carried(DIAMOND, 1.0), told: "find a diamond" },
+    Wear { name: "red dye", how: How::Bought(25.0), told: "the trader sells it" },
+    Wear { name: "blue dye", how: How::Bought(25.0), told: "the trader sells it" },
+    Wear { name: "yellow dye", how: How::Made(&[(SAND, 10.0), (COAL, 1.0)], STONECUT), told: "burnt out of sand, by one who cuts stone" },
+    Wear { name: "green dye", how: How::Bought(25.0), told: "the trader sells it" },
+    Wear { name: "purple dye", how: How::Bought(60.0), told: "the trader sells it, dear" },
+    Wear { name: "black dye", how: How::Made(&[(COAL, 5.0)], WOODWORK), told: "ground out of coal, by one who works wood" },
+    Wear { name: "white dye", how: How::Made(&[(ROCK, 10.0), (COAL, 2.0)], STONECUT), told: "lime burnt from rock, by one who cuts stone" },
+];
+
+/// What somebody has made, knows and owns.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Kit {
     pub made: [u16; THINGS],
     /// A bit for each thing known, and for each recipe ever made.
     pub known: u8,
     pub ever: u8,
+    /// A bit for each thing to wear that is theirs (`WEARS`).
+    pub owns: u32,
 }
 
 /// Why a thing was not made.
@@ -111,6 +165,8 @@ pub enum Why {
     NotKnown,
     Lacks(u8),
     HasOne,
+    /// A thing to wear that is not made or bought but given for a deed, or bought and the trader not by.
+    NotSo,
 }
 
 impl Kit {
@@ -138,6 +194,63 @@ impl Kit {
         let new = now & !self.known;
         self.known = now;
         new
+    }
+
+    pub fn has(&self, wear: usize) -> bool {
+        wear < WEARS.len() && self.owns >> wear & 1 == 1
+    }
+
+    /// What is given for what has been done: the bits newly theirs.
+    pub fn earn(&mut self, bag: &Bag) -> u32 {
+        let mut now = self.owns;
+        for (k, w) in WEARS.iter().enumerate() {
+            let done = match w.how {
+                How::Carried(m, n) => bag[m as usize] >= n,
+                How::EverMade(r) => self.ever >> r & 1 == 1,
+                How::KnowsAll => self.known == (1 << KNOWN) - 1,
+                How::Made(..) | How::Bought(_) => false,
+            };
+            if done {
+                now |= 1 << k;
+            }
+        }
+        let new = now & !self.owns;
+        self.owns = now;
+        new
+    }
+
+    /// Whether a thing to wear can be had now: made, or bought by somebody standing `by_trader`.
+    pub fn can_have(&self, bag: &Bag, wear: usize, by_trader: bool) -> Result<(), Why> {
+        let w = WEARS.get(wear).ok_or(Why::NoSuchThing)?;
+        if self.has(wear) {
+            return Err(Why::HasOne);
+        }
+        match w.how {
+            How::Made(needs, knows) => {
+                if !self.knows(knows) {
+                    return Err(Why::NotKnown);
+                }
+                match needs.iter().find(|(m, n)| bag[*m as usize] < *n) {
+                    Some((m, _)) => Err(Why::Lacks(*m)),
+                    None => Ok(()),
+                }
+            }
+            How::Bought(coin) if !by_trader || bag[COIN as usize] < coin => Err(if by_trader { Why::Lacks(COIN) } else { Why::NotSo }),
+            How::Bought(_) => Ok(()),
+            _ => Err(Why::NotSo),
+        }
+    }
+
+    /// Makes or buys it, out of the bag.
+    pub fn have(&mut self, bag: &mut Bag, wear: usize, by_trader: bool) -> Result<(), Why> {
+        self.can_have(bag, wear, by_trader)?;
+        match WEARS[wear].how {
+            How::Made(needs, _) => needs.iter().for_each(|(m, n)| bag[*m as usize] -= n),
+            How::Bought(coin) => bag[COIN as usize] -= coin,
+            _ => {}
+        }
+        self.owns |= 1 << wear;
+        Ok(())
     }
 
     /// Whether a recipe can be made now.
@@ -213,23 +326,27 @@ impl Kit {
         ((blows as f32 * share).ceil() as u32).max(2)
     }
 
-    /// As it is kept and sent: what is left of each tool, then what is known and what was ever made.
-    pub fn bytes(&self) -> [u8; THINGS * 2 + 2] {
-        let mut b = [0u8; THINGS * 2 + 2];
+    /// As it is kept and sent: what is left of each tool, what is known and what was ever made, then what is owned.
+    pub const BYTES: usize = THINGS * 2 + 2 + 4;
+    pub fn bytes(&self) -> [u8; Kit::BYTES] {
+        let mut b = [0u8; Kit::BYTES];
         for (k, n) in self.made.iter().enumerate() {
             b[k * 2..k * 2 + 2].copy_from_slice(&n.to_le_bytes());
         }
         b[THINGS * 2] = self.known;
         b[THINGS * 2 + 1] = self.ever;
+        b[THINGS * 2 + 2..].copy_from_slice(&self.owns.to_le_bytes());
         b
     }
 
+    /// (One kept before there was anything to own is four bytes shorter, and owns nothing.)
     pub fn from_bytes(b: &[u8]) -> Option<Kit> {
-        if b.len() != THINGS * 2 + 2 {
+        if b.len() != Kit::BYTES && b.len() != Kit::BYTES - 4 {
             return None;
         }
         let made = std::array::from_fn(|k| u16::from_le_bytes([b[k * 2], b[k * 2 + 1]]));
-        Some(Kit { made, known: b[THINGS * 2] & ((1 << KNOWN) - 1), ever: b[THINGS * 2 + 1] & ((1 << RECIPES.len()) - 1) })
+        let owns = if b.len() == Kit::BYTES { u32::from_le_bytes(b[THINGS * 2 + 2..].try_into().unwrap()) & ((1u32 << WEARS.len()) - 1) } else { 0 };
+        Some(Kit { made, known: b[THINGS * 2] & ((1 << KNOWN) - 1), ever: b[THINGS * 2 + 1] & ((1 << RECIPES.len()) - 1), owns })
     }
 }
 
@@ -313,6 +430,29 @@ mod tests {
         }
         // It comes back from its bytes as it was, and somebody who watched knows without having done.
         assert_eq!(Kit::from_bytes(&kit.bytes()), Some(kit));
+        // Things to wear: given for what was done (a stone axe and a bronze pick were made, every craft is known),
+        // made by who knows how, bought only by the trader, and never twice.
+        let mut bag: Bag = [0.0; MATERIALS];
+        let got = kit.earn(&bag);
+        assert_eq!(got, 1 << 9 | 1 << 10 | 1 << 13, "{got:b}");
+        assert_eq!(kit.earn(&bag), 0);
+        bag[DIAMOND as usize] = 1.0;
+        assert_eq!(kit.earn(&bag), 1 << 17);
+        assert_eq!(kit.have(&mut bag, 3, false), Err(Why::Lacks(BRONZE)));
+        bag[BRONZE as usize] = 12.0;
+        bag[COAL as usize] = 4.5;
+        assert_eq!((kit.have(&mut bag, 3, false), kit.have(&mut bag, 3, false)), (Ok(()), Err(Why::HasOne)));
+        assert_eq!((bag[BRONZE as usize], bag[COAL as usize]), (0.0, 0.5));
+        bag[COIN as usize] = 20.0;
+        assert_eq!(kit.have(&mut bag, 0, false), Err(Why::NotSo), "bought with no trader by");
+        assert_eq!((kit.have(&mut bag, 0, true), kit.have(&mut bag, 1, true)), (Ok(()), Err(Why::Lacks(COIN))));
+        assert_eq!(kit.have(&mut bag, 4, true), Err(Why::NotSo), "a deed's due is not for sale");
+        assert!(kit.has(0) && kit.has(3) && !kit.has(1) && !kit.has(99) && bag[COIN as usize] == 8.0);
+        assert_eq!(Kit::from_bytes(&kit.bytes()), Some(kit));
+        // One kept before there was anything to own comes back owning nothing, and is not forgotten.
+        let old = &kit.bytes()[..Kit::BYTES - 4];
+        assert_eq!(Kit::from_bytes(old), Some(Kit { owns: 0, ..kit }));
+        assert!(Kit::default().earn(&[0.0; MATERIALS]) == 0);
         let mut other = Kit::default();
         assert!(other.taught(3) && !other.taught(3) && other.knows(BRONZEWORK) && !other.knows(TOOLS));
     }

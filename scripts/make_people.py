@@ -96,6 +96,46 @@ for ob, b in unlisted:
     print("COVERED", ob.name, len(cov), len(keep))
     gm.free()
 bm.free()
+made = [v.co.copy() for v in base.data.vertices]
+was = base.data.attributes.new("was", "INT", "POINT")
+for i in range(len(base.data.vertices)): was.data[i].value = i
+# Other faces and ages of the same person: each made as a person of its own, and what differs from this one
+# above the neck kept, to be laid over the body and whatever is worn on the head as a shape of its own.
+import mathutils
+FACES = [("mid", {"age": 0.7}, None, []), ("old", {"age": 0.9}, None, []),
+    ("f1", {}, {"asian": 0.0, "caucasian": 0.0, "african": 1.0}, []), ("f2", {}, {"asian": 1.0, "caucasian": 0.0, "african": 0.0}, []),
+    ("f3", {}, None, [("head-round", 0.8), ("l-cheek-volume-incr", 0.7), ("r-cheek-volume-incr", 0.7), ("nose-scale-horiz-incr", 0.5), ("chin-width-incr", 0.5), ("neck-double-incr", 0.3)]),
+    ("f4", {}, None, [("head-rectangular", 0.7), ("head-scale-horiz-decr", 0.5), ("nose-scale-vert-incr", 0.6), ("chin-height-incr", 0.6), ("l-cheek-bones-incr", 0.6), ("r-cheek-bones-incr", 0.6), ("l-cheek-volume-decr", 0.5), ("r-cheek-volume-decr", 0.5)]),
+    ("f5", {}, None, [("head-square", 0.8), ("chin-prominent-incr", 0.7), ("chin-bones-incr", 0.7), ("nose-hump-incr", 0.8), ("nose-volume-incr", 0.5), ("forehead-scale-vert-decr", 0.4)]),
+    ("f6", {}, None, [("head-invertedtriangular", 0.7), ("chin-triangle", 0.7), ("nose-scale-horiz-decr", 0.5), ("nose-point-up", 0.6), ("l-eye-scale-incr", 0.5), ("r-eye-scale-incr", 0.5), ("mouth-scale-horiz-decr", 0.4)]),
+    ("f7", {}, None, [("head-diamond", 0.7), ("nose-flaring-incr", 0.7), ("nose-width1-incr", 0.6), ("mouth-scale-horiz-incr", 0.6), ("mouth-lowerlip-volume-incr", 0.6), ("l-ear-wing-incr", 0.6), ("r-ear-wing-incr", 0.6)])]
+arm = rig.data
+neck_z = (rig.matrix_world @ arm.bones["neck_01"].head_local).z
+head_z = (rig.matrix_world @ arm.bones["head"].head_local).z
+print("NECK", neck_z, head_z)
+def smooth(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+shapes = {}
+for name, change, race, details in FACES:
+    m = dict(macro); m.update(change)
+    m["race"] = race if race else dict(macro["race"])
+    other = HumanService.create_human(scale=0.1, macro_detail_dict=m)
+    for target, weight in details:
+        try:
+            TargetService.load_target(other, TargetService.target_full_path(target), weight=weight, name=target)
+        except Exception as e:
+            print("NO TARGET", target, repr(e))
+    TargetService.bake_targets(other)
+    moved = [other.data.vertices[i].co - made[i] for i in range(len(made))]
+    bpy.data.objects.remove(other)
+    # (Another person stands taller or shorter: the head is taken as it sits on its own neck.)
+    ring = [moved[i] for i in range(13380) if abs(made[i].z - neck_z) < 0.015]
+    off = sum(ring, mathutils.Vector()) / max(1, len(ring))
+    shapes[name] = [(moved[i] - off) * smooth(neck_z - 0.01, head_z, made[i].z) for i in range(len(made))]
+    print("FACE", name, max(d.length for d in shapes[name][:13380]))
+near = mathutils.kdtree.KDTree(13380)
+for i in range(13380): near.insert(made[i], i)
+near.balance()
 lo = base.data.attributes.new("hide_lo", "FLOAT", "POINT"); hi = base.data.attributes.new("hide_hi", "FLOAT", "POINT")
 for i, b in enumerate(bits):
     lo.data[i].value = float(b & 0xFFFFF); hi.data[i].value = float(b >> 20)
@@ -130,6 +170,31 @@ for loop in me.loops:
     uv.data[loop.index].uv = (lo.data[loop.vertex_index].value, hi.data[loop.vertex_index].value)
 me.attributes.remove(me.attributes["hide_lo"]); me.attributes.remove(me.attributes["hide_hi"])
 print("BODY", len(me.vertices), "bits", bit)
+for o in bpy.data.objects:
+    if o.type != "MESH": continue
+    me2 = o.data
+    if o is base:
+        idx = [me2.attributes["was"].data[i].value for i in range(len(me2.vertices))]
+        moves = {name: [shapes[name][i] for i in idx] for name in shapes}
+    else:
+        if max(v.co.z for v in me2.vertices) < neck_z: continue
+        found = [near.find_n(v.co, 5) for v in me2.vertices]
+        moves = {}
+        for name in shapes:
+            sh = shapes[name]; out_m = []
+            for hits in found:
+                tot = 0.0; d = mathutils.Vector()
+                for co, i, dist in hits:
+                    w = 1.0 / (dist * dist + 1e-6); tot += w; d += sh[i] * w
+                out_m.append(d / tot)
+            moves[name] = out_m
+        if max(max(d.length for d in moves[name]) for name in moves) < 0.0008: continue
+    o.shape_key_add(name="Basis")
+    for name in shapes:
+        k = o.shape_key_add(name=name)
+        for i, d in enumerate(moves[name]): k.data[i].co = me2.vertices[i].co + d
+    print("SHAPED", o.name)
+base.data.attributes.remove(base.data.attributes["was"])
 for img in bpy.data.images:
     most = size * 2 if "skin" in img.name.lower() or "diffuse" in img.name.lower() and "caucasian" in (img.filepath or "").lower() else size
     print("IMG", img.name, img.filepath, tuple(img.size), most)
@@ -137,6 +202,6 @@ for img in bpy.data.images:
         w, h = img.size; k = most / max(w, h)
         img.scale(max(1, int(w * k)), max(1, int(h * k)))
 bpy.ops.object.select_all(action="SELECT")
-bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=False, export_yup=True, export_animations=False, export_skins=True, export_image_format="WEBP", export_image_quality=88, export_attributes=False)
+bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=False, export_yup=True, export_animations=False, export_skins=True, export_image_format="WEBP", export_image_quality=88, export_attributes=False, export_morph=True, export_morph_normal=False, export_morph_tangent=False, export_try_sparse_sk=True)
 json.dump(about, open(out[:-4] + ".json", "w"))
 print("WROTE", out)

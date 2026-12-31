@@ -47,7 +47,7 @@ static var pictures := {}
 
 # What a person is and has on, choice by choice: each a number under the count beside its name, the whole of it
 # one number that travels in eight bytes (`pack`). The order is the wire's: add at the end only.
-const CHOICES := {"body": 2, "skin": 8, "hair": 20, "hair_dye": 10, "beard": 5, "eyes": 8, "height": 5, "build": 5, "face": 5,
+const CHOICES := {"body": 2, "skin": 8, "hair": 20, "hair_dye": 10, "beard": 5, "eyes": 8, "height": 5, "build": 5, "face": 8, "age": 3,
 	"top": 11, "top_dye": 12, "legs": 4, "legs_dye": 12, "feet": 7, "head": 6, "cape": 3, "trim_dye": 12,
 	"patch": 2, "gloves": 2, "scarf": 2}
 
@@ -83,14 +83,23 @@ const DYES := [Color(0.80, 0.76, 0.66), Color(0.40, 0.29, 0.20), Color(0.44, 0.4
 	Color(0.72, 0.15, 0.11), Color(0.15, 0.30, 0.68), Color(0.88, 0.70, 0.14), Color(0.14, 0.52, 0.21), Color(0.48, 0.19, 0.58),
 	Color(0.09, 0.09, 0.10), Color(0.94, 0.94, 0.92)]
 const DYES_PLAIN := 5
-const SKINS := [Color(0.97, 0.89, 0.83), Color(0.93, 0.83, 0.76), Color(0.87, 0.75, 0.67), Color(0.78, 0.65, 0.56), Color(0.66, 0.54, 0.46),
-	Color(0.53, 0.42, 0.36), Color(0.41, 0.32, 0.28), Color(0.3, 0.24, 0.215)]
+# Skin: which people's photographed skin (there is one for each of three, at three ages, for a man and a woman:
+# `models/people/skins`), and what it is tinted by.
+const SKINS := [["caucasian", Color(1.0, 0.95, 0.91)], ["caucasian", Color(0.93, 0.83, 0.76)], ["asian", Color(1.0, 0.96, 0.92)],
+	["asian", Color(0.86, 0.77, 0.7)], ["caucasian", Color(0.74, 0.61, 0.53)], ["african", Color(1.25, 1.2, 1.16)],
+	["african", Color(1.0, 0.98, 0.97)], ["african", Color(0.72, 0.7, 0.69)]]
+const SKIN_SHOWN := [Color(0.9, 0.72, 0.62), Color(0.84, 0.62, 0.5), Color(0.86, 0.7, 0.56), Color(0.74, 0.57, 0.43), Color(0.64, 0.44, 0.33),
+	Color(0.5, 0.34, 0.25), Color(0.38, 0.25, 0.19), Color(0.26, 0.17, 0.13)]
+const AGES := ["young", "middleage", "old"]
+const AGE_SHAPES := ["", "mid", "old"]
+# Faces: the first as the body was made, then two of other peoples', then five more by their features.
+const FACE_SHAPES := ["", "f1", "f2", "f3", "f4", "f5", "f6", "f7"]
+const SKIN_PICTURES := "res://models/people/skins/%s_%s_%s.webp"
 const HAIRS := [Color(0.19, 0.13, 0.09), Color(0.33, 0.22, 0.13), Color(0.08, 0.07, 0.07), Color(0.62, 0.46, 0.24), Color(0.74, 0.66, 0.46),
-	Color(0.5, 0.2, 0.1), Color(0.66, 0.3, 0.12), Color(0.4, 0.4, 0.4), Color(0.78, 0.78, 0.76), Color(0.26, 0.18, 0.16)]
+	Color(0.5, 0.2, 0.1), Color(0.66, 0.3, 0.12), Color(0.36, 0.36, 0.36), Color(0.6, 0.6, 0.58), Color(0.26, 0.18, 0.16)]
 # Stature and build: how tall (of the height asked for) and how wide, with how deep the chest is. And the head.
 const HEIGHTS := [0.92, 0.96, 1.0, 1.04, 1.08]
 const BUILDS := [[0.9, 0.95], [0.95, 0.98], [1.0, 1.0], [1.06, 1.03], [1.12, 1.07]]
-const FACES := [Vector3(1.0, 1.0, 1.0), Vector3(0.95, 1.05, 0.98), Vector3(1.06, 0.97, 1.02), Vector3(0.94, 0.94, 0.94), Vector3(1.06, 1.06, 1.06)]
 
 # Each bone carried over from the mannequin, and the bone after it along the limb (which says how it lies at rest).
 const CHAIN := {"pelvis": "spine_01", "spine_01": "spine_02", "spine_02": "spine_03", "spine_03": "neck_01", "neck_01": "head", "head": "",
@@ -105,6 +114,39 @@ var bones: Skeleton3D         # this body's, which are seen
 var carried: Array = []       # [bone here, bone there, its parent here, the turn from their rest to ours]
 var hips := 1.0               # how much higher or lower this body's hips are than the mannequin's
 var top_piece := ""           # what is on the arms, for whoever draws only an arm
+
+# The things to wear that are come by, in the order the rules keep them (`terrain::craft::WEARS`: a bit each
+# in what somebody owns): the choice and which of it. The hood is worn up or down. A dye is for any cloth.
+const OWNED := [["top", 4], ["top", 5], ["top", 6], ["top", 7], ["top", 8], ["top", 9], ["top", 10], ["legs", 3],
+	["feet", 3], ["feet", 4], ["feet", 5], ["feet", 6], ["head", 2], ["head", 4], ["cape", 1], ["cape", 2],
+	["gloves", 1], ["patch", 1], ["dye", 5], ["dye", 6], ["dye", 7], ["dye", 8], ["dye", 9], ["dye", 10], ["dye", 11]]
+const DYED := ["top_dye", "legs_dye", "trim_dye"]
+
+## Whether somebody who owns `owns` may have this on: what a newcomer may, and what is theirs.
+static func theirs(what: String, k: int, owns: int) -> bool:
+	var lists := {"top": TOPS, "legs": LEGS, "feet": FEET, "head": HEADS, "cape": CAPES}
+	if what in DYED:
+		if k < DYES_PLAIN:
+			return true
+		what = "dye"
+	elif lists.has(what):
+		if lists[what][k][4]:
+			return true
+		if what == "head" and k == 5:
+			k = 4
+	elif not what in ["gloves", "patch"] or k == 0:
+		return true
+	var at := OWNED.find([what, k])
+	return at >= 0 and owns >> at & 1 == 1
+
+## A look with whatever is not theirs taken off: `under` is what they have on instead (a newcomer's clothes).
+static func allowed(c: Dictionary, owns: int, under := {}) -> Dictionary:
+	var plain := {"top": 1, "legs": 1, "feet": 1}
+	var out := c.duplicate()
+	for what: String in c:
+		if not theirs(what, c[what], owns):
+			out[what] = under.get(what, c[what] % DYES_PLAIN if what in DYED else plain.get(what, 0))
+	return out
 
 static func pack(c: Dictionary) -> PackedByteArray:
 	var n := 0
@@ -153,7 +195,13 @@ static func anybody(seed_of: int, plain := false) -> Dictionary:
 		c["beard"] = 0
 	if c["hair"] == 0 and rng.randf() < 0.8:
 		c["hair"] = 1 + rng.randi() % (HAIR_CUTS.size() - 1)
-	c["skin"] = clampi(rng.randi_range(0, 4) + rng.randi_range(-1, 3), 0, 7)
+	# A face goes mostly with the skin of its people; most are young or in their middle years.
+	c["skin"] = rng.randi() % SKINS.size()
+	var people := {"caucasian": 0, "african": 1, "asian": 2}
+	c["face"] = int(people[SKINS[c["skin"]][0]]) if rng.randf() < 0.45 else (3 + rng.randi() % 5 if rng.randf() < 0.8 else rng.randi() % 3)
+	c["age"] = [0, 0, 0, 1, 1, 2][rng.randi() % 6]
+	if c["age"] == 2 and rng.randf() < 0.7:
+		c["hair_dye"] = 7 + rng.randi() % 2
 	for what: String in ["height", "build"]:
 		c[what] = clampi(2 + rng.randi_range(-1, 1) + rng.randi_range(-1, 1), 0, 4)
 	return c
@@ -194,7 +242,13 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	var c := anybody(int(absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1) * 100003.0))
 	if look.size() >= 8 and look.decode_s64(0) != 0:
 		c = unpack(look)
-	skin_colour = SKINS[c["skin"]]
+	skin_colour = SKINS[c["skin"]][1]
+	var skin_picture := _picture(SKIN_PICTURES % [AGES[c["age"]], SKINS[c["skin"]][0], ["male", "female"][c["body"]]])
+	var shaped := {} # the shapes of this face and age, and how far each is on
+	if FACE_SHAPES[c["face"]] != "":
+		shaped[FACE_SHAPES[c["face"]]] = 1.0
+	if AGE_SHAPES[c["age"]] != "":
+		shaped[AGE_SHAPES[c["age"]]] = 1.0
 	var hair: Color = HAIRS[c["hair_dye"]]
 	var top: Array = TOPS[c["top"]]
 	var legs: Array = LEGS[c["legs"]]
@@ -209,7 +263,7 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	if head[0] == "head__3235" or head[0] == "head__228" or (head[0] in ["head__24", "head__78"] and not (c["hair"] in HAIR_SHORT)):
 		cut = ""
 	top_piece = top[0]
-	sleeve_colour = skin_colour * Color(0.86, 0.62, 0.5) if top[0] == "" else (DYES[c["top_dye"]] if top[2] > 0.0 else Color(0.3, 0.27, 0.22))
+	sleeve_colour = SKIN_SHOWN[c["skin"]] if top[0] == "" else (DYES[c["top_dye"]] if top[2] > 0.0 else Color(0.3, 0.27, 0.22))
 	# What is on, by its name in the file: and the dye each takes, if it takes one.
 	var on := {"eyes__high-poly": null, "brows": hair * 0.8, "lashes": Color(0.05, 0.04, 0.04)}
 	# Nobody is bare: what is worn under the rest is always there, and drawn wherever nothing lies over it.
@@ -269,6 +323,10 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 		meshes.append(part)
 		part.extra_cull_margin = 1.0
 		part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		for shape: String in shaped:
+			var at := part.find_blend_shape_by_name(shape)
+			if at >= 0:
+				part.set_blend_shape_value(at, shaped[shape])
 		for k in part.mesh.get_surface_count():
 			var as_made := part.mesh.surface_get_material(k) as BaseMaterial3D
 			if as_made == null:
@@ -276,7 +334,7 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 			if what == "body":
 				var skin := ShaderMaterial.new()
 				skin.shader = skin_shader
-				skin.set_shader_parameter("albedo_tex", as_made.albedo_texture)
+				skin.set_shader_parameter("albedo_tex", skin_picture if skin_picture != null else as_made.albedo_texture)
 				skin.set_shader_parameter("tint", skin_colour)
 				skin.set_shader_parameter("worn", worn)
 				part.set_surface_override_material(k, skin)
@@ -315,7 +373,6 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	var chest := bones.find_bone("spine_01")
 	bones.set_bone_pose_scale(chest, Vector3(1.0, 1.0, build[1]))
 	bones.set_bone_pose_scale(bones.find_bone("neck_01"), Vector3(1.0, 1.0, 1.0 / build[1]))
-	bones.set_bone_pose_scale(bones.find_bone("head"), FACES[c["face"]])
 	# Which of this body's bones follow which of the mannequin's: parents before children, as the skeleton lists
 	# them, each with the turn that lays their bone at rest along ours.
 	var names := CHAIN.duplicate()

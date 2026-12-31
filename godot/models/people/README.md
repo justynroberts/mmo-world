@@ -78,3 +78,9 @@ the MakeHuman community's library (makehumancommunity.org), named with thanks:
 | `beard__2356` | Faun beard | culturalibre | CC0 |
 | `beard__2614` | Beard Viking | RehmanPolanski | CC0 |
 | `beard__2615` | Moustache Viking | RehmanPolanski | CC0 |
+
+## Faces, ages and skins
+
+`man.glb` and `woman.glb` carry blend shapes `mid`, `old`, `f1` to `f7` (other MakeHuman heads, as differences
+from the body's: `scripts/make_people.py` `FACES`). `skins/<age>_<people>_<male|female>.webp` are MakeHuman's
+own skins (CC0), made half size by `scripts/make_people_skins.py`.

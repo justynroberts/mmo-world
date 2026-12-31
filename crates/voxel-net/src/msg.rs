@@ -172,6 +172,8 @@ impl Op {
 }
 
 /// How many steps' inputs one packet carries at most: this many can be lost in a row and none is missed.
+/// With `key::MAKE`, a `material` from here up asks for a thing to wear (`terrain::craft::WEARS`), not a recipe.
+pub const WEAR: u8 = 100;
 pub const INPUTS_MOST: usize = 20;
 
 /// What has been done to the ground near somebody comes to them as one run of bytes, in order, each part of it
@@ -256,7 +258,7 @@ impl Frame {
                 Ok(Some((Frame::Felled(u32::from_le_bytes(rest[..4].try_into().unwrap()), rest[4]), 6)))
             }
             frame::KIT => {
-                const LONG: usize = terrain::craft::THINGS * 2 + 2;
+                const LONG: usize = terrain::craft::Kit::BYTES;
                 if rest.len() < LONG {
                     return Ok(None);
                 }
@@ -403,8 +405,9 @@ pub const BAG: usize = terrain::demo::MATERIALS;
 #[derive(Clone, Debug, PartialEq)]
 pub enum FromServer {
     State(State),
-    /// Who the others are to look at, by their number: told every so often, apart from where they are.
-    Who(Vec<(u16, Face)>),
+    /// Who the others are to look at, by their number, and what of the things to wear is theirs (`Kit::owns`: what
+    /// they say they have on and do not own is not drawn). Told every so often, apart from where they are.
+    Who(Vec<(u16, Face, u32)>),
 }
 
 fn flags(on: [bool; 4]) -> u8 {
@@ -450,8 +453,9 @@ impl FromServer {
             FromServer::Who(all) => {
                 put_u8(&mut b, WHO);
                 put_u8(&mut b, all.len() as u8);
-                for (id, f) in all {
+                for (id, f, owns) in all {
                     put_u16(&mut b, *id);
+                    put_u32(&mut b, *owns);
                     f.put(&mut b);
                 }
             }
@@ -485,7 +489,7 @@ impl FromServer {
             }
             WHO => {
                 let n = r.u8()? as usize;
-                (0..n).map(|_| Some((r.u16()?, Face::read(&mut r)?))).collect::<Option<Vec<_>>>().map(FromServer::Who)
+                (0..n).map(|_| Some((r.u16()?, r.u32()?, Face::read(&mut r)?)).map(|(id, owns, f)| (id, f, owns))).collect::<Option<Vec<_>>>().map(FromServer::Who)
             }
             _ => None,
         }
@@ -514,7 +518,7 @@ mod tests {
     #[test]
     fn who_everybody_is_fits_a_packet_and_a_name_is_made_fit_to_show() {
         let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4, 5, 6, 7, 8] };
-        let all = FromServer::Who(vec![(7, long.clone()); PEOPLE_MOST]);
+        let all = FromServer::Who(vec![(7, long.clone(), 0x01ff_ffff); PEOPLE_MOST]);
         let bytes = all.encode();
         assert!(bytes.len() <= MOST);
         assert_eq!(FromServer::decode(&bytes), Some(all));
@@ -547,7 +551,7 @@ mod tests {
             Frame::Chunk((3, -4, 5), vec![1, 2, 3, 4, 5]),
             Frame::Chunk((0, 0, 0), Vec::new()),
             Frame::Felled(0xdead_beef, 2),
-            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500], known: 5, ever: 3 }),
+            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500], known: 5, ever: 3, owns: 0x0100_2001 }),
             Frame::Op(Op::fell([1.0, 2.0, 3.0], 4.0, true)),
         ];
         let mut bytes = Vec::new();

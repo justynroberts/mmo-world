@@ -320,6 +320,31 @@ func _run() -> void:
 	var before_fill: PackedFloat32Array = t.bag()
 	t.fill(face, 1.0, 2)
 	_check(soil_gone and t.bag()[2] < before_fill[2] - 1.0, "building with rock spends it (%d left of %d)" % [int(t.bag()[2]), int(before_fill[2])])
+	# Clothes are come by: a thing made is theirs and goes on, a deed's due is given, and what is not theirs
+	# is not worn whatever is asked for.
+	var owned_before: int = t.owns()
+	t.bag_add(4, 6.0)
+	t.bag_add(9, 1.0) # wood carried: woodworking, which grinding a dye wants
+	var coal_before: float = t.bag()[4]
+	demo._knowing()
+	var dye := TerrainFigure.OWNED.find(["dye", 10])
+	demo._wear(dye)
+	demo._knowing()
+	_check(owned_before >> dye & 1 == 0 and t.owns() >> dye & 1 == 1 and t.bag()[4] == coal_before - 5.0, "a dye ground out of coal is theirs, and the coal spent")
+	demo._wear(dye)
+	demo._knowing()
+	_check(TerrainFigure.unpack(demo.me_look)["top_dye"] == 10, "and their top is dyed with it")
+	t.bag_add(8, 1.0)
+	demo._knowing()
+	var patch := TerrainFigure.OWNED.find(["patch", 1])
+	_check(t.owns() >> patch & 1 == 1, "a diamond found is an eyepatch given")
+	var asked := TerrainFigure.unpack(demo.me_look)
+	asked["top"] = 7
+	asked["cape"] = 2
+	var worn := TerrainFigure.allowed(asked, t.owns())
+	_check(worn["top"] == 1 and worn["cape"] == 0 and worn["top_dye"] == 10, "mail and a long cloak that are not theirs are not worn")
+	_check(t.have(TerrainFigure.OWNED.find(["top", 4]), demo.pos) != "", "and nothing is bought with no trader by")
+	t.bag_add(8, -1.0)
 	var seams := 0
 	for c in demo.meshes.keys():
 		for much in t.mesh(c).get("ores", PackedFloat32Array()):
