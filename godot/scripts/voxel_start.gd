@@ -135,17 +135,17 @@ func _load_me() -> void:
 	var was: Variant = JSON.parse_string(FileAccess.get_file_as_string(ME)) if FileAccess.file_exists(ME) else null
 	if was is Dictionary:
 		kept_name = String(was.get("name", ""))
-		# (A look kept before clothes came in pieces meant something else by its bytes: they choose again.)
+		# (A look kept before people were as they are now meant something else by its bytes: they choose again.)
 		var l: Variant = was.get("look", [])
-		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) == 3:
+		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) == 4:
 			chosen = TerrainFigure.unpack(PackedByteArray(l))
 	if chosen.is_empty():
-		chosen = TerrainFigure.anybody(randi())
+		chosen = TerrainFigure.anybody(randi(), true)
 
 func _save_me() -> void:
 	var f := FileAccess.open(ME, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 3}))
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 4}))
 		f.close()
 
 ## The name as it will be shown: no longer than the server takes, cut between letters.
@@ -196,7 +196,7 @@ func _who() -> Control:
 	other.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	other.tooltip_text = "A look taken at random"
 	other.pressed.connect(func() -> void:
-		chosen = TerrainFigure.anybody(randi())
+		chosen = TerrainFigure.anybody(randi(), true)
 		_stand())
 	turns.add_child(other)
 	var eye := Camera3D.new()
@@ -223,23 +223,27 @@ func _who() -> Control:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 18)
 	right.add_child(tabs)
-	var cloth := Color(0.5, 0.48, 0.4)
-	var eyes := TerrainFigure.EYES.duplicate()
-	eyes[0] = Color(0.42, 0.25, 0.12)
-	var dyes := TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())
+	# What a newcomer may have: the plain things. The rest of what there is to wear is come by in the world.
+	var named := func(list: Array, at := 1) -> Array: return list.map(func(row: Array) -> String: return row[at])
+	var mine := func(list: Array) -> Array:
+		var which: Array = []
+		for k in list.size():
+			if list[k][4]:
+				which.append(k)
+		return which
+	var plain := range(TerrainFigure.DYES_PLAIN)
 	var leaves := {"Person": [["Body", "body", ["Man", "Woman"]], ["Height", "height", ["Short", "Shortish", "Middling", "Tallish", "Tall"]],
 			["Build", "build", ["Slight", "Lean", "Middling", "Sturdy", "Broad"]], ["Head", "face", ["Even", "Long", "Broad", "Small", "Large"]],
-			["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c)],
-			["Eyes", "eyes", eyes],
-			["Face", "marks", ["Clean", "Freckles", "Stubble", "Beard", "Moustache", "Woad", "Ochre", "Scar", "Kohl"]],
-			["Hair", "hair", ["Short", "Long", "None", "Top knot", "Bun", "Plait", "Long knot"]],
-			["Hair colour", "hair_dye", TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.36, 0.29, 0.25) * c).clamp())]],
-		"Clothes": [["Top", "top", ["Shirt", "Jerkin"]], ["Arms", "arms", ["Sleeved", "Bare"]],
-			["Legs", "legs", ["Loose", "Fitted"]], ["Feet", "feet", ["Laced boots", "High boots"]],
-			["Head", "head", ["Bare", "Hood", "Felt hat", "Straw hat", "Cap"]]],
-		"Colours": [["Top cloth", "weave", ["First", "Second", "Third"]], ["Legs cloth", "legs_weave", ["First", "Second", "Third"]],
-			["Top", "top_dye", dyes], ["Sleeves", "arms_dye", dyes], ["Legs", "legs_dye", dyes],
-			["Leather", "leather", TerrainFigure.LEATHERS.map(func(c: Color) -> Color: return (Color(0.5, 0.36, 0.24) * c).clamp())]]}
+			["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.9, 0.7, 0.6) * c)],
+			["Eyes", "eyes", TerrainFigure.EYE_COLOURS], ["Beard", "beard", named.call(TerrainFigure.BEARDS)]],
+		"Hair": [["Hair", "hair", named.call(TerrainFigure.HAIR_CUTS)], ["Colour", "hair_dye", TerrainFigure.HAIRS]],
+		"Clothes": [["Top", "top", named.call(TerrainFigure.TOPS), mine.call(TerrainFigure.TOPS)],
+			["Colour", "top_dye", TerrainFigure.DYES, plain],
+			["Legs", "legs", named.call(TerrainFigure.LEGS), mine.call(TerrainFigure.LEGS)],
+			["Colour", "legs_dye", TerrainFigure.DYES, plain],
+			["Feet", "feet", named.call(TerrainFigure.FEET), mine.call(TerrainFigure.FEET)],
+			["Head", "head", named.call(TerrainFigure.HEADS), mine.call(TerrainFigure.HEADS)],
+			["Colour", "trim_dye", TerrainFigure.DYES, plain]]}
 	var rows: GridContainer
 	for leaf: String in leaves:
 		rows = GridContainer.new()
@@ -263,7 +267,7 @@ func _who() -> Control:
 			line.add_theme_constant_override("h_separation", 6)
 			line.add_theme_constant_override("v_separation", 6)
 			swatches[row[1]] = []
-			for k in row[2].size():
+			for k: int in (row[3] if row.size() > 3 else range(row[2].size())):
 				var b: Button
 				if row[2][k] is Color:
 					b = Button.new()
@@ -275,6 +279,7 @@ func _who() -> Control:
 					b.custom_minimum_size = Vector2(76.0, 30.0)
 					b.add_theme_font_size_override("font_size", 16)
 				b.pressed.connect(_choose.bind(row[1], k))
+				b.set_meta("k", k)
 				line.add_child(b)
 				swatches[row[1]].append(b)
 			rows.add_child(line)
@@ -285,7 +290,7 @@ func _who() -> Control:
 	over.custom_minimum_size = Vector2(410.0, 0.0)
 	over.add_theme_constant_override("h_separation", 6)
 	over.add_theme_constant_override("v_separation", 6)
-	for pair: Array in [["pauldron", "Pauldron"], ["belts", "Belts"], ["bracers", "Bracers"], ["kneepads", "Knee guards"], ["scarf", "Scarf"], ["pack", "Pack"]]:
+	for pair: Array in [["scarf", "Scarf"]]:
 		var b := _button(pair[1], false)
 		b.custom_minimum_size = Vector2(76.0, 30.0)
 		b.add_theme_font_size_override("font_size", 16)
@@ -322,12 +327,7 @@ func _choose(what: String, k: int) -> void:
 	if k < 0:
 		chosen[what] = 1 - int(chosen[what])
 	else:
-		var was: int = chosen[what]
 		chosen[what] = k
-		if what == "body" and int(chosen["hair"]) < TerrainFigure.HAIR_NONE:
-			chosen["hair"] = k # each body with the hair it comes with, until they say otherwise
-		if what == "top_dye" and chosen["arms_dye"] == was:
-			chosen["arms_dye"] = k # sleeves go with the top until they are given a colour of their own
 	_stand()
 
 ## Stands the figure up as chosen, and marks what is chosen.
@@ -341,7 +341,7 @@ func _stand() -> void:
 	for what: String in swatches:
 		for k in swatches[what].size():
 			var b: Button = swatches[what][k]
-			var on: bool = int(chosen[what]) == (1 if swatches[what].size() == 1 else k)
+			var on: bool = int(chosen[what]) == (int(b.get_meta("k")) if b.has_meta("k") else 1)
 			if b.has_meta("colour"):
 				for state in ["normal", "hover", "pressed"]:
 					var box := _box(b.get_meta("colour"), GOLD if on else LINE)

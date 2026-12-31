@@ -4248,7 +4248,8 @@ func _held_arm(tool: Node3D) -> void:
 	fig.player.play(TerrainFigure.DIG)
 	fig.player.seek(arm_clip_at, true)
 	fig.player.pause()
-	var bones := fig.find_child("Skeleton3D", true, false) as Skeleton3D
+	fig.carry()
+	var bones := fig.bones
 	var in_fig := fig.global_transform.affine_inverse() * bones.global_transform
 	var hand := in_fig * bones.get_bone_global_pose(bones.find_bone("hand_r"))
 	var elbow := in_fig * bones.get_bone_global_pose(bones.find_bone("lowerarm_r"))
@@ -4256,8 +4257,9 @@ func _held_arm(tool: Node3D) -> void:
 	# it. This one is held some way up from the butt, and from whichever side (and whichever way up) brings the
 	# forearm in from the bottom right of the picture.
 	var ring: Array[Vector3] = []
-	for joint in ["middle_01_r", "middle_02_r", "middle_03_r", "middle_04_leaf_r"]:
+	for joint in ["middle_01_r", "middle_02_r", "middle_03_r"]:
 		ring.append((in_fig * bones.get_bone_global_pose(bones.find_bone(joint))).origin)
+	ring.append(ring[2] + (ring[2] - ring[1]) * 0.8) # (the tip of the finger: this body has no bone there)
 	var through := (ring[0] + ring[1] + ring[2] + ring[3]) / 4.0
 	var along := (ring[1] - ring[0]).cross(ring[2] - ring[1]).normalized()
 	var from := Vector3(0.22, -0.62, 0.75).normalized()
@@ -4275,7 +4277,7 @@ func _held_arm(tool: Node3D) -> void:
 	var paint: Shader = load("res://scripts/terrain_arm.gdshader")
 	for part in fig.meshes:
 		var what := String(part.name)
-		if what.contains("Legs") or what.contains("Feet") or what.contains("Hair") or what.contains("Eye") or part.skin == null:
+		if not (what == "body" or (fig.top_piece != "" and what.begins_with(fig.top_piece)) or what.begins_with("hands")) or part.skin == null:
 			part.visible = false
 			continue
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -4294,15 +4296,23 @@ func _held_arm(tool: Node3D) -> void:
 					forearm = b
 				hi = maxi(hi, b)
 		for k in part.mesh.get_surface_count():
-			var as_worn := part.get_surface_override_material(k) as BaseMaterial3D
+			var as_worn := part.get_surface_override_material(k)
 			if as_worn == null:
 				continue
 			var mine := ShaderMaterial.new()
 			mine.shader = paint
-			mine.set_shader_parameter("albedo_tex", as_worn.albedo_texture)
-			mine.set_shader_parameter("normal_tex", as_worn.normal_texture)
-			mine.set_shader_parameter("tint", as_worn.albedo_color)
-			mine.set_shader_parameter("glove", 1.0 if String(as_worn.resource_name).contains("Human") else 0.0)
+			if as_worn is ShaderMaterial:
+				# Skin, or cloth in its dye.
+				mine.set_shader_parameter("albedo_tex", as_worn.get_shader_parameter("albedo_tex"))
+				mine.set_shader_parameter("normal_tex", as_worn.get_shader_parameter("normal_tex"))
+				mine.set_shader_parameter("tint", as_worn.get_shader_parameter("tint") if what == "body" else as_worn.get_shader_parameter("dye"))
+				mine.set_shader_parameter("dyed", 0.0 if what == "body" else 1.0)
+				mine.set_shader_parameter("worn", int(as_worn.get_shader_parameter("worn")) if what == "body" else 0)
+			else:
+				mine.set_shader_parameter("albedo_tex", (as_worn as BaseMaterial3D).albedo_texture)
+				mine.set_shader_parameter("normal_tex", (as_worn as BaseMaterial3D).normal_texture)
+				mine.set_shader_parameter("tint", (as_worn as BaseMaterial3D).albedo_color)
+			mine.set_shader_parameter("glove", 1.0 if what == "body" else 0.0)
 			mine.set_shader_parameter("lo", lo)
 			mine.set_shader_parameter("arm", forearm)
 			mine.set_shader_parameter("hi", hi)
@@ -4328,7 +4338,8 @@ const CREDITS_PAGE := """Seen
 
 Ground, rock, bark and leaves: photographed materials from ambientCG and Poly Haven (CC0)
 Plants, stones, the pick and the evening sky: scans from Poly Haven (CC0)
-The body and how it moves: Universal Animation Library 1 and 2 by Quaternius (CC0)
+How a body moves: Universal Animation Library 1 and 2 by Quaternius (CC0)
+People: MakeHuman and its community's clothes and hair (CC0; each maker is named in models/people/README.md)
 Lettering: Alegreya and Uncial Antiqua (SIL Open Font License)
 
 Heard

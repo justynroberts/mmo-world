@@ -1,28 +1,80 @@
 # People
 
-The body and its clips are Quaternius' two **Universal Animation Libraries** (Standard), both CC0 1.0
-(<https://creativecommons.org/publicdomain/zero/1.0/>).
+`man.glb` and `woman.glb` are MakeHuman people (made with MPFB, MakeHuman's Blender extension), each one file
+holding a body and everything that body can wear: clothes, hair, beards, hats. `terrain_figure.gd` draws only
+what a person has on. `mannequin.glb` and `moves_1.res` are the skeleton the clips were made for and the clips
+(Quaternius' Universal Animation Library, CC0): it is never seen, and its bones' turning is carried over to the
+body's each frame. `eyes/` are MakeHuman's iris pictures.
 
-- `mannequin.glb`: the second library's `Unreal-Godot/UAL2_Standard.glb`, unchanged: the mannequin (65
-  bones) with 43 clips (chopping, planting, throwing, climbing up, carrying, a lantern held, swords).
-  <https://opengameart.org/content/universal-animation-library-2>
-- `moves_1.res`: the 45 clips of the first library (walk, jog, sprint, crouch, jump, swim, sit, strike),
-  baked for that body by `godot/tools/make_moves.gd` from its `Unreal Engine/AL_Standard.fbx` (the same
-  skeleton, in centimetres). <https://opengameart.org/content/universal-animation-library>
-- Author: Quaternius, <https://quaternius.com>
+Made by `scripts/make_people.py` from `scripts/people_set.txt` (see the head of the script). What it does past
+putting the pieces on:
 
-The person drawn on those bones is Quaternius' too, both CC0 1.0, both made for that skeleton:
+- The body's second picture coordinates carry, at each corner, a number with one bit for each top, legs, shoe
+  and glove that covers it (`person_skin.gdshader` does not draw skin under what is worn). Where a garment came
+  with no list of what it covers, the script works one out: the corners from which a line straight out meets
+  the garment close by, less their outer ring.
+- Pieces over 9,000 triangles are thinned to that; pictures are 1024 across (the skin 2048), kept as WebP.
+- Both files must be imported with `meshes/force_disable_compression=true`, or the numbers above are lost.
 
-- `male.glb`, `female.glb`: **Universal Base Characters** (Standard), `Exports/Godot - UE/`, unchanged: a man
-  and a woman with eyes, brows and hair. <https://quaternius.itch.io/universal-base-characters>
-- `Male_*`, `Female_*` (`.gltf` and `.bin`), `T_Peasant_*.png`, `T_Ranger_*.png`: **Modular Character Outfits -
-  Fantasy** (Standard), `Exports/glTF (Godot-Unreal)/Modular Parts/`, unchanged: its two outfits as the pieces they
-  are made of (top, sleeves, legs, feet; hood, pauldron, belts, bracers, knee guards), each for the man and for the
-  woman, and each outfit's cloth in three weaves; the pictures made 2048 across from 4096. The pack's
-  `*_Ranger_Arms` (bare arms, which the body has) are left out.
-  <https://quaternius.itch.io/modular-character-outfits-fantasy>
+Nobody is bare: `under__579` and, on a woman, `under__21` are always worn where nothing lies over them.
 
-`godot/scripts/terrain_figure.gd` stands the mannequin's bones up, gives them the man's proportions, hangs him
-and whichever pieces he wears on them (any top with any legs: nobody is a kind of person), dyes cloth, skin and
-hair, and chooses the clip. Hats, the cap, the scarf, the pack and hair tied up are plain shapes made there,
-and what is on a face is painted there: none of those is the pack maker's. The mannequin itself is not drawn.
+Everything is CC0 (public domain): MakeHuman's own base mesh, skins, eyes and system assets, and these from
+the MakeHuman community's library (makehumancommunity.org), named with thanks:
+
+| Piece | What | By | Licence |
+|---|---|---|---|
+| `under__579` | simple Pants | vitalemarco | CC0 |
+| `under__21` | Crude Bra | Joel Palmius | CC0 |
+| `top__1763` | Mycenaean Tunic | WDG | CC0 |
+| `top__657` | Male Chiton | Aethelraed_Unraed | CC0 |
+| `top__1774` | 19th century rural people shirt | javherre | CC0 |
+| `top__1187` | Fisherman Sweater | MargaretToigo | CC0 |
+| `top__1849` | Leather Vest | namuhekam | CC0 |
+| `top__144` | Germanic/Viking clothes | Aethelraed_Unraed | CC0 |
+| `top__2617` | Tunic Viking | RehmanPolanski | CC0 |
+| `top__3238` | Monk's robe | Donitz | CC0 |
+| `top__143` | Viking dress | Aethelraed_Unraed | CC0 |
+| `top__145` | Bronze Age female clothes | Aethelraed_Unraed | CC0 |
+| `legs__27` | Crude Loose Pants | Joel Palmius | CC0 |
+| `legs__1194` | Wool Pants | MargaretToigo | CC0 |
+| `legs__2618` | Pants Viking | RehmanPolanski | CC0 |
+| `feet__1700` | MJ Cloth Shoes | MargaretToigo | CC0 |
+| `feet__1743` | Ankle Boots Male | MargaretToigo | CC0 |
+| `feet__2548` | Male boots | culturalibre | CC0 |
+| `feet__2619` | Boots Viking | RehmanPolanski | CC0 |
+| `feet__130` | Topboots one | learning | CC0 |
+| `feet__3184` | Kilt Hose | namuhekam | CC0 |
+| `hands__1852` | Hand Gloves | MargaretToigo | CC0 |
+| `head__24` | Crude Hat | Joel Palmius | CC0 |
+| `head__78` | Newsboy cap | jujube | CC0 |
+| `head__228` | Parthian Head Covering | brkurt | CC0 |
+| `head__3235` | Monk's robe hood | Donitz | CC0 |
+| `head__3237` | Monk's robe hood off | Donitz | CC0 |
+| `cape__2406` | Hero cape 3 | culturalibre | CC0 |
+| `cape__2411` | Hero cape 2 | culturalibre | CC0 |
+| `cape__2048` | Heroine cape 1 | culturalibre | CC0 |
+| `neck__73` | scarf | jujube | CC0 |
+| `face__2510` | Eyepatch | culturalibre | CC0 |
+| `hair__short02` | short02 | MakeHuman system assets | CC0 |
+| `hair__short03` | short03 | MakeHuman system assets | CC0 |
+| `hair__short04` | short04 | MakeHuman system assets | CC0 |
+| `hair__2892` | mhair02 | culturalibre | CC0 |
+| `hair__2445` | Hair 05 | culturalibre | CC0 |
+| `hair__afro01` | afro01 | MakeHuman system assets | CC0 |
+| `hair__long01` | long01 | MakeHuman system assets | CC0 |
+| `hair__ponytail01` | ponytail01 | MakeHuman system assets | CC0 |
+| `hair__2893` | fhair01 | culturalibre | CC0 |
+| `hair__174` | junglebookhair | sonntag78 | CC0 |
+| `hair__1471` | O4saken long01 | punkduck | CC0 |
+| `hair__200` | Four Strand Braid | brkurt | CC0 |
+| `hair__1334` | Unkempt French Braid 01 variation | Elvaerwyn | CC0 |
+| `hair__2477` | Brown hair with bun and red velvet tie | RehmanPolanski | CC0 |
+| `hair__3542` | Messy Bun | Umongus | CC0 |
+| `hair__2616` | Scalp Viking | RehmanPolanski | CC0 |
+| `hair__bob01` | bob01 | MakeHuman system assets | CC0 |
+| `hair__1669` | Blunt Bob | MargaretToigo | CC0 |
+| `hair__braid01` | braid01 | MakeHuman system assets | CC0 |
+| `beard__877` | Beard Sigmund - wip | grinsegold | CC0 |
+| `beard__2356` | Faun beard | culturalibre | CC0 |
+| `beard__2614` | Beard Viking | RehmanPolanski | CC0 |
+| `beard__2615` | Moustache Viking | RehmanPolanski | CC0 |

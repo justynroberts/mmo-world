@@ -150,7 +150,7 @@ strokes of lightning an hour over the day, fallout and the ethereal about 8% eac
 
 ## People (2026-12-28)
 
-`godot/scripts/terrain_figure.gd` (`TerrainFigure`) is a person: Quaternius' CC0 mannequin
+`godot/scripts/terrain_figure.gd` (`TerrainFigure`) is a person (what is drawn is now "People from MakeHuman", below): Quaternius' CC0 mannequin
 (`godot/models/people`, its README says where each file is from), scaled to the body's height, in a coat of
 the player's colour. The body comes with the second Universal Animation Library's clips; the first's are
 baked for it by `godot/tools/make_moves.gd` into `moves_1.res`, so one figure has all 88. It is told each
@@ -164,6 +164,31 @@ with the feet's pace fitted to the speed; `act` plays a thing once over that: a 
 - Not done: others are not seen to dig or throw (an op does not say whose it is), climbing borrows the
   swimming clip, the head does not turn with the look, nothing is held in the hands, and nobody has
   watched it move on a screen: only stills were looked at.
+
+## People from MakeHuman (2026-12-31)
+
+The figures are MakeHuman people now, not the cartoon pack's: `models/people/man.glb` and `woman.glb`, each a
+body with all it can wear in the one file (`models/people/README.md`, made by `scripts/make_people.py`; all
+CC0). `TerrainFigure` keeps the mannequin unseen for its clips and carries each bone's turning over to the body
+every frame (`carry`), so every clip there was still plays. A look is still eight bytes (`CHOICES`), meaning
+other things than before: body, skin, 20 cuts of hair in 10 colours, beards, 8 eye colours, height, build, head,
+then a top, legs, feet, something on the head, a cloak, and a dye for each. Skin under a garment is not drawn
+(`person_skin.gdshader`); cloth that takes a dye and hair keep only the light and dark of their pictures
+(`person_cloth.gdshader`, `person_hair.gdshader`); one garment over another is let out or taken in a few
+millimetres. Nobody is ever bare: underwear is always on where nothing covers it.
+
+The first screen offers the person and only the plain things to wear (each list's `true`, and the first five
+dyes): the rest (mail, the habit, the apron dress, cloaks, boots, the bright dyes) is there to be come by in the
+world, which nothing yet does: there is no owning of clothes, and `anybody` dresses strangers in any of it.
+
+**Seen**: line-ups near and far, the first screen at 1280x720, nine of them stood and walking on the moor at
+midday beside the first-person arm. `check_terrain.gd` 0 failed, `check_together.sh` all as it should be.
+**Not right yet**: a figure is 35,000 to 70,000 triangles (the old were about 40,000) and nothing has timed a
+crowd of them; skin is one photographed picture a body, tinted, with no normal map; faces differ only by head
+shape, eyes, hair and beard (MakeHuman can make ages and faces: not yet used); the arm seen through your own
+eyes is thin and its hand not well on the handle; hems cross trousers in a long stride. The two files are 20 MB
+each, their pictures kept inside them (`gltf/embedded_image_handling=2`). Windows untried. The dev build still
+cannot join the live server (protocol 7 against its 6).
 
 ## Mining, the bag and how the player is (2026-12-29)
 
