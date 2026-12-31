@@ -15,7 +15,7 @@ const BODIES := ["res://models/people/man.glb", "res://models/people/woman.glb"]
 const EYE_PICTURES := "res://models/people/eyes/%s_eye.png"
 
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle", "Idle_Talking",
-	"Idle_FoldArms", "Dance", "Sitting_Idle", "idle-listening", "walk-backwards", "strafe-left", "strafe-right", "climb-wall"]
+	"Idle_FoldArms", "Dance", "Sitting_Idle", "idle-listening", "freefall", "walk-backwards", "strafe-left", "strafe-right", "climb-wall"]
 const TALL := 1.83          # the mannequin's own height, in metres
 const BLEND := 0.22         # seconds from one clip into the next
 
@@ -668,6 +668,7 @@ const EMOTES := [["Nod", "Yes", false, ""], ["Shake head", "Idle_No", false, ""]
 	["Dab", "dab", false, ""], ["Knock", "knock", false, ""], ["Hammer", "hammering", true, ""], ["Shovel", "shovel-dig", true, ""],
 	["Chop", "chop-wood", true, ""], ["Cast a line", "fishing-cast", false, ""], ["Reel in", "fishing-reel", true, ""],
 	["Pick up", "pick-up", false, ""], ["Shake off", "idle-shakeoff", false, ""], ["Yell", "zombie-yell", false, ""]]
+const LEAP := "jump-running" # how they are in the air
 var emoting := 0
 ## The clip they are first stood in (the game's own standing is "Idle", feet apart and fists out, ready to go:
 ## the first screen asks for an easier one). Set before they are put in the tree.
@@ -738,10 +739,17 @@ func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: b
 			return
 		if clock < busy_until and clip == "Jump_Start":
 			return
-		if air_for < 0.12 and clip != "Jump_Start" and clip != "Jump":
+		if air_for < 0.12 and clip != "Jump_Start" and clip != LEAP and clip != "freefall":
 			return
-		want = "Jump"
-		blend = 0.15
+		# In the air as somebody leaping is, arms by them and a leg leading (the library's own "Jump" holds
+		# the arms straight out to the sides); after a second of it they are falling, and look it.
+		if air_for > 1.1:
+			_play("freefall", 1.0, 0.3)
+			return
+		if clip != LEAP:
+			_play(LEAP, 0.3, 0.14)
+			player.seek(player.current_animation_length * 0.32, true)
+		return
 	elif crouching:
 		want = "Crouch_Fwd" if speed > 0.25 else "Crouch_Idle"
 	else:

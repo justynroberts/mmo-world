@@ -8,7 +8,7 @@
 //! The server and a player alone use these same rules.
 
 use crate::bag::Bag;
-use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SAND, SILVER, TIMBER, WOOD};
+use crate::demo::{BRICK, BRONZE, COAL, COIN, DIAMOND, GOLD, ROCK, SAND, SILVER, SOIL, TIMBER, WOOD};
 
 /// The tools that are made. A kit holds how many blows each has left in it: tools wear, and are made again.
 pub const THINGS: usize = 3;
@@ -20,18 +20,20 @@ pub const THING_NAMES: [&str; THINGS] = ["stone axe", "bronze pick", "bronze axe
 pub const LASTS: [u16; THINGS] = [150, 900, 500];
 
 /// What can be known.
-pub const KNOWN: usize = 4;
+pub const KNOWN: usize = 5;
 pub const WOODWORK: u8 = 0;
 pub const STONECUT: u8 = 1;
 pub const TOOLS: u8 = 2;
 pub const BRONZEWORK: u8 = 3;
-pub const KNOWN_NAMES: [&str; KNOWN] = ["Woodworking", "Stone cutting", "Tool making", "Bronze working"];
+pub const EARTHWORK: u8 = 4;
+pub const KNOWN_NAMES: [&str; KNOWN] = ["Woodworking", "Stone cutting", "Tool making", "Bronze working", "Brick making"];
 /// How each is come by, for whoever has not yet.
 pub const KNOWN_HOW: [&str; KNOWN] = [
     "fell a tree and carry its wood",
     "carry 20 of rock",
     "saw timber and cut bricks",
     "know tool making, and carry 3 of bronze with coal to smelt it",
+    "dig soil until you carry 60 of it",
 ];
 
 /// What a recipe makes: so much of a material to build with, into the bag, or a tool.
@@ -52,12 +54,14 @@ pub struct Recipe {
 
 pub const SAW_TIMBER: usize = 0;
 pub const CUT_BRICKS: usize = 1;
-pub const RECIPES: [Recipe; 5] = [
+pub const RECIPES: [Recipe; 6] = [
     Recipe { name: "timber", makes: Makes::Stuff(TIMBER, 6.0), needs: &[(WOOD, 2.0)], knows: WOODWORK, what: "sawn wood, laid in blocks: floors, walls, roofs" },
     Recipe { name: "bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(ROCK, 4.0)], knows: STONECUT, what: "stone cut to blocks, laid as walls that stand" },
     Recipe { name: "stone axe", makes: Makes::Tool(STONE_AXE), needs: &[(WOOD, 2.0), (ROCK, 2.0)], knows: TOOLS, what: "fells a tree in two thirds of the blows" },
     Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast" },
     Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows" },
+    // (At the end: which recipe is asked for travels as its place here, and what was ever made is kept by it.)
+    Recipe { name: "earth bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(SOIL, 4.0)], knows: EARTHWORK, what: "soil pressed and dried to blocks, laid as stone ones are" },
 ];
 
 /// What the trader at the post (`Land::post`) will do: so much of one thing for so much of another. Ore is sold
@@ -196,6 +200,10 @@ impl Kit {
         }
         if has(ROCK) >= 20.0 {
             now |= 1 << STONECUT;
+        }
+        // (More than anybody begins with: it comes of digging.)
+        if has(SOIL) >= 60.0 {
+            now |= 1 << EARTHWORK;
         }
         if ever(SAW_TIMBER) && ever(CUT_BRICKS) {
             now |= 1 << TOOLS;
@@ -449,6 +457,14 @@ mod tests {
         assert!(!kept(post, [100.0, 100.0, 14.0], 1.5) && !kept(post, [109.0, 100.0, 20.0], 1.5));
         // made by who knows how, bought only by the trader, and never twice.
         let mut bag: Bag = [0.0; MATERIALS];
+        // (Brick making comes of carrying soil, and earth bricks of knowing it.)
+        bag[SOIL as usize] = 40.0;
+        assert_eq!(kit.discover(&bag), 0);
+        bag[SOIL as usize] = 60.0;
+        assert_eq!(kit.discover(&bag), 1 << EARTHWORK);
+        assert_eq!(kit.make(&mut bag, RECIPES.len() - 1), Ok(()));
+        assert_eq!((bag[SOIL as usize], bag[BRICK as usize]), (56.0, 4.0));
+        bag = [0.0; MATERIALS];
         let got = kit.earn(&bag);
         assert_eq!(got, 1 << 9 | 1 << 10 | 1 << 13, "{got:b}");
         assert_eq!(kit.earn(&bag), 0);

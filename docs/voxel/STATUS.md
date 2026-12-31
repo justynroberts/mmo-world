@@ -260,6 +260,14 @@ frames it takes (`batch`, `SLIDE_MS` a frame) and shown in one (`_mesh_some`), a
 been (`_settle`). Not seen in a run by me: the checks pass, the cause is as read from the code. A dig across
 several chunks still shows the nearest at once and the rest a frame or two later (`_edited`).
 
+**Earth bricks, and in the air** (2026-12-31). A sixth recipe, at the end of `craft::RECIPES` (its place
+travels): 4 of soil makes 4 bricks, for whoever knows brick making (`EARTHWORK`, the fifth thing known), which
+comes of carrying 60 of soil: more than the 40 anybody begins with, so of digging. They are the bricks cut
+from rock, drawn the same. In the air a figure is as somebody leaping (`TerrainFigure.LEAP`, "jump-running"
+held near its middle and played slowly; the library's "Jump" holds the arms straight out to the sides), and
+after 1.1 s of it falling ("freefall"). Seen in a row of stills, not in a run. The server that is deployed
+knows five recipes.
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H
