@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUT = os.path.join(HERE, "face_layout.npz")
 MODEL = os.environ.get("FACE_MODEL", os.path.join(HERE, "..", ".face", "face_landmarker.task"))
 PATCH = 512
+EVEN = 0.4  # what stands for "as the skin about it" in the patch: `person_skin.gdshader` `EVEN`
 OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
         172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
 EYES = [[33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
@@ -137,15 +138,18 @@ def patch(photo_path, out_path):
     turn = np.clip((done - 0.07) / 0.13, 0.0, 1.0)
     alpha = alpha.astype(np.float32) / 255.0 * turn
     alpha = cv2.GaussianBlur(alpha, (0, 0), 1.5)
-    # Outside the face the patch is the face's own middling colour: so its smaller copies, which the skin is
-    # matched to it by, are not darkened by nothing at its edges.
+    # What is kept is not the photograph's colours but how each place differs from the skin about it: the
+    # photograph over a blurred copy of itself (as light, not as the numbers a picture is stored in). The game
+    # puts that over the chosen skin's own colour, so the face is the colour of the neck it sits on however
+    # the photograph was lit, and brows, lips, lines and freckles are all still there. 1 is kept as `EVEN`.
     solid = alpha > 0.6
     middling = out[solid].mean(0) if solid.any() else np.array([128.0, 128.0, 128.0])
     has = (done > 0).astype(np.float32)[..., None]
-    filled = out.astype(np.float32) * has + middling * (1.0 - has)
-    wide = cv2.GaussianBlur(filled, (0, 0), PATCH / 14.0)
-    keep = cv2.GaussianBlur((alpha > 0.02).astype(np.float32), (0, 0), 3.0)[..., None]
-    filled = filled * keep + wide * (1.0 - keep)
+    light = (out.astype(np.float32) / 255.0) ** 2.2
+    broad = PATCH / 9.0
+    about = cv2.GaussianBlur(light * has, (0, 0), broad) / np.maximum(cv2.GaussianBlur(has, (0, 0), broad), 1e-4)[..., None]
+    differs = np.where(has > 0, light / np.maximum(about, 0.004), 1.0)
+    filled = (np.clip(differs * EVEN, 0.0, 1.0) ** (1.0 / 2.2)) * 255.0
     rgba = np.dstack([filled.clip(0, 255), alpha * 255.0]).astype(np.uint8)
     cv2.imwrite(out_path, rgba)
     # And what the photograph says of them besides: the colour of their skin (as lit) and of their eyes (the

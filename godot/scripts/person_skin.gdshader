@@ -27,12 +27,11 @@ void fragment() {
 		vec2 f = (UV - face_rect.xy) * face_rect.zw;
 		if (f.x > 0.0 && f.x < 1.0 && f.y > 0.0 && f.y < 1.0) {
 			vec4 theirs = texture(face_tex, f);
-			// In the colour of the skin they chose: the photograph's own middling colour (its small copy) is
-			// taken out and this skin's put in, which also takes out most of how the photograph was lit.
-			// (Small copies broad enough that brows and lips, which are the face, are not taken out with it.)
-			vec3 lit = max(textureLod(face_tex, f, 6.5).rgb, vec3(0.02));
-			vec3 skin = textureLod(albedo_tex, UV, 6.5).rgb;
-			as_made = mix(as_made, mix(theirs.rgb, theirs.rgb * skin / lit, 0.8), theirs.a);
+			// The patch says how each place differs from the skin about it (0.4 is "no different"); the skin
+			// about it is this skin's, in broad: so the face is the colour of the neck it sits on, with their
+			// own brows, lips and lines.
+			vec3 about = textureLod(albedo_tex, UV, 5.5).rgb;
+			as_made = mix(as_made, about * min(theirs.rgb / 0.4, vec3(2.4)), theirs.a);
 		}
 	}
 	float light = dot(as_made, vec3(0.3, 0.6, 0.1));
