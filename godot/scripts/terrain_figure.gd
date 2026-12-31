@@ -15,7 +15,7 @@ const BODIES := ["res://models/people/man.glb", "res://models/people/woman.glb"]
 const EYE_PICTURES := "res://models/people/eyes/%s_eye.png"
 
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle", "Idle_Talking",
-	"Idle_FoldArms", "Dance", "Sitting_Idle", "walk-backwards", "strafe-left", "strafe-right", "climb-wall"]
+	"Idle_FoldArms", "Dance", "Sitting_Idle", "idle-listening", "walk-backwards", "strafe-left", "strafe-right", "climb-wall"]
 const TALL := 1.83          # the mannequin's own height, in metres
 const BLEND := 0.22         # seconds from one clip into the next
 
@@ -49,7 +49,7 @@ static var pictures := {}
 
 # What a person is and has on, choice by choice: each a number under the count beside its name, the whole of it
 # one number that travels in eight bytes (`pack`). The order is the wire's: add at the end only.
-const CHOICES := {"body": 2, "skin": 8, "hair": 20, "hair_dye": 10, "beard": 5, "eyes": 8, "height": 5, "build": 5, "face": 8, "age": 3,
+const CHOICES := {"body": 2, "skin": 8, "hair": 20, "hair_dye": 10, "beard": 6, "eyes": 8, "height": 5, "build": 5, "face": 8, "age": 3,
 	"top": 11, "top_dye": 12, "legs": 4, "legs_dye": 12, "feet": 7, "head": 6, "cape": 3, "trim_dye": 12,
 	"patch": 2, "gloves": 2, "scarf": 2}
 
@@ -75,7 +75,8 @@ const HAIR_CUTS := [["", "None"], ["hair__short02", "Cropped"], ["hair__short03"
 	["hair__174", "Shaggy"], ["hair__1471", "Wild"], ["hair__200", "Plait"], ["hair__1334", "Loose plait"], ["hair__2477", "Bun"],
 	["hair__3542", "Top knot"], ["hair__2616", "Shaven"], ["hair__bob01", "Bob"], ["hair__1669", "Cut straight"], ["hair__braid01", "Braid"]]
 const HAIR_SHORT := [0, 1, 2, 3, 4, 16]   # what a hat goes on over; the rest is hidden under one
-const BEARDS := [["", "None"], ["beard__877", "Full"], ["beard__2356", "Chin"], ["beard__2614", "Long"], ["beard__2615", "Moustache"]]
+const BEARDS := [["", "None"], ["beard__877", "Full"], ["beard__2356", "Chin"], ["beard__2614", "Long"], ["beard__2615", "Moustache"],
+	["beard__2356+beard__2615", "Goatee"]] # (a chin beard and a moustache, worn together)
 const EYES := ["brown", "blue", "bluegreen", "brownlight", "deepblue", "green", "grey", "ice"]
 const EYE_COLOURS := [Color(0.36, 0.22, 0.12), Color(0.36, 0.52, 0.74), Color(0.3, 0.55, 0.56), Color(0.55, 0.4, 0.2), Color(0.16, 0.28, 0.55),
 	Color(0.32, 0.5, 0.3), Color(0.5, 0.54, 0.56), Color(0.66, 0.78, 0.86)]
@@ -159,12 +160,14 @@ static func pack(c: Dictionary) -> PackedByteArray:
 	b.encode_s64(0, n + 1)
 	return b
 
-static func unpack(b: PackedByteArray) -> Dictionary:
+## `was`: how many of some choices there were when it was packed, where that is fewer than now (a look kept
+## from before a choice was added).
+static func unpack(b: PackedByteArray, was := {}) -> Dictionary:
 	var n: int = absi(b.decode_s64(0)) - 1
 	var c := {}
 	var order := CHOICES.keys()
 	for k in range(order.size() - 1, -1, -1):
-		var many := int(CHOICES[order[k]])
+		var many := int(was.get(order[k], CHOICES[order[k]]))
 		c[order[k]] = n % many
 		n /= many
 	return c
@@ -386,8 +389,8 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false,
 		on["face__2510"] = null
 	if cut != "":
 		on[cut] = hair
-	if BEARDS[c["beard"]][0] != "":
-		on[BEARDS[c["beard"]][0]] = hair
+	for piece: String in String(BEARDS[c["beard"]][0]).split("+", false):
+		on[piece] = hair
 	# One garment over another: the one over is let out a little and the one under taken in, or they lie in the
 	# same place and show through each other.
 	var lets := {}
@@ -532,7 +535,7 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false,
 	pick.scale = Vector3.ONE / body.scale.y * (height / TALL)
 	pick.visible = false
 	held.add_child(pick)
-	_play("Idle", 1.0)
+	_play(stands, 1.0)
 
 ## Stood as its clip has it from the first frame it is seen: left to the next frame, the body is drawn once as it
 ## was made, arms out.
@@ -665,7 +668,10 @@ const EMOTES := [["Nod", "Yes", false, ""], ["Shake head", "Idle_No", false, ""]
 	["Dab", "dab", false, ""], ["Knock", "knock", false, ""], ["Hammer", "hammering", true, ""], ["Shovel", "shovel-dig", true, ""],
 	["Chop", "chop-wood", true, ""], ["Cast a line", "fishing-cast", false, ""], ["Reel in", "fishing-reel", true, ""],
 	["Pick up", "pick-up", false, ""], ["Shake off", "idle-shakeoff", false, ""], ["Yell", "zombie-yell", false, ""]]
-var emoting := 0            # which of `EMOTES` the body is at, from 1
+var emoting := 0
+## The clip they are first stood in (the game's own standing is "Idle", feet apart and fists out, ready to go:
+## the first screen asks for an easier one). Set before they are put in the tree.
+var stands := "Idle"            # which of `EMOTES` the body is at, from 1
 var emote_until := 0.0      # when one done once is over
 var last_speed := 0.0
 var last_yaw := 0.0

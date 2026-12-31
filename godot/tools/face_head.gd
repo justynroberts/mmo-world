@@ -14,6 +14,7 @@ func _initialize() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
 	root.size = Vector2i(DOTS, DOTS)
 	var woman := OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "woman"
+	var shapes := OS.get_cmdline_user_args().size() > 1 and OS.get_cmdline_user_args()[1] == "shapes"
 	var body: Node3D = load("res://models/people/%s.glb" % ("woman" if woman else "man")).instantiate()
 	root.add_child(body)
 	await process_frame
@@ -71,7 +72,19 @@ func _initialize() -> void:
 	root.add_child(air)
 	for i in 8:
 		await process_frame
-	if OS.get_cmdline_user_args().size() > 1 and not woman:
+	# With `fit FILE.json OUT.png` after the folder: the head as that fit (a face's sidecar) makes it, to be
+	# set beside the photograph it was made from (`face_from_photo.py --check`).
+	if OS.get_cmdline_user_args().size() > 3 and OS.get_cmdline_user_args()[1] == "fit":
+		var told: Variant = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[2]))
+		for found: Node in body.find_children("*", "MeshInstance3D", true, false):
+			var part := found as MeshInstance3D
+			part.mesh = TerrainFigure.fitted(part.mesh, part.global_transform, head, false, PackedInt32Array(told["fit"]))
+		for i in 6:
+			await process_frame
+		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[3])
+		quit()
+		return
+	if shapes:
 		for n in TerrainFigure.FACE_SHAPES.size():
 			for k in skin_of.get_blend_shape_count():
 				skin_of.set_blend_shape_value(k, 1.0 if String(skin_of.mesh.get_blend_shape_name(k)) == TerrainFigure.FACE_SHAPES[n] else 0.0)

@@ -239,6 +239,19 @@ also covers the jaw and chin now. Seen on one real webcam picture: wider and sho
 full face and neck are not something the marks say, and a soft picture gives a soft, young skin. Not tried:
 a fitted head with hats and long hair, in motion, or sent between two real clients.
 
+**The fit, measured** (2026-12-31, later). `face_head.gd -- DIR fit FACE.json OUT.png` draws the head as a fit
+makes it and `face_from_photo.py --check PHOTO OUT.png` says how far its marks are from the photograph's (laid
+eye on eye; hundredths of the distance between the eyes). That showed the first fit doing almost nothing for a
+full face: theirs was laid on the head's as a whole, which made a broad face into small features on a usual
+one. Now it is laid on, then sized and put so the eyes match, so breadth of cheek and jaw comes out as that;
+ridge 0.1, `MORE` 1.5 (1.4 to 1.5 measured best: on one webcam picture 5.6 off came to 2.2, four made faces
+2.2 to 5.7 came to 1.5 to 2.4). Under each mark of the jaw there is one on the neck that goes out 0.7 as far
+(`under` in `face_fit.json`), or a broad jaw sits on a stalk. Beards: "Goatee" is the chin beard and the
+moustache worn together (six beards: a look kept with five is read as it was packed, `pieces` 6 now). The
+first screen stands them at ease (`TerrainFigure.stands`, "idle-listening"), not in the game's ready stance.
+Still to do: glasses are painted on the skin; a beard in the photograph shows only as paler skin; nothing
+tells a beard, glasses or hair cut from the photograph.
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H

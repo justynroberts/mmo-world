@@ -166,15 +166,16 @@ func _load_me() -> void:
 		kept_name = String(was.get("name", ""))
 		# (A look kept before people were as they are now meant something else by its bytes: they choose again.)
 		var l: Variant = was.get("look", [])
-		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) == 5:
-			chosen = TerrainFigure.unpack(PackedByteArray(l))
+		# (And one kept when there were five beards is read as it was packed.)
+		if l is Array and l.size() == 8 and int(was.get("pieces", 0)) in [5, 6]:
+			chosen = TerrainFigure.unpack(PackedByteArray(l), {"beard": 5} if int(was["pieces"]) == 5 else {})
 	if chosen.is_empty():
 		chosen = TerrainFigure.anybody(randi(), true)
 
 func _save_me() -> void:
 	var f := FileAccess.open(ME, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 5}))
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 6}))
 		f.close()
 
 ## The name as it will be shown: no longer than the server takes, cut between letters.
@@ -545,6 +546,8 @@ func _stand() -> void:
 	if before != null:
 		was = before.clip_at()
 	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)), true, own_face)
+	stood.stands = "idle-listening" # at ease, weight on one leg: not the game's ready stance
+	stood._play(stood.stands, 1.0)
 	stood.rotation.y = PI + turned # (a figure faces away as made)
 	stage.add_child(stood)
 	stood.settle(was) # in the breath the one before was in

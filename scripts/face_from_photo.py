@@ -97,8 +97,9 @@ OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379
 # The marks a head is fitted by: round the face, the eyes, brows, nose, mouth, chin and cheeks.
 CONTROL = OVAL + [33, 133, 362, 263, 159, 145, 386, 374, 70, 105, 107, 336, 334, 300, 1, 2, 98, 327, 168, 6, 197, 48, 278, 61, 291, 0, 17,
                   13, 14, 199, 175, 50, 280, 205, 425, 187, 411, 117, 346]
+NECK = np.array([0.0, -0.055, -0.03])  # from a mark of the jaw to the one under it on the neck
 REACH = 0.028  # metres: how far round each mark what is done there is felt (`TerrainFigure.FIT_REACH`)
-MORE = float(os.environ.get('FACE_MORE', '1.8'))
+MORE = float(os.environ.get('FACE_MORE', '1.5'))
 UNIT = 0.00002  # metres to one of the whole numbers a fit is kept in
 
 
@@ -140,7 +141,12 @@ def fit_head(head_dir, who):
     if np.isnan(at[CONTROL]).any():
         sys.exit("a mark the fit goes by is on nothing: %s" % [k for k in CONTROL if np.isnan(at[k]).any()])
     told = json.load(open(FIT)) if os.path.exists(FIT) else {}
-    told[who] = [[round(float(v), 5) for v in at[k]] for k in CONTROL]
+    # And under each mark of the jaw, one on the neck, which goes out as the jaw over it does: a full face has a
+    # full neck, and a jaw let out over the same neck is a head on a stalk.
+    # (Which marks those are is settled by the man's head, made first, and the same for the woman's.)
+    if who == "man":
+        told["under"] = [CONTROL.index(k) for k in OVAL if at[k][1] < at[13][1]]
+    told[who] = [[round(float(v), 5) for v in at[k]] for k in CONTROL] + [[round(float(v), 5) for v in at[CONTROL[k]] + NECK] for k in told["under"]]
     told["reach"], told["unit"] = REACH, UNIT
     if who == "man":
         told["all"] = [[round(float(v), 5) for v in p] for p in np.nan_to_num(at, nan=9.0)]
@@ -162,15 +168,20 @@ def fit(photo):
     ok = head[:, 0] < 8.0
     # Theirs turned, moved and sized to lie on the head's as nearly as it will (so which way they faced and
     # how far off they were do not come into it): what is left is how they differ.
-    a, b = theirs[ok], head[ok]
-    ma, mb = a.mean(0), b.mean(0)
-    u, s, vt = np.linalg.svd((b - mb).T @ (a - ma))
-    flip = np.diag([1.0, 1.0, np.sign(np.linalg.det(u @ vt))])
-    turn = u @ flip @ vt
-    size = (s * np.diag(flip)).sum() / ((a - ma) ** 2).sum()
-    laid = (theirs - ma) @ turn.T * size + mb
-    at = head[CONTROL]
+    laid = laid_on(theirs[ok], head[ok])
+    back = np.full_like(theirs, 9.0)
+    back[ok] = laid
+    laid = back
+    # Then sized again so the eyes are as far apart as the head's, and put eye on eye: the head keeps its
+    # skull and its eyes, and a face that is broad or narrow about them shows as one (laid on as a whole, a
+    # full face came out as small features in a usual face).
+    eyes = [33, 133, 362, 263]
+    size = float(np.linalg.norm(head[33] - head[263]) / np.linalg.norm(laid[33] - laid[263]))
+    size = min(max(size, 0.82), 1.22)
+    laid = (laid - laid[eyes].mean(0)) * size + head[eyes].mean(0)
+    at = np.array(told["man"])
     push = (laid - head)[CONTROL] * np.array([1.0, 1.0, 0.5])  # how deep is the least sure of the three
+    push = np.vstack([push, push[told["under"]] * np.array([0.7, 0.0, 0.4])])
     # A face is nearly the same either side, and what is not is mostly which way they were turned: each mark's
     # push is evened with that of the one across from it.
     across = np.array([np.argmin(np.linalg.norm(at - p * np.array([-1.0, 1.0, 1.0]), axis=1)) for p in at])
@@ -183,8 +194,33 @@ def fit(photo):
     push *= np.minimum(1.0, 0.035 / np.maximum(long, 1e-9))
     # What to put at each mark so that, spread and summed, the push at every mark is the one wanted.
     k = np.exp(-((at[:, None] - at[None]) ** 2).sum(2) / (2.0 * REACH * REACH))
-    weights = np.linalg.solve(k + 0.25 * np.eye(len(at)), push)
+    weights = np.linalg.solve(k + 0.1 * np.eye(len(at)), push)
     return [int(v) for v in np.clip(np.round(weights / UNIT), -32767, 32767).reshape(-1)]
+
+
+def laid_on(a, b):
+    """Marks `a` turned, moved and sized to lie on `b` as nearly as they will."""
+    ma, mb = a.mean(0), b.mean(0)
+    u, s, vt = np.linalg.svd((b - mb).T @ (a - ma))
+    flip = np.diag([1.0] * (a.shape[1] - 1) + [np.sign(np.linalg.det(u @ vt))])
+    return (a - ma) @ (u @ flip @ vt).T * ((s * np.diag(flip)).sum() / ((a - ma) ** 2).sum()) + mb
+
+
+def check(photo_path, head_path):
+    """How far a head's marks (a picture of it from the front) are from a photograph's, laid on each other:
+    over all of them and over those round the face, as hundredths of the distance between the eyes."""
+    theirs = marks(cv2.imread(photo_path), deep=True)
+    head = marks(cv2.imread(head_path), deep=True)
+    if theirs is None or head is None:
+        sys.exit("no face found")
+    theirs, head = theirs[:MARKS], head[:MARKS]
+    laid = laid_on(theirs, head)
+    four = [33, 133, 362, 263]
+    laid = (laid - laid[four].mean(0)) * float(np.linalg.norm(head[33] - head[263]) / np.linalg.norm(laid[33] - laid[263])) + head[four].mean(0)
+    eyes = float(np.linalg.norm(head[33] - head[263]))
+    off = np.linalg.norm((laid - head)[:, :2], axis=1) / eyes * 100.0
+    print("off: all %.2f  round the face %.2f  eyes brows nose mouth %.2f  worst %.1f" % (
+        off.mean(), off[OVAL].mean(), off[[k for k in CONTROL if k not in OVAL]].mean(), off.max()))
 
 
 def layout(head_dir):
@@ -328,7 +364,9 @@ def patch(photo_path, out_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--fit":
+    if len(sys.argv) == 4 and sys.argv[1] == "--check":
+        check(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 4 and sys.argv[1] == "--fit":
         fit_head(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "--shapes":
         shapes(sys.argv[2])
