@@ -1941,6 +1941,7 @@ func _mesh_now(c: Vector3i) -> void:
 	coarse_due[c] = Time.get_ticks_msec() + int(COARSE_AFTER * 1000.0)
 	if plants.has(c):
 		plants_old[c] = true
+		_prune_plants(c)
 	total_triangles += int(d["triangles"])
 	# Grass grows from the mesh, so ground that is dug or covered loses or gains it with the mesh.
 	if grass.has(c) or _chunk_middle(c).distance_to(pos) < GRASS_NEAR:
@@ -2709,6 +2710,26 @@ func _set_plants(c: Vector3i, found: Array) -> void:
 	if not rocks.is_empty():
 		stones_at[c] = rocks
 	stones_changed += 1
+
+## What stood on ground that has just gone from under it is taken away with the ground, there and then. The
+## chunk's plants are all set again soon after (`plants_old`), but with digging going on that is seconds away,
+## and until then ferns and stones hung in the air over the hole.
+func _prune_plants(c: Vector3i) -> void:
+	for g: MultiMeshInstance3D in plants.get(c, []):
+		var mm := g.multimesh
+		var b := mm.buffer
+		var cut := false
+		for i in mm.instance_count:
+			var o := i * 12
+			if b[o] == 0.0 and b[o + 5] == 0.0 and b[o + 10] == 0.0 and b[o + 1] == 0.0:
+				continue
+			var t: float = terrain.raycast(Vector3(b[o + 3], b[o + 7] + 0.8, b[o + 11]), Vector3.DOWN, 2.0)
+			if t < 0.0 or t > 1.1: # 0.8 where it stands as it was set; sunk a hand or more, the ground has gone
+				for k in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
+					b[o + k] = 0.0
+				cut = true
+		if cut:
+			mm.buffer = b
 
 func _uproot(c: Vector3i) -> void:
 	for g in plants.get(c, []):

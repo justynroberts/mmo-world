@@ -587,6 +587,13 @@ E, or a click with Option held, lays what is in hand (`_lay_pressed`), alone and
 script with a brick. The server must be deployed again for swimming in such a hole to agree when playing
 together.
 
+**Plants go with the ground dug from under them (2026-12-31).** The player saw grass and things hanging
+while digging. A chunk's plants were only set again some seconds after its ground changed (longer with a
+dig going on), so ferns and stones hung in the air over the hole. `_prune_plants`, from `_mesh_now`, takes
+away at once any whose ground has dropped a hand or more. Seen over 24 frames of a dig into a lake's bank:
+none left hanging, where before several were in every frame. Not looked at: plants buried by filling, and
+whether this was all of what the player saw (they spoke of water too, which beside a lake is now meant).
+
 **Far land goes into a storm's cloud (2026-12-30).** In heavy rain a far range stood pale and whole, with a hard
 edge, against the dark deck of cloud behind it. Its haze now takes the colour of the sky behind it by how
 overcast it is (`terrain_far.gdshader` `behind`): the range darkens into the cloud toward its top. A thin
