@@ -267,10 +267,10 @@ impl Frame {
     }
 }
 
-/// The longest name, in bytes, and how many bytes say what somebody looks like (which body, which cloth, skin,
-/// hair: what each means is the game's affair, `terrain_figure.gd`).
+/// The longest name, in bytes, and how many bytes say what somebody looks like (one number, a digit for each
+/// thing chosen: what each means is the game's affair, `terrain_figure.gd`).
 pub const NAME_MOST: usize = 20;
-pub const LOOK: usize = 4;
+pub const LOOK: usize = 8;
 
 /// A name fit to show over a head: nothing unprintable, no space at either end, no longer than `NAME_MOST`.
 pub fn tidy_name(name: &str) -> String {
@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn who_everybody_is_fits_a_packet_and_a_name_is_made_fit_to_show() {
-        let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4] };
+        let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4, 5, 6, 7, 8] };
         let all = FromServer::Who(vec![(7, long.clone()); PEOPLE_MOST]);
         let bytes = all.encode();
         assert!(bytes.len() <= MOST);

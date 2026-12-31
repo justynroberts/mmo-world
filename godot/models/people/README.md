@@ -24,4 +24,5 @@ The person drawn on those bones is Quaternius' too, both CC0 1.0, both made for 
 
 `godot/scripts/terrain_figure.gd` stands the mannequin's bones up, gives them the man's proportions, hangs him
 and whichever pieces he wears on them (any top with any legs: nobody is a kind of person), dyes cloth, skin and
-hair, and chooses the clip. The mannequin itself is not drawn.
+hair, and chooses the clip. Hats, the cap, the scarf, the pack and hair tied up are plain shapes made there,
+and what is on a face is painted there: none of those is the pack maker's. The mannequin itself is not drawn.

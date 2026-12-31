@@ -700,16 +700,33 @@ picture with its brown painted over, made once: `_eye`); hair cut short, worn lo
 hair with a knot on it, a ball on the head's bone) on either body, in 7 colours. No clip scales a bone, so the
 bones stay as set.
 
-All of it is one number in the same four bytes, a digit for each choice of that choice's own size
-(`TerrainFigure.pack`, `unpack`, `CHOICES`): 4,161,798,144 looks of the 4,294,967,295 four bytes hold, so one
-more of anything wants a fifth byte and with it a change to the wire and the server. The server and the wire
-are unchanged, so a look chosen before reads as somebody else, and the first screen asks again. The first
-screen has the choices beside the figure in two leaves (Person, Clothes), "Turn round" and "Somebody else" (a
-look at random, which is also what a new player starts from); whoever chose nothing is somebody out of their
-colour (`anybody`). Seen: every piece on both bodies, each hair on each body from the sides and behind, the
-three builds and heights side by side, heads and eyes close, the dyes on both bodies, people at random, the
-first screen at 1280x720 and 1920x1080. Not done: a kept look from before is not carried over; no more kinds of
-clothing, faces or hair than the free packs have; dyes are all there from the start, not made or found.
+**More to choose, and eight bytes to say it in (2026-12-31).** A look is now eight bytes (`msg::LOOK`, and the
+version is 7, so the game and the server must both be of this build: the server running is not yet). All of
+it is one number, a digit for each choice of that choice's own size (`TerrainFigure.pack`, `unpack`,
+`CHOICES`): some 3,500 million million looks, with room for a few thousand times more. Added to the above:
+
+- five heights and five builds; five heads (small and large too); 8 skins; 7 eyes; 10 colours of hair;
+- the face: freckles, stubble, a beard, a moustache, a band of woad across the eyes, stripes of ochre on the
+  cheeks, a scar, kohl. Each is a picture laid over the skin's and multiplied into it (the material's detail
+  layer, `_marks`: 512 across, made once for each body and mark, and for the hair ones each colour of hair),
+  so they darken any skin and a beard is the colour of the hair;
+- hair: a top knot, a bun, a plait, or long with a knot, made of plain balls on the head's bone over the two
+  cuts the pack has;
+- on the head: the hood, a felt hat, a straw hat, a close cap (plain shapes on the head's bone; hair cut short
+  is not drawn under them, it would stand through);
+- a scarf (the neck's bone) and a pack with a bedroll (the chest's);
+- a dye for the sleeves apart from the top's, a weave for the legs apart from the top's, 12 dyes, and five
+  leathers for boots, belts, bracers, knee guards and the pack.
+
+The first screen has the choices beside the figure in three leaves (Person, Clothes, Colours), "Turn round"
+and "Somebody else" (a look at random, which is also what a new player starts from; most at random go
+bare-headed, clean-faced and near the middle in height and build); whoever chose nothing is somebody out of
+their colour (`anybody`). Seen: every piece on both bodies, each hair and hat from the sides and behind, the
+builds and heights side by side, heads, eyes and each mark close, the dyes, the pack and scarf, the first
+screen at 1280x720. Not seen: any of it in the game itself beside another player (the checks pass, which join
+two). Not done: a kept look from before is not carried over; faces are painted, not shaped (the free body has
+no shapes for the face: those, and more hair, are in the maker's paid set); what is made of plain shapes (hats,
+plait, pack) is plainer than the pack's own pieces; dyes are all there from the start, not made or found.
 
 **Looked for more of the frame, and what was not there (2026-12-30).** All switched back and forth within one
 run at 1920x1080, sync off, a frame about 14.3 ms. A frame with nothing in it at all (no game, no 3D, no

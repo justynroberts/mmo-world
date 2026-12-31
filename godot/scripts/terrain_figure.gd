@@ -52,39 +52,55 @@ static var piece_scenes := {}         # each piece of clothing, once asked for
 static var cloths: Array = []         # the cloth of each kind, in its three weaves
 
 # What may be chosen of a look, and out of how many. `pack` writes them as one number, a digit each of its
-# own size, in the four bytes that travel (`voxel_net::msg::LOOK`), and `unpack` takes them out, so any four
+# own size, in the eight bytes that travel (`voxel_net::msg::LOOK`), and `unpack` takes them out, so any eight
 # bytes are somebody; all nought is no choice made, as the server says of one who sent none. (All the choices
-# multiplied are 4,161,798,144 of the 4,294,967,295 four bytes hold: one more of anything wants a fifth.)
-const CHOICES := {"body": 2, "top": 2, "arms": 2, "legs": 2, "feet": 2, "hood": 2, "pauldron": 2, "belts": 2,
-	"bracers": 2, "kneepads": 2, "weave": 3, "hair": 4, "top_dye": 8, "legs_dye": 8, "skin": 7, "hair_dye": 7,
-	"height": 3, "build": 3, "face": 3, "eyes": 4}
+# multiplied are a few thousand million million, of the nine million million million eight bytes hold.)
+const CHOICES := {"body": 2, "top": 2, "arms": 2, "legs": 2, "feet": 2, "head": 5, "pauldron": 2, "belts": 2,
+	"bracers": 2, "kneepads": 2, "pack": 2, "scarf": 2, "weave": 3, "legs_weave": 3, "hair": 7, "top_dye": 12, "arms_dye": 12,
+	"legs_dye": 12, "leather": 5, "skin": 8, "hair_dye": 10, "height": 5, "build": 5, "face": 5, "eyes": 7, "marks": 9}
 # (Dyes multiply the cloth's own colour, which is pale or drab, so a bright one is well over 1 in what it keeps:
-# undyed, woad blue, madder red, green, weld yellow, black, purple, bleached.)
+# undyed, woad blue, madder red, green, weld yellow, black, purple, bleached, orange, teal, rose, walnut.)
 const DYES := [Color(1.0, 1.0, 1.0), Color(0.42, 0.72, 1.55), Color(1.45, 0.42, 0.36), Color(0.5, 1.25, 0.45), Color(1.55, 1.2, 0.34),
-	Color(0.4, 0.39, 0.42), Color(0.95, 0.5, 1.2), Color(1.4, 1.36, 1.28)]
-const SKINS := [Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.82), Color(0.88, 0.77, 0.69), Color(0.78, 0.64, 0.56),
+	Color(0.4, 0.39, 0.42), Color(0.95, 0.5, 1.2), Color(1.4, 1.36, 1.28), Color(1.6, 0.8, 0.3), Color(0.38, 1.05, 1.0),
+	Color(1.5, 0.72, 0.9), Color(0.8, 0.58, 0.42)]
+# Leather (boots, belts, bracers, the pack): as made, dark, black, red, pale.
+const LEATHERS := [Color(1.0, 1.0, 1.0), Color(0.6, 0.52, 0.46), Color(0.32, 0.31, 0.32), Color(1.25, 0.62, 0.48), Color(1.3, 1.22, 1.05)]
+const SKINS := [Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.82), Color(0.9, 0.8, 0.74), Color(0.84, 0.7, 0.6), Color(0.76, 0.62, 0.54),
 	Color(0.66, 0.52, 0.45), Color(0.56, 0.43, 0.37), Color(0.42, 0.33, 0.29)]
 const HAIRS := [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7),
-	Color(1.45, 0.8, 0.52), Color(1.15, 1.15, 1.22)]
-const HAIR_NONE := 2 # (0 is cut short, 1 worn long, 3 tied up in a knot)
-const HAIR_KNOT := 3
+	Color(1.45, 0.8, 0.52), Color(1.15, 1.15, 1.22), Color(2.3, 2.05, 1.5), Color(1.0, 0.52, 0.4), Color(0.76, 0.62, 0.5)]
+# Hair: which cut (0 short, 1 long, 2 none) and what is added to it, in the order chosen: cut short, worn
+# long, none, a knot on top, a bun behind, a tail down the back, worn long with a knot.
+const HAIR_CUTS := [[0, ""], [1, ""], [2, ""], [0, "knot"], [0, "bun"], [0, "tail"], [1, "knot"]]
+const HAIR_NONE := 2
+# What is on the head: nothing, a hood, a felt hat, a straw hat, a close cap.
+const HEAD_HOOD := 1
+const HEAD_FELT := 2
+const HEAD_STRAW := 3
+const HEAD_CAP := 4
 # How tall (of the height they are made to), how they are built (across, and the chest and arms on their own),
 # the shape of the head (across, up, deep), and the colour of the eye (none: brown, as painted).
-const HEIGHTS := [0.95, 1.0, 1.05]
-const BUILDS := [[0.93, 0.97], [1.0, 1.0], [1.08, 1.05]]
-const FACES := [Vector3(1.0, 1.0, 1.0), Vector3(0.95, 1.05, 0.98), Vector3(1.06, 0.97, 1.02)]
-const EYES := [Color(0, 0, 0, 0), Color(0.42, 0.6, 0.86), Color(0.44, 0.68, 0.42), Color(0.62, 0.68, 0.72)]
+const HEIGHTS := [0.92, 0.96, 1.0, 1.04, 1.08]
+const BUILDS := [[0.9, 0.95], [0.95, 0.98], [1.0, 1.0], [1.06, 1.03], [1.12, 1.07]]
+const FACES := [Vector3(1.0, 1.0, 1.0), Vector3(0.95, 1.05, 0.98), Vector3(1.06, 0.97, 1.02), Vector3(0.94, 0.94, 0.94), Vector3(1.06, 1.06, 1.06)]
+const EYES := [Color(0, 0, 0, 0), Color(0.42, 0.6, 0.86), Color(0.44, 0.68, 0.42), Color(0.62, 0.68, 0.72), Color(0.62, 0.5, 0.22),
+	Color(0.2, 0.14, 0.1), Color(0.9, 0.62, 0.18)]
+# What is on the face: nothing, freckles, stubble, a beard, a moustache, a band of woad across the eyes, stripes
+# of ochre on the cheeks, a scar, kohl round the eyes. Where a face is in its skin's picture, by body: the middle
+# across, the eyes' and the mouth's height, and half the eyes' spacing (all as parts of the picture).
+const MARKS_HAIRY := [2, 3, 4]
+const FACE_AT := [[0.171, 0.167, 0.263, 0.060], [0.157, 0.133, 0.211, 0.051]]
 
 static func pack(c: Dictionary) -> PackedByteArray:
 	var n := 0
 	for what: String in CHOICES:
 		n = n * int(CHOICES[what]) + int(c.get(what, 0)) % int(CHOICES[what])
-	var b := PackedByteArray([0, 0, 0, 0])
-	b.encode_u32(0, n + 1)
+	var b := PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0])
+	b.encode_s64(0, n + 1)
 	return b
 
 static func unpack(b: PackedByteArray) -> Dictionary:
-	var n := b.decode_u32(0) - 1
+	var n: int = absi(b.decode_s64(0)) - 1
 	var c := {}
 	var order := CHOICES.keys()
 	for k in range(order.size() - 1, -1, -1):
@@ -92,6 +108,101 @@ static func unpack(b: PackedByteArray) -> Dictionary:
 		c[order[k]] = n % many
 		n /= many
 	return c
+
+static var mark_pictures := {}
+
+## What is on a face, as a picture to lay over the skin's and darken it by (a picture the size of the skin's, clear
+## but for the face): made once for each body and mark, and for those that are hair, each colour of hair.
+static func _marks(body: int, which: int, hair: Color) -> Texture2D:
+	var hairy := which in MARKS_HAIRY
+	var key := "%d %d %s" % [body, which, hair if hairy else Color.WHITE]
+	if mark_pictures.has(key):
+		return mark_pictures[key]
+	const W := 512
+	var picture := Image.create(W, W, false, Image.FORMAT_RGBA8)
+	picture.fill(Color(1, 1, 1, 0))
+	var at: Array = FACE_AT[body]
+	var across: float = at[3]
+	var down: float = float(at[2]) - float(at[1])
+	var ink := (Color(0.3, 0.23, 0.19) * hair).clamp()
+	if which == 1:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for k in 90:
+			var u := rng.randf_range(-1.7, 1.7)
+			var v := rng.randf_range(0.12, 0.62) - 0.1 * absf(u)
+			var spot := Color(0.66, 0.44, 0.34, rng.randf_range(0.4, 0.85))
+			var px := int((float(at[0]) + u * across) * W)
+			var py := int((float(at[1]) + v * down) * W)
+			picture.set_pixel(px, py, spot)
+			picture.set_pixel(px + 1, py, spot)
+	else:
+		for y in range(int((at[1] - 0.9 * down) * W), int((at[1] + 2.3 * down) * W)):
+			for x in range(int((at[0] - 2.7 * across) * W), int((at[0] + 2.7 * across) * W)):
+				var u: float = ((x + 0.5) / W - float(at[0])) / across
+				var v: float = ((y + 0.5) / W - float(at[1])) / down
+				var a := 0.0
+				var col := ink
+				if which == 2 or which == 3:
+					# The jaw: below a line that rises to the ears, out to them and down under the chin, but for the lips.
+					var jaw := smoothstep(0.62, 0.8, v + 0.07 * u * u) * smoothstep(2.6, 2.2, absf(u)) * smoothstep(2.25, 1.85, v)
+					var lips := smoothstep(1.0, 0.75, Vector2(u / 0.62, (v - 1.0) / 0.13).length())
+					a = jaw * (1.0 - lips) * (0.55 if which == 2 else 0.93)
+				elif which == 4:
+					a = smoothstep(1.0, 0.7, Vector2(u / 0.85, (v - 0.84 - 0.12 * u * u) / 0.1).length()) * 0.93
+				elif which == 5:
+					a = smoothstep(0.42, 0.3, absf(v + 0.02)) * smoothstep(2.5, 2.2, absf(u)) * 0.8
+					col = Color(0.3, 0.5, 0.95)
+				elif which == 6:
+					for line in [0.42, 0.62]:
+						a = maxf(a, smoothstep(0.07, 0.04, absf(v - line - 0.12 * absf(u))) * smoothstep(0.75, 0.9, absf(u)) * smoothstep(1.9, 1.7, absf(u)))
+					a *= 0.85
+					col = Color(0.95, 0.3, 0.2)
+				elif which == 7:
+					# From the brow down across the eye to the cheek, on their right.
+					var along: float = (v + 0.55) / 1.3
+					a = smoothstep(0.05, 0.02, absf(u + 0.92 + 0.18 * along)) * smoothstep(0.0, 0.08, along) * smoothstep(1.0, 0.9, along) * 0.75
+					col = Color(0.92, 0.6, 0.58)
+				elif which == 8:
+					for side in [-1.0, 1.0]:
+						a = maxf(a, smoothstep(1.0, 0.55, Vector2((u - side) / 0.52, v / 0.24).length()) * 0.85)
+					col = Color(0.25, 0.2, 0.22)
+				if a > 0.004:
+					picture.set_pixel(x, y, Color(col.r, col.g, col.b, a))
+	picture.generate_mipmaps()
+	mark_pictures[key] = ImageTexture.create_from_image(picture)
+	return mark_pictures[key]
+
+## A plain thing of one colour, for what is made here and not by the pack's maker: `shape` a mesh, set at `at`.
+static func _plain(shape: Mesh, colour: Color, at: Vector3, turn := Vector3.ZERO, size := Vector3.ONE) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = shape
+	var look := StandardMaterial3D.new()
+	look.albedo_color = colour
+	look.roughness = 0.9
+	m.material_override = look
+	m.position = at
+	m.rotation_degrees = turn
+	m.scale = size
+	m.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+	return m
+
+static func _round(radius: float, high: float, top := -1.0, sides := 16) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.bottom_radius = radius
+	c.top_radius = radius if top < 0.0 else top
+	c.height = high
+	c.radial_segments = sides
+	c.rings = 0
+	return c
+
+static func _ball(radius: float) -> SphereMesh:
+	var b := SphereMesh.new()
+	b.radius = radius
+	b.height = radius * 2.0
+	b.radial_segments = 12
+	b.rings = 6
+	return b
 
 static var eye_pictures := {}
 
@@ -123,9 +234,20 @@ static func anybody(from: int) -> Dictionary:
 	var c := {}
 	for what: String in CHOICES:
 		c[what] = rng.randi() % int(CHOICES[what])
-	c["hair"] = c["body"] if rng.randf() < 0.7 else rng.randi() % 4 # mostly as their body comes
-	for what: String in ["hood", "pauldron"]:
-		c[what] = 1 if rng.randf() < 0.2 else 0
+	c["hair"] = c["body"] if rng.randf() < 0.6 else rng.randi() % HAIR_CUTS.size() # mostly as their body comes
+	# Most go bare-headed and unarmoured with a clean face, sleeves of the shirt's colour, and are neither giants
+	# nor slight: the rest is as it falls.
+	for what: String in ["head", "pauldron", "pack", "scarf", "marks"]:
+		if rng.randf() < 0.7:
+			c[what] = 0
+	if c["body"] == 1 and c["marks"] in MARKS_HAIRY:
+		c["marks"] = 0
+	if rng.randf() < 0.8:
+		c["arms_dye"] = c["top_dye"]
+	if rng.randf() < 0.6:
+		c["legs_weave"] = c["weave"]
+	for what: String in ["height", "build"]:
+		c[what] = clampi(2 + rng.randi_range(-1, 1) + rng.randi_range(-1, 1), 0, 4)
 	return c
 
 static func _piece(file: String) -> PackedScene:
@@ -164,32 +286,36 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 		found.queue_free()
 	# Nobody the same: as they chose (`look`), or with no choice made, somebody out of the colour they were given.
 	var c := anybody(int(absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1) * 100003.0))
-	if look.size() >= 4 and look.decode_u32(0) > 0:
+	if look.size() >= 8 and look.decode_s64(0) != 0:
 		c = unpack(look)
 	var which: int = c["body"]
 	var sex: String = ["Male_", "Female_"][which]
 	skin_colour = SKINS[c["skin"]]
 	var hair: Color = HAIRS[c["hair_dye"]]
 	var top_dye: Color = DYES[c["top_dye"]]
+	var arms_dye: Color = DYES[c["arms_dye"]]
 	var legs_dye: Color = DYES[c["legs_dye"]]
-	sleeve_colour = skin_colour * Color(0.86, 0.62, 0.5) if c["arms"] == 1 else Color(0.36, 0.34, 0.27) * top_dye
+	var leather: Color = LEATHERS[c["leather"]]
+	var hood: bool = c["head"] == HEAD_HOOD
+	sleeve_colour = skin_colour * Color(0.86, 0.62, 0.5) if c["arms"] == 1 else Color(0.36, 0.34, 0.27) * arms_dye
 	# The body first (the bones take its proportions), its hair as chosen, then each piece worn with its dye.
 	var wear: Array = [[body_scenes[which], Color.WHITE]]
 	var hair_look: BaseMaterial3D
 	var borrowed := false
-	# (Tied up is the short hair with a knot on it.)
-	var cut: int = 0 if c["hair"] == HAIR_KNOT else c["hair"]
-	if cut != which and cut != HAIR_NONE and c["hood"] == 0:
+	var cut: int = HAIR_CUTS[c["hair"]][0]
+	if cut != which and cut != HAIR_NONE and not hood:
 		wear.append([body_scenes[cut], Color.WHITE])
 		borrowed = true
 	wear.append([_piece(sex + TOPS[c["top"]]), top_dye])
 	if ARMS[c["arms"]] != "":
-		wear.append([_piece(sex + ARMS[c["arms"]]), top_dye])
+		wear.append([_piece(sex + ARMS[c["arms"]]), arms_dye])
 	wear.append([_piece(sex + LEGS[c["legs"]]), legs_dye])
-	wear.append([_piece(sex + FEET[c["feet"]]), Color.WHITE])
-	for what: String in OVER:
+	wear.append([_piece(sex + FEET[c["feet"]]), leather])
+	if hood:
+		wear.append([_piece(sex + OVER["hood"][which]), top_dye])
+	for what: String in ["pauldron", "belts", "bracers", "kneepads"]:
 		if c[what] == 1:
-			wear.append([_piece(sex + OVER[what][which]), top_dye if what == "hood" else Color.WHITE])
+			wear.append([_piece(sex + OVER[what][which]), Color.WHITE if what == "pauldron" else leather])
 	for k in wear.size():
 		var made := (wear[k][0] as PackedScene).instantiate() as Node3D
 		var dye: Color = wear[k][1]
@@ -205,7 +331,9 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 			var is_hair := String(part.name).contains("_Hair_")
 			# Of the body, its own hair only if that is the hair chosen and no hood is over it; of the other
 			# body, brought for its hair, nothing else.
-			if k == 0 and is_hair and (cut != which or c["hood"] == 1):
+			if is_hair and cut == 0 and c["head"] >= HEAD_FELT:
+				continue # cut short it would stand through the crown
+			if k == 0 and is_hair and (cut != which or hood):
 				continue
 			if k == 1 and borrowed and not is_hair:
 				continue
@@ -225,7 +353,9 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 				var what := String(as_made.resource_name)
 				if what.contains("Peasant") or what.contains("Ranger"):
 					# (Her hose in the paler weaves is the colour of skin, and reads as none: it has the first.)
-					var weave: int = 0 if String(part.name).contains("Female_Peasant_Legs") else c["weave"]
+					var weave: int = c["legs_weave"] if String(part.name).contains("_Legs") else c["weave"]
+					if String(part.name).contains("Female_Peasant_Legs"):
+						weave = 0
 					mine.albedo_texture = cloths[(3 if what.contains("Ranger") else 0) + weave]
 					mine.albedo_color = dye
 				elif what.contains("Hair"):
@@ -236,6 +366,11 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 					mine.albedo_texture = _eye(mine.albedo_texture, c["eyes"])
 				elif what.contains("Human"):
 					mine.albedo_color = skin_colour
+					if c["marks"] > 0:
+						mine.detail_enabled = true
+						mine.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+						mine.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+						mine.detail_albedo = _marks(which, c["marks"], hair)
 				part.set_surface_override_material(m, mine)
 		made.free()
 	# How they are built: taller or shorter all through, broader or slighter across with the chest and arms to
@@ -246,23 +381,70 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	bones.set_bone_pose_scale(bones.find_bone("neck_01"), Vector3.ONE / float(build[1]))
 	var face: Vector3 = FACES[c["face"]]
 	bones.set_bone_pose_scale(bones.find_bone("Head"), Vector3(face.x / float(build[0]), face.y, face.z / float(build[0])))
-	if c["hair"] == HAIR_KNOT and c["hood"] == 0 and hair_look != null:
-		var head := BoneAttachment3D.new()
-		head.bone_name = "Head"
-		bones.add_child(head)
-		var knot := MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.052
-		ball.height = 0.092
-		ball.radial_segments = 12
-		ball.rings = 6
-		knot.mesh = ball
-		var plain := hair_look.duplicate() as BaseMaterial3D
-		plain.uv1_scale = Vector3(0.25, 0.25, 0.25) # a patch of the hair's picture, not all of it wrapped round
-		knot.material_override = plain
-		knot.position = KNOT_AT
-		head.add_child(knot)
-		meshes.append(knot)
+	# What is made here and hung on a bone: the hair's knot, bun or tail, a hat or a band, a scarf, a pack.
+	var on_head: Array[MeshInstance3D] = []
+	var hat: int = c["head"]
+	var more: String = HAIR_CUTS[c["hair"]][1]
+	if more != "" and not hood and hair_look != null:
+		var strands := (hair_look.albedo_color * Color(0.3, 0.25, 0.22)).clamp()
+		if more == "knot" and hat < HEAD_FELT:
+			on_head.append(_plain(_ball(0.05), strands, Vector3(0.0, 0.2, -0.07), Vector3.ZERO, Vector3(1.0, 0.9, 1.0)))
+		elif more == "bun":
+			on_head.append(_plain(_ball(0.055), strands, Vector3(0.0, 0.1, -0.085), Vector3.ZERO, Vector3(1.0, 1.0, 0.85)))
+		elif more == "tail":
+			# (A plait: knots of it one under another, each smaller.)
+			for k in 6:
+				on_head.append(_plain(_ball(0.036 - k * 0.0038), strands, Vector3(0.0, 0.125 - k * 0.043, -0.088 - sin(k * 0.55) * 0.03), Vector3.ZERO, Vector3(1.0, 1.15, 1.0)))
+	var cloth_of := func(dye: Color) -> Color: return (Color(0.5, 0.47, 0.4) * dye).clamp()
+	if hat == HEAD_FELT:
+		var felt: Color = cloth_of.call(top_dye) * 0.8
+		on_head.append(_plain(_round(0.185, 0.012, 0.18, 20), felt, Vector3(0.0, 0.15, 0.0), Vector3(6.0, 0.0, 0.0)))
+		on_head.append(_plain(_round(0.112, 0.1, 0.095, 20), felt, Vector3(0.0, 0.2, -0.005), Vector3(6.0, 0.0, 0.0)))
+		on_head.append(_plain(_round(0.114, 0.022, 0.112, 20), (Color(0.3, 0.2, 0.14) * leather).clamp(), Vector3(0.0, 0.165, -0.002), Vector3(6.0, 0.0, 0.0)))
+	elif hat == HEAD_STRAW:
+		var straw := Color(0.78, 0.65, 0.36)
+		on_head.append(_plain(_round(0.225, 0.05, 0.1, 24), straw, Vector3(0.0, 0.16, 0.0), Vector3(5.0, 0.0, 0.0)))
+		on_head.append(_plain(_round(0.112, 0.08, 0.05, 24), straw * 0.93, Vector3(0.0, 0.215, -0.005), Vector3(5.0, 0.0, 0.0)))
+	elif hat == HEAD_CAP:
+		var cap := SphereMesh.new()
+		cap.radius = 0.108
+		cap.height = 0.108
+		cap.is_hemisphere = true
+		cap.radial_segments = 20
+		cap.rings = 8
+		on_head.append(_plain(cap, cloth_of.call(top_dye), Vector3(0.0, 0.135, -0.004), Vector3(8.0, 0.0, 0.0), Vector3(1.0, 1.12, 1.16)))
+	var hung := {"Head": on_head, "neck_01": [], "spine_03": []}
+	if c["scarf"] == 1:
+		var wrap := TorusMesh.new()
+		wrap.inner_radius = 0.05
+		wrap.outer_radius = 0.085
+		wrap.rings = 20
+		wrap.ring_segments = 8
+		var red: Color = cloth_of.call(legs_dye if c["legs_dye"] != c["top_dye"] else DYES[2])
+		hung["neck_01"].append(_plain(wrap, red, Vector3(0.0, 0.03, 0.012), Vector3(12.0, 0.0, 0.0), Vector3(1.0, 1.5, 1.0)))
+		hung["neck_01"].append(_plain(_round(0.03, 0.1, 0.006, 6), red, Vector3(0.025, -0.03, 0.085), Vector3(10.0, 0.0, 8.0), Vector3(1.0, 1.0, 0.5)))
+	if c["pack"] == 1:
+		var hide := (Color(0.42, 0.3, 0.2) * leather).clamp()
+		hung["spine_03"].append(_plain(_ball(0.17), hide, Vector3(0.0, -0.04, -0.19), Vector3.ZERO, Vector3(0.92, 1.12, 0.58)))
+		hung["spine_03"].append(_plain(_ball(0.16), hide * 0.8, Vector3(0.0, 0.05, -0.195), Vector3.ZERO, Vector3(0.96, 0.62, 0.6)))
+		hung["spine_03"].append(_plain(_ball(0.06), hide * 0.8, Vector3(0.0, -0.1, -0.275), Vector3.ZERO, Vector3(1.6, 1.0, 0.6)))
+		var roll := CapsuleMesh.new()
+		roll.radius = 0.052
+		roll.height = 0.38
+		hung["spine_03"].append(_plain(roll, cloth_of.call(DYES[11]), Vector3(0.0, 0.175, -0.19), Vector3(0.0, 0.0, 90.0)))
+		for side in [-1.0, 1.0]:
+			var strap := BoxMesh.new()
+			strap.size = Vector3(0.035, 0.36, 0.012)
+			hung["spine_03"].append(_plain(strap, hide * 0.7, Vector3(side * 0.11, 0.02, -0.02), Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 1.0)))
+	for bone: String in hung:
+		if hung[bone].is_empty():
+			continue
+		var held := BoneAttachment3D.new()
+		held.bone_name = bone
+		bones.add_child(held)
+		for thing: MeshInstance3D in hung[bone]:
+			held.add_child(thing)
+			meshes.append(thing)
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand_r"
 	(model.find_child("Skeleton3D", true, false) as Skeleton3D).add_child(hand)
@@ -272,8 +454,6 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	pick.visible = false
 	hand.add_child(pick)
 	_play("Idle", 1.0)
-
-const KNOT_AT := Vector3(0.0, 0.2, -0.07) # the knot of hair, from the head's bone
 
 const PICK_MODEL := "res://models/tools/pick/picke_dirty_01_1k.gltf"
 
