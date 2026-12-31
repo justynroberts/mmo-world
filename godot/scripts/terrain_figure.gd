@@ -7,8 +7,16 @@ extends Node3D
 const MODEL := "res://models/people/mannequin.glb"
 const MOVES := "res://models/people/moves_1.res"
 const BODIES := ["res://models/people/male.glb", "res://models/people/female.glb"]
-# What is worn, by kind (a peasant's clothes, a ranger's) and then by body.
-const OUTFITS := ["res://models/people/Male_Peasant.gltf", "res://models/people/Female_Peasant.gltf", "res://models/people/Male_Ranger.gltf", "res://models/people/Female_Ranger.gltf"]
+# What is worn is put together from pieces, each made for the man and for the woman (`models/people/README.md`):
+# two of each of top, sleeves, legs and feet, and five things over them. Which cloth each is cut from is in its
+# name: a piece is drawn from its own cloth's picture in one of three weaves.
+const TOPS := ["Peasant_Body", "Ranger_Body"]
+const ARMS := ["Peasant_Arms", ""]            # long sleeves, or bare arms
+const LEGS := ["Peasant_Legs", "Ranger_Legs"]
+const FEET := ["Peasant_Feet", "Ranger_Feet_Boots"]
+const OVER := {"hood": ["Ranger_Head_Hood", "Ranger_Head_Hood"], "pauldron": ["Ranger_Acc_Pauldron", "Ranger_Acc_Pauldrons"],
+	"belts": ["Ranger_Body_Belts", "Ranger_Body_Belts"], "bracers": ["Ranger_Arms_Bracer", "Ranger_Arms_Bracer"],
+	"kneepads": ["Ranger_Feet_KneePads", "Ranger_Feet_Kneepads"]}
 const CLOTHS := ["res://models/people/T_Peasant_BaseColor.png", "res://models/people/T_Peasant_2_BaseColor.png", "res://models/people/T_Peasant_3_BaseColor.png",
 	"res://models/people/T_Ranger_BaseColor.png", "res://models/people/T_Ranger_2_BaseColor.png", "res://models/people/T_Ranger_3_BaseColor.png"]
 const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle"]
@@ -40,18 +48,52 @@ const PICK_AT := Vector3(0.0, 0.0, 0.0)
 
 static var scene: PackedScene
 static var body_scenes: Array = []    # a man and a woman, and what each wears (`models/people/README.md`)
-static var outfit_scenes: Array = []
-static var cloths: Array = []         # the outfit's cloth, in its three colours
+static var piece_scenes := {}         # each piece of clothing, once asked for
+static var cloths: Array = []         # the cloth of each kind, in its three weaves
 
-# The mesh again, each vertex's colour saying where on the body it was made (the shader is handed vertices already
-# moved by the bones, and cannot tell a sleeve from a boot without).
-# What may be chosen of a look, in the order of its bytes: bodies, cloths (the dyes, once for each kind of
-# outfit), skins, hairs.
-const CHOICES := [2, 12, 5, 5]
-const KINDS := 2
-const DYES := [Color(1.0, 1.0, 1.0), Color(0.72, 0.86, 1.1), Color(1.1, 0.74, 0.62), Color(0.74, 1.0, 0.7), Color(1.08, 0.98, 0.66), Color(0.6, 0.58, 0.6)]
-const SKINS := [Color(1.0, 1.0, 1.0), Color(0.9, 0.8, 0.74), Color(0.76, 0.62, 0.54), Color(0.58, 0.45, 0.39), Color(0.42, 0.33, 0.29)]
-const HAIRS := [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7)]
+# What may be chosen of a look, and out of how many: `pack` puts them in the four bytes that travel
+# (`voxel_net::msg::LOOK`) and `unpack` takes them out, so any four bytes are somebody. The body's two bits are
+# the body and one more: none is no choice made, as the server says of one who sent none.
+const CHOICES := {"body": 2, "top": 2, "arms": 2, "legs": 2, "feet": 2, "hood": 2, "pauldron": 2, "belts": 2,
+	"bracers": 2, "kneepads": 2, "weave": 3, "hair": 3, "top_dye": 8, "legs_dye": 8, "skin": 8, "hair_dye": 8}
+const DYES := [Color(1.0, 1.0, 1.0), Color(0.72, 0.86, 1.1), Color(1.1, 0.74, 0.62), Color(0.74, 1.0, 0.7), Color(1.08, 0.98, 0.66),
+	Color(0.6, 0.58, 0.6), Color(0.88, 0.7, 0.8), Color(1.22, 1.18, 1.08)]
+const SKINS := [Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.82), Color(0.9, 0.8, 0.74), Color(0.84, 0.7, 0.6), Color(0.76, 0.62, 0.54),
+	Color(0.66, 0.52, 0.45), Color(0.56, 0.43, 0.37), Color(0.42, 0.33, 0.29)]
+const HAIRS := [Color(1.0, 1.0, 1.0), Color(1.35, 1.0, 0.72), Color(0.5, 0.5, 0.5), Color(1.9, 1.55, 1.0), Color(1.7, 1.7, 1.7),
+	Color(1.45, 0.8, 0.52), Color(0.78, 0.62, 0.5), Color(1.15, 1.15, 1.22)]
+const HAIR_NONE := 2 # (0 is cut short, 1 worn long)
+
+static func pack(c: Dictionary) -> PackedByteArray:
+	var b := PackedByteArray([0, 0, 0, 0])
+	b[0] = (int(c["body"]) + 1) | int(c["hood"]) << 2 | int(c["pauldron"]) << 3 | int(c["belts"]) << 4 | int(c["bracers"]) << 5 | int(c["kneepads"]) << 6
+	b[1] = int(c["top"]) | int(c["arms"]) << 1 | int(c["legs"]) << 2 | int(c["feet"]) << 3 | int(c["weave"]) << 4 | int(c["hair"]) << 6
+	b[2] = int(c["top_dye"]) | int(c["legs_dye"]) << 3
+	b[3] = int(c["skin"]) | int(c["hair_dye"]) << 3
+	return b
+
+static func unpack(b: PackedByteArray) -> Dictionary:
+	return {"body": ((b[0] & 3) + 1) % 2, "hood": b[0] >> 2 & 1, "pauldron": b[0] >> 3 & 1, "belts": b[0] >> 4 & 1,
+		"bracers": b[0] >> 5 & 1, "kneepads": b[0] >> 6 & 1, "top": b[1] & 1, "arms": b[1] >> 1 & 1, "legs": b[1] >> 2 & 1,
+		"feet": b[1] >> 3 & 1, "weave": (b[1] >> 4 & 3) % 3, "hair": (b[1] >> 6 & 3) % 3, "top_dye": b[2] & 7, "legs_dye": b[2] >> 3 & 7,
+		"skin": b[3] & 7, "hair_dye": b[3] >> 3 & 7}
+
+## Somebody out of a number: for whoever chose nothing, and for a look taken at random.
+static func anybody(from: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = from
+	var c := {}
+	for what: String in CHOICES:
+		c[what] = rng.randi() % int(CHOICES[what])
+	c["hair"] = c["body"] if rng.randf() < 0.75 else rng.randi() % 3 # mostly as their body comes
+	for what: String in ["hood", "pauldron"]:
+		c[what] = 1 if rng.randf() < 0.2 else 0
+	return c
+
+static func _piece(file: String) -> PackedScene:
+	if not piece_scenes.has(file):
+		piece_scenes[file] = load("res://models/people/%s.gltf" % file)
+	return piece_scenes[file]
 
 func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	if scene == null:
@@ -72,54 +114,59 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 		for name in ROUND:
 			clips.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 	# The mannequin is only the bones and the clips. On them goes a man or a woman (Quaternius' base characters, of
-	# the same skeleton) and a peasant's clothes over them: the bones take their proportions, and their parts are
+	# the same skeleton) and their clothes over them: the bones take their proportions, and their parts are
 	# hung on them.
 	if body_scenes.is_empty():
 		for file in BODIES:
 			body_scenes.append(load(file))
-		for file in OUTFITS:
-			outfit_scenes.append(load(file))
 		for file in CLOTHS:
 			cloths.append(load(file))
 	var bones := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	for found: Node in model.find_children("*", "MeshInstance3D", true, false):
 		found.queue_free()
-	# Nobody the same: as they chose (`look`: which body, which cloth, skin, hair), or with no choice made, by
-	# the colour they were given.
-	var own := absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1)
-	var which := int(own * 23.0) % body_scenes.size()
-	skin_colour = Color(1.0, 1.0, 1.0).lerp(Color(0.42, 0.33, 0.29), fposmod(own * 3.0, 1.0) * 0.85)
-	var hair: Color = HAIRS[int(own * 11.0) % HAIRS.size()]
-	# (Her hose in the paler cloths is the colour of skin, and reads as none: she has the first.)
-	var kind := int(own * 29.0) % KINDS
-	var weave := int(own * 17.0) % 3
-	var dye := Color(1.0, 1.0, 1.0).lerp((Color(tint.r, tint.g, tint.b) * 2.4).clamp(Color(0.55, 0.55, 0.55), Color(1.1, 1.1, 1.1)), 0.4)
-	# (The first byte is the body and one more: none is no choice made, as the server says of one who sent none.)
-	if look.size() >= CHOICES.size() and look[0] > 0:
-		which = (look[0] - 1) % body_scenes.size()
-		kind = (look[1] / DYES.size()) % KINDS
-		weave = look[1] % 3
-		dye = DYES[look[1] % DYES.size()]
-		skin_colour = SKINS[look[2] % SKINS.size()]
-		hair = HAIRS[look[3] % HAIRS.size()]
-	sleeve_colour = Color(0.36, 0.34, 0.27) * dye
-	var first := true
-	var cloth: Texture2D = cloths[kind * 3 + (weave if which == 0 or kind == 1 else 0)]
-	for from: PackedScene in [body_scenes[which], outfit_scenes[kind * 2 + which]]:
-		var made := from.instantiate() as Node3D
-		if first:
+	# Nobody the same: as they chose (`look`), or with no choice made, somebody out of the colour they were given.
+	var c := anybody(int(absf(tint.r * 7.3 + tint.g * 13.7 + tint.b * 29.1) * 100003.0))
+	if look.size() >= 4 and look[0] & 3 > 0:
+		c = unpack(look)
+	var which: int = c["body"]
+	var sex: String = ["Male_", "Female_"][which]
+	skin_colour = SKINS[c["skin"]]
+	var hair: Color = HAIRS[c["hair_dye"]]
+	var top_dye: Color = DYES[c["top_dye"]]
+	var legs_dye: Color = DYES[c["legs_dye"]]
+	sleeve_colour = skin_colour * Color(0.86, 0.62, 0.5) if c["arms"] == 1 else Color(0.36, 0.34, 0.27) * top_dye
+	# The body first (the bones take its proportions), its hair as chosen, then each piece worn with its dye.
+	var wear: Array = [[body_scenes[which], Color.WHITE]]
+	var borrowed := false
+	if c["hair"] != which and c["hair"] != HAIR_NONE and c["hood"] == 0:
+		wear.append([body_scenes[c["hair"]], Color.WHITE])
+		borrowed = true
+	wear.append([_piece(sex + TOPS[c["top"]]), top_dye])
+	if ARMS[c["arms"]] != "":
+		wear.append([_piece(sex + ARMS[c["arms"]]), top_dye])
+	wear.append([_piece(sex + LEGS[c["legs"]]), legs_dye])
+	wear.append([_piece(sex + FEET[c["feet"]]), Color.WHITE])
+	for what: String in OVER:
+		if c[what] == 1:
+			wear.append([_piece(sex + OVER[what][which]), top_dye if what == "hood" else Color.WHITE])
+	for k in wear.size():
+		var made := (wear[k][0] as PackedScene).instantiate() as Node3D
+		var dye: Color = wear[k][1]
+		if k == 0:
 			var his := made.find_child("Skeleton3D", true, false) as Skeleton3D
 			for b in bones.get_bone_count():
 				var same := his.find_bone(bones.get_bone_name(b))
 				if same >= 0:
 					bones.set_bone_rest(b, his.get_bone_rest(same))
 			bones.reset_bone_poses()
-			first = false
 		for found: Node in made.find_children("*", "MeshInstance3D", true, false):
 			var part := found as MeshInstance3D
-			# (The ranger's outfit comes with a body of its own, not wanted, and a hood, which hair would stand
-			# through.)
-			if String(part.name).begins_with("Elf_") or (kind == 1 and String(part.name).contains("Hair")):
+			var is_hair := String(part.name).contains("_Hair_")
+			# Of the body, its own hair only if that is the hair chosen and no hood is over it; of the other
+			# body, brought for its hair, nothing else.
+			if k == 0 and is_hair and (c["hair"] != which or c["hood"] == 1):
+				continue
+			if k == 1 and borrowed and not is_hair:
 				continue
 			part.get_parent().remove_child(part)
 			part.owner = null
@@ -129,20 +176,22 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 			meshes.append(part)
 			part.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 			part.extra_cull_margin = 1.0 # the bones carry it out of the box it was made in
-			for k in part.mesh.get_surface_count():
-				var as_made := part.mesh.surface_get_material(k) as BaseMaterial3D
+			for m in part.mesh.get_surface_count():
+				var as_made := part.mesh.surface_get_material(m) as BaseMaterial3D
 				if as_made == null:
 					continue
 				var mine := as_made.duplicate() as BaseMaterial3D
 				var what := String(as_made.resource_name)
 				if what.contains("Peasant") or what.contains("Ranger"):
-					mine.albedo_texture = cloth
+					# (Her hose in the paler weaves is the colour of skin, and reads as none: it has the first.)
+					var weave: int = 0 if String(part.name).contains("Female_Peasant_Legs") else c["weave"]
+					mine.albedo_texture = cloths[(3 if what.contains("Ranger") else 0) + weave]
 					mine.albedo_color = dye
 				elif what.contains("Hair"):
 					mine.albedo_color = hair
 				elif what.contains("Human"):
 					mine.albedo_color = skin_colour
-				part.set_surface_override_material(k, mine)
+				part.set_surface_override_material(m, mine)
 		made.free()
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand_r"

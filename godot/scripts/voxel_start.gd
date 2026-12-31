@@ -1,7 +1,7 @@
 extends Control
 ## The first screen of the packaged game: play alone, or give a server to join. Started with `-- --join HOST`
 ## (or `--alone`) it is passed over. The server last joined is kept in user://voxel.server, and who the player
-## is to look at (a name, and a look: `TerrainFigure.CHOICES`) in user://voxel.me.
+## is to look at (a name, and a look: `TerrainFigure.pack`) in user://voxel.me.
 
 const INK := Color(0.93, 0.93, 0.90)
 const DIM := Color(0.93, 0.93, 0.90, 0.6)
@@ -14,7 +14,7 @@ const ME := "user://voxel.me"
 const NAME_MOST := 20 # bytes: `voxel_net::msg::NAME_MOST`
 
 var called: LineEdit
-var look := PackedByteArray([1, 0, 0, 0]) # a body (and one more: none is no choice), a cloth, a skin, a hair
+var chosen := {} # what they look like, choice by choice (`TerrainFigure.CHOICES`): packed into four bytes to travel
 var stage: SubViewport
 var stood: Node3D
 var swatches := {} # which choice -> its buttons
@@ -135,15 +135,17 @@ func _load_me() -> void:
 	var was: Variant = JSON.parse_string(FileAccess.get_file_as_string(ME)) if FileAccess.file_exists(ME) else null
 	if was is Dictionary:
 		kept_name = String(was.get("name", ""))
+		# (A look kept before clothes came in pieces meant something else by its bytes: they choose again.)
 		var l: Variant = was.get("look", [])
-		if l is Array and l.size() == look.size():
-			for k in look.size():
-				look[k] = clampi(int(l[k]), 1 if k == 0 else 0, TerrainFigure.CHOICES[k] - (0 if k == 0 else 1))
+		if l is Array and l.size() == 4 and int(was.get("pieces", 0)) == 1:
+			chosen = TerrainFigure.unpack(PackedByteArray(l))
+	if chosen.is_empty():
+		chosen = TerrainFigure.anybody(randi())
 
 func _save_me() -> void:
 	var f := FileAccess.open(ME, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"name": _name(), "look": Array(look)}))
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 1}))
 		f.close()
 
 ## The name as it will be shown: no longer than the server takes, cut between letters.
@@ -160,21 +162,43 @@ func _label(words: String) -> Label:
 	label.add_theme_font_size_override("font_size", 15)
 	return label
 
-## The player as others will see them, and what may be chosen of it.
+## The player as others will see them, and beside it what may be chosen: nobody is a kind of person here, only
+## what they put on. What they can do is what they have learned.
 func _who() -> Control:
-	var all := VBoxContainer.new()
-	all.add_theme_constant_override("separation", 10)
+	var all := HBoxContainer.new()
+	all.add_theme_constant_override("separation", 24)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	all.add_child(left)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", _box(FIELD, LINE, 1.0))
 	var view := SubViewportContainer.new()
-	view.custom_minimum_size = Vector2(300.0, 380.0)
+	view.custom_minimum_size = Vector2(300.0, 440.0)
 	view.stretch = true
 	stage = SubViewport.new()
 	stage.own_world_3d = true
 	stage.msaa_3d = Viewport.MSAA_4X
 	view.add_child(stage)
 	frame.add_child(view)
-	all.add_child(frame)
+	left.add_child(frame)
+	var turns := HBoxContainer.new()
+	turns.add_theme_constant_override("separation", 6)
+	left.add_child(turns)
+	var round := _button("Turn round", false)
+	round.custom_minimum_size = Vector2(0.0, 32.0)
+	round.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	round.pressed.connect(func() -> void:
+		facing = fmod(facing + PI * 0.5, TAU)
+		_stand())
+	turns.add_child(round)
+	var other := _button("Somebody else", false)
+	other.custom_minimum_size = Vector2(0.0, 32.0)
+	other.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	other.tooltip_text = "A look taken at random"
+	other.pressed.connect(func() -> void:
+		chosen = TerrainFigure.anybody(randi())
+		_stand())
+	turns.add_child(other)
 	var eye := Camera3D.new()
 	eye.position = Vector3(0.0, 0.98, 3.5)
 	eye.fov = 32.0
@@ -194,59 +218,63 @@ func _who() -> Control:
 	var rows := GridContainer.new()
 	rows.columns = 2
 	rows.add_theme_constant_override("h_separation", 14)
-	rows.add_theme_constant_override("v_separation", 8)
+	rows.add_theme_constant_override("v_separation", 6)
 	all.add_child(rows)
-	rows.add_child(_label("Body"))
-	var bodies := HBoxContainer.new()
-	bodies.add_theme_constant_override("separation", 6)
-	swatches[0] = []
-	for k in 2:
-		var b := _button(["Man", "Woman"][k], false)
-		b.custom_minimum_size = Vector2(80.0, 32.0)
-		b.pressed.connect(_choose.bind(0, k + 1))
-		bodies.add_child(b)
-		swatches[0].append(b)
-	rows.add_child(bodies)
-	rows.add_child(_label("Outfit"))
-	var kinds := HBoxContainer.new()
-	kinds.add_theme_constant_override("separation", 6)
-	swatches[9] = []
-	for k in TerrainFigure.KINDS:
-		var b := _button(["Peasant", "Ranger"][k], false)
-		b.custom_minimum_size = Vector2(80.0, 32.0)
-		b.pressed.connect(_choose.bind(9, k))
-		kinds.add_child(b)
-		swatches[9].append(b)
-	rows.add_child(kinds)
-	var of := [[], TerrainFigure.DYES.map(func(c: Color) -> Color: return Color(0.5, 0.48, 0.4) * c),
-		TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c),
-		TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.24, 0.17, 0.12) * c).clamp())]
-	for which in [1, 2, 3]:
-		rows.add_child(_label(["", "Clothes", "Skin", "Hair"][which]))
+	# Each row: its name, what it chooses, and either the words to choose among or the colours.
+	var cloth := Color(0.5, 0.48, 0.4)
+	var named := [["Body", "body", ["Man", "Woman"]], ["Top", "top", ["Shirt", "Jerkin"]], ["Arms", "arms", ["Sleeved", "Bare"]],
+		["Legs", "legs", ["Loose", "Fitted"]], ["Feet", "feet", ["Laced boots", "High boots"]], ["Cloth", "weave", ["First", "Second", "Third"]],
+		["Top colour", "top_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())],
+		["Legs colour", "legs_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())],
+		["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c)],
+		["Hair", "hair", ["Short", "Long", "None"]],
+		["Hair colour", "hair_dye", TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.24, 0.17, 0.12) * c).clamp())]]
+	for row: Array in named:
+		rows.add_child(_label(row[0]))
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 6)
-		swatches[which] = []
-		for k in of[which].size():
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(32.0, 32.0)
-			b.tooltip_text = "%s %d" % [["", "Clothes", "Skin", "Hair"][which], k + 1]
-			b.set_meta("colour", of[which][k])
-			b.pressed.connect(_choose.bind(which, k))
+		swatches[row[1]] = []
+		for k in row[2].size():
+			var b: Button
+			if row[2][k] is Color:
+				b = Button.new()
+				b.custom_minimum_size = Vector2(32.0, 32.0)
+				b.tooltip_text = "%s %d" % [row[0], k + 1]
+				b.set_meta("colour", row[2][k])
+			else:
+				b = _button(row[2][k], false)
+				b.custom_minimum_size = Vector2(84.0, 32.0)
+			b.pressed.connect(_choose.bind(row[1], k))
 			line.add_child(b)
-			swatches[which].append(b)
+			swatches[row[1]].append(b)
 		rows.add_child(line)
+	# And what goes over the rest: each worn or not.
+	rows.add_child(_label("Worn over"))
+	var over := HFlowContainer.new()
+	over.custom_minimum_size = Vector2(300.0, 0.0)
+	over.add_theme_constant_override("h_separation", 6)
+	over.add_theme_constant_override("v_separation", 6)
+	for pair: Array in [["hood", "Hood"], ["pauldron", "Pauldron"], ["belts", "Belts"], ["bracers", "Bracers"], ["kneepads", "Knee guards"]]:
+		var b := _button(pair[1], false)
+		b.custom_minimum_size = Vector2(84.0, 32.0)
+		b.toggle_mode = true
+		b.pressed.connect(_choose.bind(pair[0], -1))
+		over.add_child(b)
+		swatches[pair[0]] = [b]
+	rows.add_child(over)
 	_stand()
 	return all
 
-func _choose(which: int, k: int) -> void:
-	# (The cloth's byte is the dye and which outfit it is on: `TerrainFigure.CHOICES`.)
-	var dyes := TerrainFigure.DYES.size()
-	if which == 9:
-		look[1] = k * dyes + look[1] % dyes
-	elif which == 1:
-		look[1] = (look[1] / dyes) * dyes + k
+var facing := 0.35
+
+## One thing chosen: the `k`th of its row, or for a thing worn over the rest (`k` under 0), on if off and off if on.
+func _choose(what: String, k: int) -> void:
+	if k < 0:
+		chosen[what] = 1 - int(chosen[what])
 	else:
-		look[which] = k
+		chosen[what] = k
+		if what == "body" and int(chosen["hair"]) != TerrainFigure.HAIR_NONE:
+			chosen["hair"] = k # each body with the hair it comes with, until they say otherwise
 	_stand()
 
 ## Stands the figure up as chosen, and marks what is chosen.
@@ -254,22 +282,23 @@ func _stand() -> void:
 	if stood != null:
 		stage.remove_child(stood)
 		stood.queue_free()
-	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), look)
-	stood.rotation.y = PI + 0.35 # (a figure faces away as made)
+	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(chosen))
+	stood.rotation.y = PI + facing # (a figure faces away as made)
 	stage.add_child(stood)
-	for which: int in swatches:
-		for k in swatches[which].size():
-			var b: Button = swatches[which][k]
-			var dyes := TerrainFigure.DYES.size()
-			var on: bool = look[which] == (k + 1 if which == 0 else k) if which in [0, 2, 3] else (look[1] / dyes == k if which == 9 else look[1] % dyes == k)
-			if which == 0 or which == 9:
-				b.add_theme_stylebox_override("normal", _box(FIELD, GOLD if on else LINE))
-			else:
+	for what: String in swatches:
+		for k in swatches[what].size():
+			var b: Button = swatches[what][k]
+			var on: bool = int(chosen[what]) == (1 if swatches[what].size() == 1 else k)
+			if b.has_meta("colour"):
 				for state in ["normal", "hover", "pressed"]:
 					var box := _box(b.get_meta("colour"), GOLD if on else LINE)
 					box.set_border_width_all(2 if on else 1)
 					b.add_theme_stylebox_override(state, box)
 				b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), INK))
+			else:
+				b.set_pressed_no_signal(false)
+				for state in ["normal", "hover"]:
+					b.add_theme_stylebox_override(state, _box(FIELD if state == "normal" else FIELD.lightened(0.06), GOLD if on else LINE))
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if about != null and about.visible and event.is_action_pressed("ui_cancel"):
@@ -320,7 +349,7 @@ func _start(to: String) -> void:
 	if called != null:
 		_save_me()
 		game.me_name = _name()
-		game.me_look = look
+		game.me_look = TerrainFigure.pack(chosen)
 	var tree := get_tree()
 	tree.root.add_child(game)
 	tree.current_scene = game

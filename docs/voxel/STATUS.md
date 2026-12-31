@@ -684,6 +684,21 @@ those who chose nothing. The cloth's byte of a look now says both (the dye, once
 `TerrainFigure.CHOICES`), so a client from before sees a ranger as a peasant in the same dye, and the server
 is unchanged. Under the hood no hair is drawn. A ranger is about 39,000 triangles with the body under it.
 
+**Clothes in pieces, and nobody a kind of person (2026-12-31).** There are no classes here and will be none: what
+somebody can do is what they have learned (`craft.rs`), and what they wear says nothing of it. So the two
+outfits are no longer chosen whole. Each is taken apart into the pack's own pieces (`models/people/README.md`)
+and a look is any top with either arms (sleeved or bare), any legs, any feet, three weaves of cloth, a dye for
+the top and another for the legs (8 each), and over them a hood, a pauldron, belts, bracers and knee guards,
+each worn or not; with 8 skins, hair cut short, worn long or none on either body, and 8 colours of hair. That
+is some millions of looks out of the same four bytes (`TerrainFigure.pack`, `unpack`; the server and the wire
+are unchanged, so a look chosen before reads as somebody else, and the first screen asks again). The first
+screen has the choices beside the figure, "Turn round" and "Somebody else" (a look at random, which is also
+what a new player starts from); whoever chose nothing is somebody out of their colour (`anybody`). Seen: every
+piece on both bodies, each hair on each body from four sides, six people at random; `check_terrain.gd` and
+`check_together.sh` pass. Not seen: the first screen in a window smaller than 1280x720, where the choices
+are as tall as the screen. Not done: a kept look from before is not carried over; no more kinds of clothing
+than the free pack's two (more would be pieces of another pack on the same bones).
+
 **Looked for more of the frame, and what was not there (2026-12-30).** All switched back and forth within one
 run at 1920x1080, sync off, a frame about 14.3 ms. A frame with nothing in it at all (no game, no 3D, no
 HUD) is 3.9 ms here, so the picture is about 10.5. Triangles are not what costs: the small plants and grass

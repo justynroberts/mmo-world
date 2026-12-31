@@ -15,11 +15,13 @@ The person drawn on those bones is Quaternius' too, both CC0 1.0, both made for 
 
 - `male.glb`, `female.glb`: **Universal Base Characters** (Standard), `Exports/Godot - UE/`, unchanged: a man
   and a woman with eyes, brows and hair. <https://quaternius.itch.io/universal-base-characters>
-- `Male_Ranger.gltf`, `Female_Ranger.gltf`, their `.bin` and `T_Ranger_*.png`: the same pack's ranger outfit
-  (hood, pauldron, bracers), likewise.
-- `Male_Peasant.gltf`, `Female_Peasant.gltf`, their `.bin` and `T_Peasant_*.png`: **Modular Character Outfits - Fantasy** (Standard), the
-  peasant's outfit and its cloth in three colours; the pictures made 2048 across from 4096.
+- `Male_*`, `Female_*` (`.gltf` and `.bin`), `T_Peasant_*.png`, `T_Ranger_*.png`: **Modular Character Outfits -
+  Fantasy** (Standard), `Exports/glTF (Godot-Unreal)/Modular Parts/`, unchanged: its two outfits as the pieces they
+  are made of (top, sleeves, legs, feet; hood, pauldron, belts, bracers, knee guards), each for the man and for the
+  woman, and each outfit's cloth in three weaves; the pictures made 2048 across from 4096. The pack's
+  `*_Ranger_Arms` (bare arms, which the body has) are left out.
   <https://quaternius.itch.io/modular-character-outfits-fantasy>
 
 `godot/scripts/terrain_figure.gd` stands the mannequin's bones up, gives them the man's proportions, hangs him
-and his clothes on them, tints cloth, skin and hair, and chooses the clip. The mannequin itself is not drawn.
+and whichever pieces he wears on them (any top with any legs: nobody is a kind of person), dyes cloth, skin and
+hair, and chooses the clip. The mannequin itself is not drawn.
