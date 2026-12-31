@@ -408,6 +408,9 @@ func _face_from(photo: String) -> void:
 					least = off
 					best = k
 			chosen[pair[0]] = best
+		# And the head's shape nearest theirs.
+		if told.has("face") and int(told["face"]) < TerrainFigure.FACE_SHAPES.size():
+			chosen["face"] = int(told["face"])
 	close = true
 	_stand()
 

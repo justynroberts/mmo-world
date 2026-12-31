@@ -61,6 +61,33 @@ def tri_draw(src_img, src, dst, out, weight=None, into=None):
     out[y0:y1, x0:x1][take] = piece[take]
 
 
+SHAPES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_shapes.json")
+
+
+def build(at):
+    """How a face is made, from its marks: widths and lengths against each other, so its size and how far off it
+    was do not come into it."""
+    far = lambda a, b: float(np.linalg.norm(at[a] - at[b]))
+    high, cheeks = far(10, 152), far(234, 454)
+    return [cheeks / high, far(172, 397) / cheeks, far(58, 288) / cheeks, far(48, 278) / cheeks, far(168, 2) / high,
+            far(61, 291) / cheeks, far(17, 152) / high, far(133, 362) / far(33, 263), far(10, 168) / high]
+
+
+def shapes(head_dir):
+    """Once, when the head's shapes change: how each of them is made, for a photograph to be set against."""
+    made = []
+    for n in range(64):
+        path = os.path.join(head_dir, "shape_%d.png" % n)
+        if not os.path.exists(path):
+            break
+        at = marks(cv2.imread(path))
+        if at is None:
+            sys.exit("no face found in " + path)
+        made.append(build(at))
+    json.dump(made, open(SHAPES, "w"))
+    print("shapes:", len(made))
+
+
 def layout(head_dir):
     head = cv2.imread(os.path.join(head_dir, "head.png"))
     at = marks(head)
@@ -166,12 +193,20 @@ def patch(photo_path, out_path):
         light = iris.sum(1)
         iris = iris[(light > np.percentile(light, 25)) & (light < np.percentile(light, 85))]
         said["eyes"] = [float(v) / 255.0 for v in iris.mean(0)[::-1]]
+    # And which of the head's shapes theirs is nearest (each measure counted by how much the shapes differ in it).
+    if os.path.exists(SHAPES):
+        made = np.array(json.load(open(SHAPES)))
+        apart = (made - np.array(build(all_marks))) / np.maximum(made.std(0), 1e-4)
+        said["face"] = int(np.argmin((apart ** 2).sum(1)))
+        said["face_off"] = [round(float(v), 2) for v in np.sqrt((apart ** 2).mean(1))]
     json.dump(said, open(os.path.splitext(out_path)[0] + ".json", "w"))
     print("face written:", out_path)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--layout":
+    if len(sys.argv) == 3 and sys.argv[1] == "--shapes":
+        shapes(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--layout":
         layout(sys.argv[2])
     elif len(sys.argv) == 3:
         patch(sys.argv[1], sys.argv[2])

@@ -223,6 +223,11 @@ whole. The server keeps it only while they are in: it is sent again on joining. 
 a packet. Not tried: the camera itself (tried with a still standing for it: the game has not asked this Mac for
 the camera yet), two real clients seeing each other's faces (the test has two clients over a lossy link).
 
+**The head's shape from the photograph** (2026-12-31). `face_head.gd -- DIR shapes` draws the head in each of the
+eight shapes a face can be chosen in, `face_from_photo.py --shapes DIR` measures them (`scripts/face_shapes.json`:
+nine widths and lengths against each other), and a photograph is given the nearest (`face` in its sidecar, which
+the setup screen takes with the skin and eyes). A coarse likeness: one of eight, and a smile throws it off.
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H
