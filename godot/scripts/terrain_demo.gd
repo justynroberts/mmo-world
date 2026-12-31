@@ -258,6 +258,7 @@ var frame_began := 0              # when this frame's script began (`_spare`)
 var frame_no := 0
 var credits: Control              # who made what is seen and heard: F2
 var hud: TerrainHud
+var land_kinds: ImageTexture      # the country's kinds of ground from above: heath on the moor
 var chart: TerrainMap             # the map, over the whole screen: M
 var chart_small: TerrainMap       # and the corner of the screen it is always in
 var chart_held := false           # the mouse was taken when the map was opened, and is taken again when it shuts
@@ -1484,6 +1485,11 @@ func _make_help() -> void:
 	hud = TerrainHud.new()
 	layer.add_child(hud)
 	if terrain.is_country():
+		# What kind of ground the country is where, for the shaders: heath on the moor.
+		var kinds := Image.create_from_data(512, 512, false, Image.FORMAT_R8, terrain.land_map(512))
+		land_kinds = ImageTexture.create_from_image(kinds)
+		RenderingServer.global_shader_parameter_set("land_map", land_kinds)
+		RenderingServer.global_shader_parameter_set("land_size", COUNTRY)
 		# The map of the country: in the corner always, and over the whole screen on M. The whole country is
 		# drawn once, on other threads; the ground in view is drawn finer as it is looked at (`_charts`).
 		chart_small = TerrainMap.new(true)

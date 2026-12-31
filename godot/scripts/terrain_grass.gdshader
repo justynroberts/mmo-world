@@ -21,6 +21,7 @@ uniform float fade_to = 60.0;   // to here, so the grass has no edge
 global uniform sampler2D noise_map : repeat_enable, filter_linear;
 
 #include "terrain_canopy.gdshaderinc"
+#include "terrain_land.gdshaderinc"
 #define HAS_NOISE_MAP
 #include "terrain_cloud.gdshaderinc"
 varying float under_cloud;
@@ -28,6 +29,7 @@ varying float up;
 varying float side;
 varying float far;
 varying vec4 kind;
+varying float heath;
 varying float shaded;
 varying float by_rock;
 
@@ -51,8 +53,10 @@ void vertex() {
 	if (stalk && (COLOR.r < 0.72 || far > 30.0)) {
 		shrink = 0.0;
 	}
+	// On the moor it is heath that grows: low, and not grass.
+	heath = smoothstep(0.3, 0.62, moor_at(root.xz) + (stand - 0.5) * 0.5);
 	if (!stalk) {
-		shrink *= tallness;
+		shrink *= tallness * mix(1.0, 0.6, heath);
 	}
 	// Little grows in the shade of trees: under a crown most tufts are gone and the rest are short.
 	shaded = canopy(root.xz);
@@ -88,6 +92,13 @@ void fragment() {
 	c = mix(c, straw_colour * (0.65 + 0.4 * up), max(dry * 0.62, smoothstep(0.8, 1.0, up) * kind.g * 0.25));
 	if (stalk) {
 		c = straw_colour * mix(0.55, 0.95, up);
+	}
+	if (heath > 0.0) {
+		// Heather: wiry brown stems, and about half the tufts in purple bloom at their tips.
+		vec3 ling = mix(vec3(0.085, 0.07, 0.04), vec3(0.17, 0.115, 0.07), up) * (0.8 + 0.4 * kind.a);
+		float bloom = step(0.45, fract(kind.r * 5.7)) * smoothstep(0.45, 0.9, up);
+		ling = mix(ling, vec3(0.33, 0.12, 0.28) * (0.75 + 0.5 * kind.a), bloom);
+		c = mix(c, ling, heath * 0.92);
 	}
 	// The fold down the middle of the leaf, seen close to.
 	// Veins along it, and flecks where it has weathered.

@@ -301,7 +301,10 @@ impl TerrainWorld {
                 let (dx, dz) = ((at(ci + 1, cj) - at(ci - 1, cj)) / (2.0 * step), (at(ci, cj + 1) - at(ci, cj - 1)) / (2.0 * step));
                 normals.push(if lake.is_some() { Vector3::new(0.0, 1.0, 0.0) } else { Vector3::new(-dx, 1.0, -dz).normalized() });
                 // Under the sea it is all sand; steep ground shows its rock from afar sooner than close to.
-                let m = if h < terrain::land::SEA { SAND } else { l.cover(x, y, h, (dx * dx + dz * dz).sqrt() * 1.25) };
+                // A cliff is narrower than these squares are wide: how steep the ground is just here counts too, or a
+                // sea cliff far off was a pale ramp of turf running down into sand.
+                let here = if h > terrain::land::SEA { (l.height(x + 3.0, y) - h).abs().max((l.height(x, y + 3.0) - h).abs()) / 3.0 } else { 0.0 };
+                let m = if h < terrain::land::SEA { SAND } else { l.cover(x, y, h, ((dx * dx + dz * dz).sqrt() * 1.25).max(here)) };
                 // Water wide enough to be seen from where this square is seen from.
                 let wet = lake.is_some()
                     || l.hydro().river(x, y).is_some_and(|r| r.far < (r.wide * 0.5).max(step * 0.45));
@@ -323,6 +326,13 @@ impl TerrainWorld {
         d.set("wets", &wets);
         d.set("indices", &indices);
         d
+    }
+
+    /// The whole country's kinds of ground from above, `n` dots each way, a byte a dot: how much of each is moor
+    /// (`terrain::land::Land::kinds`). Empty if this is no country.
+    #[func]
+    fn land_map(&self, n: i64) -> PackedByteArray {
+        self.w.land().map_or(PackedByteArray::new(), |l| PackedByteArray::from(l.kinds(n.clamp(8, 1024) as usize).as_slice()))
     }
 
     /// Asks for a map of a square of the country `span` across from (x0, z0), `n` dots each way, to be drawn on

@@ -276,6 +276,17 @@ impl Shape {
             + moor * 44.0
             + isle * (5.0 + 16.0 * noise(x / 130.0, y / 130.0, s + 546))
             + mount * (45.0 + peaks * 300.0 + spurs * 45.0 * (0.3 + peaks));
+        // Sea cliffs: along stretches of the north coast the land stands high to its very edge and falls to a
+        // narrow strand in bare rock, the edge broken into coves and points.
+        let (_, q) = self.frame(x, y);
+        let stretch = smooth(0.40, 0.58, noise(x / 1100.0 + 2.0, y / 1100.0, s + 580)) * smooth(0.0, -0.08, q);
+        let h = if stretch > 0.0 {
+            let edge = out + (noise(x / 45.0, y / 45.0, s + 581) - 0.5) * 0.006;
+            let cliff = stretch * (1.0 - smooth(0.9085, 0.912, edge)) * smooth(0.55, 0.86, out);
+            h + cliff * (30.0 + 40.0 * noise(x / 700.0, y / 700.0, s + 582))
+        } else {
+            h
+        };
         // Dunes: ridges of sand a few high, in rows.
         let h = if sandy > 0.01 { h + sandy * (ridges(x / 70.0, y / 70.0, s + 570) * 8.0 - 2.0) } else { h };
         h.clamp(4.0, TOP - 8.0)
@@ -290,6 +301,20 @@ impl Land {
         // Its edge is ragged: tongues of sand and of turf, not a line drawn across the country.
         let ragged = (noise(x / 70.0, y / 70.0, self.seed + 522) - 0.5) * 0.5 + (noise(x / 11.0, y / 11.0, self.seed + 523) - 0.5) * 0.24;
         shape.sandy(x, y, shape.out(x, y)) + ragged > 0.5 && self.mountain(x, y) < 0.2
+    }
+
+    /// The whole country's kinds of ground from above, `n` dots each way, a byte a dot, row by row: how much of
+    /// each is moor. For what draws the ground, which shows heath there.
+    pub fn kinds(&self, n: usize) -> Vec<u8> {
+        let step = self.size / n as f32;
+        (0..n * n)
+            .map(|k| {
+                let (x, y) = (((k % n) as f32 + 0.5) * step, ((k / n) as f32 + 0.5) * step);
+                // Only where there is turf for heath to be: not in the sea or up the mountains.
+                let turf = (self.height(x, y) > SEA + 2.0) as u8 as f32 * (1.0 - smooth(0.15, 0.4, self.mountain(x, y)));
+                (self.moor(x, y) * turf * 255.0) as u8
+            })
+            .collect()
     }
 
     /// How much of somewhere is moor, 0 to 1: open heath on a tableland, where no woods grow.
@@ -613,7 +638,8 @@ impl Land {
                         let p = [x, y, (key.2 * CHUNK + iz as i32) as f32 * v];
                         let mut d = (p[2] - h) / fall;
                         let depth = h - p[2];
-                        let mut m = if depth > 4.0 { ROCK } else if depth > 1.0 { SOIL } else { top };
+                        // Bare rock is rock all the way in: with earth a stride under it, every crag's face was earth.
+                        let mut m = if depth > 4.0 || top == ROCK { ROCK } else if depth > 1.0 { SOIL } else { top };
                         let mut tunnel = f32::MAX;
                         for cave in &caves {
                             for k in 0..3 {

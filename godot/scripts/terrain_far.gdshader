@@ -9,6 +9,7 @@ uniform vec3 centre = vec3(0.0);   // the player
 uniform float hole = 150.0;        // nothing of this is drawn nearer than that: the real ground is there
 uniform float sea = 48.0;
 uniform sampler2D mottle : repeat_enable, filter_linear_mipmap;
+#include "terrain_land.gdshaderinc"
 
 uniform vec3 haze_colour = vec3(0.6, 0.7, 0.8);
 uniform float haze_density = 0.001;
@@ -46,14 +47,25 @@ void fragment() {
 	float small = texture(mottle, world_pos.xz / 57.0).r;
 	float patch = clamp((big * 0.6 + small * 0.4 - 0.5) * 2.4 + 0.5, 0.0, 1.0);
 	vec3 grass = mix(vec3(0.045, 0.085, 0.012), vec3(0.135, 0.14, 0.03), patch);
+	// The moor is heath: brown and purple, not a green field.
+	float heath = smoothstep(0.3, 0.62, moor_at(world_pos.xz) + (small - 0.5) * 0.5);
+	grass = mix(grass, mix(vec3(0.052, 0.04, 0.024), vec3(0.075, 0.036, 0.06), patch), heath * 0.9);
 	vec3 rock = mix(vec3(0.085, 0.078, 0.07), vec3(0.16, 0.148, 0.132), small); // (half again as bright, bare slopes were snow patches on a green hill)
 	vec3 sand = mix(vec3(0.27, 0.225, 0.15), vec3(0.37, 0.32, 0.22), patch) * mix(0.8, 1.1, small); // (brighter, a bank out in a lake was a white slab through the haze)
 	vec3 soil = vec3(0.13, 0.09, 0.05);
 	vec4 w = COLOR / max(COLOR.r + COLOR.g + COLOR.b + COLOR.a, 0.001);
 	vec3 colour = grass * w.r + soil * w.g + rock * w.b + sand * w.a;
+	// A face too steep to hold anything is rock, whatever lies at its top and its foot: these squares are wider
+	// than a sea cliff, and one drawn from the turf above to the sand below was a pale ramp.
+	vec3 lie = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
+	float crag = smoothstep(0.3, 0.5, 1.0 - abs(lie.y)) * step(sea + 1.0, world_pos.y);
+	colour = mix(colour, rock, crag);
+	// And it is lit as the wall it is, not as the slope its corners make of it.
+	vec3 wall = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	NORMAL = normalize(mix(NORMAL, wall * sign(dot(wall, VIEW)), crag));
 	// Woods, from far off: darker, and broken into crowns.
 	float crowns = texture(mottle, world_pos.xz / 23.0).r;
-	float wood = smoothstep(0.25, 0.6, wooded + (crowns - 0.5) * 0.5) * w.r;
+	float wood = smoothstep(0.25, 0.6, wooded + (crowns - 0.5) * 0.5) * w.r * (1.0 - crag);
 	colour = mix(colour, mix(vec3(0.022, 0.05, 0.016), vec3(0.05, 0.085, 0.02), crowns), wood * 0.9);
 	// The highest ground is bare and pale.
 	colour = mix(colour, vec3(0.30, 0.29, 0.27), smoothstep(sea + 250.0, sea + 330.0, world_pos.y + (small - 0.5) * 40.0) * 0.7);

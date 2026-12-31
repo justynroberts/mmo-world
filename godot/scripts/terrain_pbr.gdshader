@@ -61,6 +61,7 @@ uniform float seam = 0.18; // how much height decides a join between materials; 
 
 #include "terrain_canopy.gdshaderinc"
 #include "terrain_shore.gdshaderinc"
+#include "terrain_land.gdshaderinc"
 uniform vec4 ore_show = vec4(0.0); // for looking at ore without finding a seam: so much of each in all the rock
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -262,6 +263,13 @@ void fragment() {
 	if (stones > LEAST) { both(stones_colour, stones_normal, stones_orh, stones_span, world_pos, px, py, side, n, off, c4, b4, o4); c4 *= stones_tint; }
 	// Standing grass seen from far off is a colour of its own, lusher and drier in patches, and the blades near to match it.
 	vec3 field = mix(meadow, meadow_dry, smoothstep(0.35, 0.7, noise(world_pos.xz * 0.045 + 5.0) * 0.6 + m * 0.4));
+	// On the moor it is heath: dark and brown, in bloom in patches, and never a green field from far off.
+	float heath = smoothstep(0.3, 0.62, moor_at(world_pos.xz) + (noise(world_pos.xz * 0.06 + 9.0) - 0.5) * 0.5);
+	if (heath > 0.0) {
+		vec3 heather = mix(vec3(0.115, 0.088, 0.05), vec3(0.155, 0.075, 0.125), smoothstep(0.38, 0.68, noise(world_pos.xz * 0.09 + 21.0)));
+		field = mix(field, heather, heath * 0.88);
+		c0 = mix(c0, dot(c0, vec3(0.34)) * vec3(1.3, 0.95, 0.72), heath * 0.75);
+	}
 	c0 = mix(c0, field * (0.7 + 0.6 * o0.b), mix(0.3, 0.88, smoothstep(6.0, 60.0, away)));
 	// Underfoot it is a mat of blades and the dark between them, not a green felt: the photograph's own relief
 	// taken further, its hollows near black.

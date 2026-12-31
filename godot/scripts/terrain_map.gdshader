@@ -18,6 +18,7 @@ uniform float world = 16384.0;
 uniform float sea = 48.0;
 uniform float ready = 0.0;            // nothing drawn yet: a blank sheet
 uniform float edge = 0.0;             // a small sheet (the corner map) is ruled round
+#include "terrain_land.gdshaderinc"
 
 float near_share(vec2 w) {
 	vec2 t = (w - near_rect.xy) / max(near_rect.z, 1.0);
@@ -76,6 +77,8 @@ void fragment() {
 	col = mix(col, vec3(0.76, 0.66, 0.48), smoothstep(90.0, 170.0, up));
 	col = mix(col, vec3(0.70, 0.64, 0.57), smoothstep(170.0, 250.0, up));
 	col = mix(col, vec3(0.93, 0.93, 0.91), smoothstep(250.0, 350.0, up));
+	// Moor: heath, the colour of no other ground.
+	col = mix(col, vec3(0.66, 0.55, 0.56), moor_at(w) * 0.7 * (1.0 - smoothstep(170.0, 250.0, up)));
 	col = mix(col, vec3(0.40, 0.53, 0.34), lk.b * 0.8);
 	col = mix(col, mix(vec3(0.66, 0.64, 0.61), col, 0.35), lk.r);
 	col = mix(col, vec3(0.88, 0.82, 0.64), lk.g);
