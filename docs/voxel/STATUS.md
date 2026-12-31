@@ -688,16 +688,28 @@ is unchanged. Under the hood no hair is drawn. A ranger is about 39,000 triangle
 somebody can do is what they have learned (`craft.rs`), and what they wear says nothing of it. So the two
 outfits are no longer chosen whole. Each is taken apart into the pack's own pieces (`models/people/README.md`)
 and a look is any top with either arms (sleeved or bare), any legs, any feet, three weaves of cloth, a dye for
-the top and another for the legs (8 each), and over them a hood, a pauldron, belts, bracers and knee guards,
-each worn or not; with 8 skins, hair cut short, worn long or none on either body, and 8 colours of hair. That
-is some millions of looks out of the same four bytes (`TerrainFigure.pack`, `unpack`; the server and the wire
-are unchanged, so a look chosen before reads as somebody else, and the first screen asks again). The first
-screen has the choices beside the figure, "Turn round" and "Somebody else" (a look at random, which is also
-what a new player starts from); whoever chose nothing is somebody out of their colour (`anybody`). Seen: every
-piece on both bodies, each hair on each body from four sides, six people at random; `check_terrain.gd` and
-`check_together.sh` pass. Not seen: the first screen in a window smaller than 1280x720, where the choices
-are as tall as the screen. Not done: a kept look from before is not carried over; no more kinds of clothing
-than the free pack's two (more would be pieces of another pack on the same bones).
+the top and another for the legs (8 each: undyed, woad blue, madder red, green, weld yellow, black, purple,
+bleached; strong ones, since a dye multiplies cloth that is pale or drab), and over them a hood, a pauldron,
+belts, bracers and knee guards, each worn or not.
+
+The person under them is chosen too, with what the free body has to give (it comes with no shapes for the face
+or the muscles and no other hair: those are in the maker's paid set): short, middling or tall (the whole figure,
+5% either way); slight, middling or sturdy (across, and the chest and arms by the spine's bone, undone at the
+neck); the head even, long or broad (the head's bone); 7 skins; eyes brown, blue, green or grey (the eye's
+picture with its brown painted over, made once: `_eye`); hair cut short, worn long, none, or tied up (the short
+hair with a knot on it, a ball on the head's bone) on either body, in 7 colours. No clip scales a bone, so the
+bones stay as set.
+
+All of it is one number in the same four bytes, a digit for each choice of that choice's own size
+(`TerrainFigure.pack`, `unpack`, `CHOICES`): 4,161,798,144 looks of the 4,294,967,295 four bytes hold, so one
+more of anything wants a fifth byte and with it a change to the wire and the server. The server and the wire
+are unchanged, so a look chosen before reads as somebody else, and the first screen asks again. The first
+screen has the choices beside the figure in two leaves (Person, Clothes), "Turn round" and "Somebody else" (a
+look at random, which is also what a new player starts from); whoever chose nothing is somebody out of their
+colour (`anybody`). Seen: every piece on both bodies, each hair on each body from the sides and behind, the
+three builds and heights side by side, heads and eyes close, the dyes on both bodies, people at random, the
+first screen at 1280x720 and 1920x1080. Not done: a kept look from before is not carried over; no more kinds of
+clothing, faces or hair than the free packs have; dyes are all there from the start, not made or found.
 
 **Looked for more of the frame, and what was not there (2026-12-30).** All switched back and forth within one
 run at 1920x1080, sync off, a frame about 14.3 ms. A frame with nothing in it at all (no game, no 3D, no

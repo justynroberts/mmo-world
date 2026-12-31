@@ -137,7 +137,7 @@ func _load_me() -> void:
 		kept_name = String(was.get("name", ""))
 		# (A look kept before clothes came in pieces meant something else by its bytes: they choose again.)
 		var l: Variant = was.get("look", [])
-		if l is Array and l.size() == 4 and int(was.get("pieces", 0)) == 1:
+		if l is Array and l.size() == 4 and int(was.get("pieces", 0)) == 2:
 			chosen = TerrainFigure.unpack(PackedByteArray(l))
 	if chosen.is_empty():
 		chosen = TerrainFigure.anybody(randi())
@@ -145,7 +145,7 @@ func _load_me() -> void:
 func _save_me() -> void:
 	var f := FileAccess.open(ME, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 1}))
+		f.store_string(JSON.stringify({"name": _name(), "look": Array(TerrainFigure.pack(chosen)), "pieces": 2}))
 		f.close()
 
 ## The name as it will be shown: no longer than the server takes, cut between letters.
@@ -215,57 +215,98 @@ func _who() -> Control:
 	air.environment.ambient_light_color = Color(0.72, 0.72, 0.76)
 	air.environment.ambient_light_energy = 0.8
 	stage.add_child(air)
-	var rows := GridContainer.new()
-	rows.columns = 2
-	rows.add_theme_constant_override("h_separation", 14)
-	rows.add_theme_constant_override("v_separation", 6)
-	all.add_child(rows)
-	# Each row: its name, what it chooses, and either the words to choose among or the colours.
+	# The choices in two leaves, the person and what they wear: one shown at a time, by the two words over them.
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 14)
+	right.custom_minimum_size = Vector2(450.0, 0.0)
+	all.add_child(right)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 18)
+	right.add_child(tabs)
 	var cloth := Color(0.5, 0.48, 0.4)
-	var named := [["Body", "body", ["Man", "Woman"]], ["Top", "top", ["Shirt", "Jerkin"]], ["Arms", "arms", ["Sleeved", "Bare"]],
-		["Legs", "legs", ["Loose", "Fitted"]], ["Feet", "feet", ["Laced boots", "High boots"]], ["Cloth", "weave", ["First", "Second", "Third"]],
-		["Top colour", "top_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())],
-		["Legs colour", "legs_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())],
-		["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c)],
-		["Hair", "hair", ["Short", "Long", "None"]],
-		["Hair colour", "hair_dye", TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.24, 0.17, 0.12) * c).clamp())]]
-	for row: Array in named:
-		rows.add_child(_label(row[0]))
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 6)
-		swatches[row[1]] = []
-		for k in row[2].size():
-			var b: Button
-			if row[2][k] is Color:
-				b = Button.new()
-				b.custom_minimum_size = Vector2(32.0, 32.0)
-				b.tooltip_text = "%s %d" % [row[0], k + 1]
-				b.set_meta("colour", row[2][k])
-			else:
-				b = _button(row[2][k], false)
-				b.custom_minimum_size = Vector2(84.0, 32.0)
-			b.pressed.connect(_choose.bind(row[1], k))
-			line.add_child(b)
-			swatches[row[1]].append(b)
-		rows.add_child(line)
+	var eyes := TerrainFigure.EYES.duplicate()
+	eyes[0] = Color(0.42, 0.25, 0.12)
+	var leaves := {"Person": [["Body", "body", ["Man", "Woman"]], ["Height", "height", ["Short", "Middling", "Tall"]],
+			["Build", "build", ["Slight", "Middling", "Sturdy"]], ["Head", "face", ["Even", "Long", "Broad"]],
+			["Skin", "skin", TerrainFigure.SKINS.map(func(c: Color) -> Color: return Color(0.86, 0.62, 0.5) * c)],
+			["Eyes", "eyes", eyes],
+			["Hair", "hair", ["Short", "Long", "None", "Tied up"]],
+			["Hair colour", "hair_dye", TerrainFigure.HAIRS.map(func(c: Color) -> Color: return (Color(0.36, 0.29, 0.25) * c).clamp())]],
+		"Clothes": [["Top", "top", ["Shirt", "Jerkin"]], ["Arms", "arms", ["Sleeved", "Bare"]],
+			["Legs", "legs", ["Loose", "Fitted"]], ["Feet", "feet", ["Laced boots", "High boots"]], ["Cloth", "weave", ["First", "Second", "Third"]],
+			["Top colour", "top_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())],
+			["Legs colour", "legs_dye", TerrainFigure.DYES.map(func(c: Color) -> Color: return (cloth * c).clamp())]]}
+	var rows: GridContainer
+	for leaf: String in leaves:
+		rows = GridContainer.new()
+		rows.columns = 2
+		rows.add_theme_constant_override("h_separation", 14)
+		rows.add_theme_constant_override("v_separation", 8)
+		rows.visible = leaf == "Person"
+		right.add_child(rows)
+		var tab := Button.new()
+		tab.text = leaf
+		tab.flat = true
+		tab.focus_mode = Control.FOCUS_ALL
+		tab.add_theme_font_size_override("font_size", 18)
+		tab.pressed.connect(_leaf.bind(leaf))
+		tabs.add_child(tab)
+		leafs[leaf] = [tab, rows]
+		for row: Array in leaves[leaf]:
+			rows.add_child(_label(row[0]))
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 6)
+			swatches[row[1]] = []
+			for k in row[2].size():
+				var b: Button
+				if row[2][k] is Color:
+					b = Button.new()
+					b.custom_minimum_size = Vector2(32.0, 32.0)
+					b.tooltip_text = "%s %d" % [row[0], k + 1]
+					b.set_meta("colour", row[2][k])
+				else:
+					b = _button(row[2][k], false)
+					b.custom_minimum_size = Vector2(80.0, 32.0)
+				b.pressed.connect(_choose.bind(row[1], k))
+				line.add_child(b)
+				swatches[row[1]].append(b)
+			rows.add_child(line)
 	# And what goes over the rest: each worn or not.
 	rows.add_child(_label("Worn over"))
 	var over := HFlowContainer.new()
-	over.custom_minimum_size = Vector2(300.0, 0.0)
+	over.custom_minimum_size = Vector2(330.0, 0.0)
 	over.add_theme_constant_override("h_separation", 6)
 	over.add_theme_constant_override("v_separation", 6)
 	for pair: Array in [["hood", "Hood"], ["pauldron", "Pauldron"], ["belts", "Belts"], ["bracers", "Bracers"], ["kneepads", "Knee guards"]]:
 		var b := _button(pair[1], false)
-		b.custom_minimum_size = Vector2(84.0, 32.0)
+		b.custom_minimum_size = Vector2(80.0, 32.0)
 		b.toggle_mode = true
 		b.pressed.connect(_choose.bind(pair[0], -1))
 		over.add_child(b)
 		swatches[pair[0]] = [b]
 	rows.add_child(over)
+	_leaf("Person")
 	_stand()
 	return all
 
 var facing := 0.35
+var leafs := {} # each leaf of choices: the word over it, and its rows
+
+## Shows one leaf of the choices, and marks its word.
+func _leaf(which: String) -> void:
+	for leaf: String in leafs:
+		var on := leaf == which
+		leafs[leaf][1].visible = on
+		var tab: Button = leafs[leaf][0]
+		var under := StyleBoxFlat.new()
+		under.bg_color = Color(0, 0, 0, 0)
+		under.border_color = GOLD if on else Color(0, 0, 0, 0)
+		under.border_width_bottom = 2
+		under.content_margin_bottom = 6.0
+		for state in ["normal", "hover", "pressed", "focus"]:
+			tab.add_theme_stylebox_override(state, under)
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			tab.add_theme_color_override(state, INK if on else DIM)
 
 ## One thing chosen: the `k`th of its row, or for a thing worn over the rest (`k` under 0), on if off and off if on.
 func _choose(what: String, k: int) -> void:
@@ -273,7 +314,7 @@ func _choose(what: String, k: int) -> void:
 		chosen[what] = 1 - int(chosen[what])
 	else:
 		chosen[what] = k
-		if what == "body" and int(chosen["hair"]) != TerrainFigure.HAIR_NONE:
+		if what == "body" and int(chosen["hair"]) < TerrainFigure.HAIR_NONE:
 			chosen["hair"] = k # each body with the hair it comes with, until they say otherwise
 	_stand()
 
