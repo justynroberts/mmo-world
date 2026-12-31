@@ -594,6 +594,14 @@ away at once any whose ground has dropped a hand or more. Seen over 24 frames of
 none left hanging, where before several were in every frame. Not looked at: plants buried by filling, and
 whether this was all of what the player saw (they spoke of water too, which beside a lake is now meant).
 
+**Turf's edge on dug ground (2026-12-31).** Beside a hole the turf ended in a hard line with square teeth.
+Not the materials (the grass share is smooth there, seen drawn as a colour): the rule that bares turf on a
+slope, which went from all to nothing over a narrow band of the normal, and dug or slumped ground has a
+lumpy one. `steep` in `terrain_pbr.gdshader` is now wider (0.18 to 0.46, was 0.24 to 0.36) with twice the
+raggedness; the edge wanders. Seen at one dig and one woodland view. Not looked at: mountainsides, where the
+same rule decides how far up the grass goes, and whether the grass blades (laid by another rule) still end
+where the turf does.
+
 **Far land goes into a storm's cloud (2026-12-30).** In heavy rain a far range stood pale and whole, with a hard
 edge, against the dark deck of cloud behind it. Its haze now takes the colour of the sky behind it by how
 overcast it is (`terrain_far.gdshader` `behind`): the range darkens into the cloud toward its top. A thin

@@ -187,7 +187,8 @@ void fragment() {
 	w *= 1.0 + (vec4(m, 1.0 - m, fine, 1.0 - fine) - 0.5) * 0.9;
 	// Grass does not hold on steep ground or under an overhang: it gives way to stony earth, then rock.
 	float ragged = noise(world_pos.xz * 0.8 + world_pos.y * 0.5) * 0.5 + noise(world_pos.xz * 3.7 + world_pos.y * 2.1) * 0.3 + fine * 0.2;
-	float steep = smoothstep(0.24, 0.36, 1.0 - n.y + (ragged - 0.5) * 0.24);
+	// Wide and ragged: narrower, the turf's edge on dug or slumped ground followed the mesh's own triangles.
+	float steep = smoothstep(0.18, 0.46, 1.0 - n.y + (ragged - 0.5) * 0.5);
 	float slip = w.r * steep;
 	float stones = slip * (1.0 - smoothstep(0.45, 0.9, steep)) + w.g * smoothstep(0.42, 0.62, m) * 0.8;
 	// To rock only where the ground there is rock: a cliff's turf ends on its stone, but the lip of a hole dug in
