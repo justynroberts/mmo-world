@@ -237,7 +237,7 @@ fn who_comes_back_is_as_they_left() {
         assert_eq!((s.bag_of(a).unwrap(), s.kit_of(a).unwrap()), (bag, kit), "{when}");
         assert_eq!(all[0].client.kit, kit, "{when}: not told what they know");
         assert_eq!(all[0].client.bag[TIMBER as usize], 6, "{when}: not told what they carry");
-        assert_eq!((s.bag_of(other).unwrap(), s.kit_of(other).unwrap()), (terrain::bag::starting(), Default::default()), "{when}");
+        assert_eq!((s.bag_of(other).unwrap(), s.kit_of(other).unwrap()), (terrain::bag::starting(), terrain::craft::Kit::newcomer()), "{when}");
         for p in &mut all {
             p.client.leave();
         }
@@ -331,7 +331,7 @@ fn what_is_made_is_known_and_taught() {
     };
     // Knowing nothing, asking makes nothing.
     make(&mut s, &mut all, 0);
-    assert_eq!(s.kit_of(a).unwrap(), Default::default());
+    assert_eq!(s.kit_of(a).unwrap(), terrain::craft::Kit::newcomer());
     s.give(a, WOOD, 6.0);
     s.give(a, ROCK, 24.0);
     go(&mut s, &mut all, 40);
@@ -349,7 +349,7 @@ fn what_is_made_is_known_and_taught() {
     assert_eq!(all[0].client.bag[WOOD as usize], 2);
     // The one beside them made nothing and carries nothing, and knows all three for having watched.
     let theirs = s.kit_of(b).unwrap();
-    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0; 4], "{theirs:?}");
+    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0, 0, 0, terrain::craft::LASTS[terrain::craft::BRICK_MOULD]], "{theirs:?}");
     assert_eq!(all[1].client.kit, theirs);
 
     // Bricks are laid as a block on the grid, out of the bag, and it is brick that then stands there: for both.

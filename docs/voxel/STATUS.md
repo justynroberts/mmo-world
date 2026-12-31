@@ -260,6 +260,16 @@ frames it takes (`batch`, `SLIDE_MS` a frame) and shown in one (`_mesh_some`), a
 been (`_settle`). Not seen in a run by me: the checks pass, the cause is as read from the code. A dig across
 several chunks still shows the nearest at once and the rest a frame or two later (`_edited`).
 
+**Building from the first, and a castle** (2026-12-31, after the ship: not on the server yet). Nobody could
+build with blocks without first carrying 60 of soil and felling a tree for a mould, and nothing said so. Now
+brick making is known by whoever carries soil, which is everybody, and a first mould comes with it
+(`Kit::discover`, `Kit::newcomer`); a pressing gives 8 bricks for 4 of soil. A newcomer in a window: B, Tab, 6,
+Tab, 0, E and clicks laid bricks. F9, or the Castle button in build mode, raises a castle of brick ahead of the
+player with its gate towards them (`_castle`, `_raise`): curtain wall with a walk and battlements, four corner
+towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, its floor the ground at the
+gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
+ground higher than the gate inside it is left standing in the yard.
+
 **Shipped** (2026-12-31, 22:28 UTC). `0cbafd1f` is GitHub's main, the server at voxel.apps.fintonlabs.com:7777
 (protocol 7; its image scanned with nothing that has a fix) and the release `voxel-20261231.2226` (Mac signed
 and notarised, Windows unsigned). A guest joined it from the game and reached play with seven recipes. The

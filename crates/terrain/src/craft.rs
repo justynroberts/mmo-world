@@ -35,7 +35,7 @@ pub const KNOWN_HOW: [&str; KNOWN] = [
     "carry 20 of rock",
     "saw timber and cut bricks",
     "know tool making, and carry 3 of bronze with coal to smelt it",
-    "dig soil until you carry 60 of it",
+    "carry soil",
 ];
 
 /// What a recipe makes: so much of a material to build with, into the bag, or a tool.
@@ -65,7 +65,7 @@ pub const RECIPES: [Recipe; 7] = [
     Recipe { name: "bronze pick", makes: Makes::Tool(BRONZE_PICK), needs: &[(BRONZE, 5.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "digs nearly twice as fast", with: None },
     Recipe { name: "bronze axe", makes: Makes::Tool(BRONZE_AXE), needs: &[(BRONZE, 4.0), (COAL, 2.0), (WOOD, 2.0)], knows: BRONZEWORK, what: "fells a tree in a third of the blows", with: None },
     // (At the end: which recipe is asked for travels as its place here, and what was ever made is kept by it.)
-    Recipe { name: "earth bricks", makes: Makes::Stuff(BRICK, 4.0), needs: &[(SOIL, 4.0)], knows: EARTHWORK, what: "soil pressed in a mould and dried to blocks, laid as stone ones are", with: Some(BRICK_MOULD) },
+    Recipe { name: "earth bricks", makes: Makes::Stuff(BRICK, 8.0), needs: &[(SOIL, 4.0)], knows: EARTHWORK, what: "soil pressed in a mould and dried to blocks, laid as stone ones are", with: Some(BRICK_MOULD) },
     Recipe { name: "brick mould", makes: Makes::Tool(BRICK_MOULD), needs: &[(WOOD, 2.0)], knows: EARTHWORK, what: "a wooden frame: presses soil into bricks, forty times", with: None },
 ];
 
@@ -193,6 +193,13 @@ pub enum Why {
 }
 
 impl Kit {
+    /// As anybody is who has just come, with what everybody begins carrying.
+    pub fn newcomer() -> Kit {
+        let mut kit = Kit::default();
+        kit.discover(&crate::bag::starting());
+        kit
+    }
+
     pub fn knows(&self, what: u8) -> bool {
         self.known >> what & 1 == 1
     }
@@ -208,8 +215,12 @@ impl Kit {
         if has(ROCK) >= 20.0 {
             now |= 1 << STONECUT;
         }
-        // (More than anybody begins with: it comes of digging.)
-        if has(SOIL) >= 60.0 {
+        // Anybody with soil can press it into bricks, and so everybody from the first: building is not kept
+        // behind anything. Who learns it has a mould with it, the first being nobody's to find a tree for.
+        if has(SOIL) >= 1.0 {
+            if now >> EARTHWORK & 1 == 0 && self.made[BRICK_MOULD] == 0 {
+                self.made[BRICK_MOULD] = LASTS[BRICK_MOULD];
+            }
             now |= 1 << EARTHWORK;
         }
         if ever(SAW_TIMBER) && ever(CUT_BRICKS) {
@@ -475,17 +486,21 @@ mod tests {
         assert!(!kept(post, [100.0, 100.0, 14.0], 1.5) && !kept(post, [109.0, 100.0, 20.0], 1.5));
         // made by who knows how, bought only by the trader, and never twice.
         let mut bag: Bag = [0.0; MATERIALS];
-        // (Brick making comes of carrying soil, and earth bricks of knowing it.)
-        bag[SOIL as usize] = 40.0;
-        assert_eq!(kit.discover(&bag), 0);
+        // Brick making comes of carrying soil, and a mould with it: so anybody can press bricks from the first.
         bag[SOIL as usize] = 60.0;
         assert_eq!(kit.discover(&bag), 1 << EARTHWORK);
-        // They are pressed in a mould, which is made of wood and is the worse for each pressing.
+        assert_eq!(kit.made[BRICK_MOULD], LASTS[BRICK_MOULD]);
+        assert_eq!(kit.make(&mut bag, 5), Ok(()));
+        // The mould is the worse for each pressing; worn out, another is made of wood.
+        kit.made[BRICK_MOULD] = 0;
         assert_eq!(kit.make(&mut bag, 5), Err(Why::Wants(BRICK_MOULD)));
+        assert_eq!(kit.discover(&bag), 0);
+        assert_eq!(kit.made[BRICK_MOULD], 0);
         bag[WOOD as usize] = 2.0;
         assert_eq!(kit.make(&mut bag, 6), Ok(()));
-        assert_eq!(kit.make(&mut bag, 5), Ok(()));
-        assert_eq!((bag[SOIL as usize], bag[BRICK as usize], kit.made[BRICK_MOULD]), (56.0, 4.0, LASTS[BRICK_MOULD] - 1));
+        let newcomer = Kit::newcomer();
+        assert!(newcomer.knows(EARTHWORK) && newcomer.can(&crate::bag::starting(), 5).is_ok());
+        assert_eq!((bag[SOIL as usize], bag[BRICK as usize], kit.made[BRICK_MOULD]), (56.0, 8.0, LASTS[BRICK_MOULD]));
         // One kept when there were three things to make is read as it was.
         let old = Kit::from_bytes(&[5, 0, 0, 0, 7, 0, 3, 1, 2, 0, 0, 0]).unwrap();
         assert_eq!((old.made, old.known, old.ever, old.owns), ([5, 0, 7, 0], 3, 1, 2));

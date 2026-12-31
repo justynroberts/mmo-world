@@ -35,6 +35,7 @@ var knows: Array = []       # what there is to know: {name, known, how}
 var learned := ""           # what has just come to be known, said large for a while
 var learned_for := 0.0
 var words: Font
+var alone := true           # playing alone: a castle can be asked for
 var building := false       # the mode: going about, or working the ground
 var using := 0              # the tool in build mode: 0 pick, 1 lay, 2 flatten, 3 smooth
 var reach := 1.5            # how wide the tool works
@@ -66,6 +67,8 @@ func _modes(s: Vector2) -> void:
 	var all := [["Normal", "", "normal", not building], ["Build", "B", "build", building]]
 	if building:
 		all.append_array([["Pick", "", "dig", using == 0], ["Lay", "E", "lay", using == 1], ["Flatten", "Q", "flatten", using == 2], ["Smooth", "Z", "smooth", using == 3]])
+		if alone:
+			all.append(["Castle", "F9", "castle", false])
 	# (Laid out once to find how wide, then drawn.)
 	var wide := 0.0
 	for b: Array in all:

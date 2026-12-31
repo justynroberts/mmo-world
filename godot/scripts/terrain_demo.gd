@@ -3186,6 +3186,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_hud_button("smooth")
 			KEY_E when building:
 				_hud_button("lay")
+			KEY_F9:
+				_hud_button("castle")
 			KEY_J when not online: # boulders are not shared yet
 				throw_boulder(_eye() + _look() * 1.2, _look() * THROW + vel, randf_range(0.3, 0.65))
 				body.act(TerrainFigure.THROW)
@@ -3362,6 +3364,8 @@ func _hud_button(what: String) -> void:
 			using = DIG if using == FLATTEN else FLATTEN
 		"smooth":
 			using = DIG if using == SMOOTH else SMOOTH
+		"castle":
+			_castle()
 	if what != "normal":
 		building = true
 	act_wait = maxf(act_wait, 0.25)
@@ -3407,6 +3411,114 @@ func _aim() -> void:
 		material.set_shader_parameter("aim_flat", flat)
 
 var aimed := Vector4.ZERO
+
+# ---- a castle ----
+
+## A castle of brick is raised ahead of whoever asks, its gate towards them: a square of curtain wall with a
+## walk along the top, a tower at each corner and a keep inside, laid block by block on the grid that blocks
+## are laid on by hand, lowest first, a few a frame. A gift: it takes nothing from the bag. Alone only (in a
+## world a server keeps, the server lays what is laid).
+const CASTLE_HALF := 10          # from its middle to the outer face of the wall, in blocks
+const CASTLE_A_FRAME := 48       # blocks laid a frame
+var raising: Array[Vector3] = [] # the middles of the blocks still to lay
+var raised := 0                  # how many of them are laid
+
+func _castle() -> void:
+	if online:
+		dig_note = "A castle is raised only when playing alone, for now"
+		dig_note_for = 3.0
+		return
+	if not raising.is_empty():
+		return
+	var look := _look()
+	var ahead := Vector3(signf(look.x), 0.0, 0.0) if absf(look.x) > absf(look.z) else Vector3(0.0, 0.0, signf(look.z))
+	var across := Vector3(-ahead.z, 0.0, ahead.x)
+	var middle := (pos + ahead * (CASTLE_HALF + 8.0)).floor()
+	var high := pos.y + 60.0
+	# Its floor is the ground at the gate, so the way in is walked into; where the ground falls away from
+	# there the footing goes down to it, and where it rises the walls stand in it.
+	var gate := middle - ahead * CASTLE_HALF
+	var t: float = terrain.raycast(Vector3(gate.x + 0.5, high, gate.z + 0.5), Vector3.DOWN, 200.0)
+	if t < 0.0:
+		dig_note = "No ground ahead to build on"
+		dig_note_for = 2.5
+		return
+	middle.y = floorf(high - t)
+	if terrain.kept(middle, CASTLE_HALF * 2.5):
+		dig_note = "Too near the trader's ground for a castle"
+		dig_note_for = 2.5
+		return
+	# Each block by where it is from the middle: u towards the far side (the gate is at the near one), v
+	# across, k up from the ground (below it, a footing, for ground that falls away).
+	var r := CASTLE_HALF
+	var plan := {}
+	for u in range(-r, r + 1):
+		for v in range(-r, r + 1):
+			var out := maxi(absi(u), absi(v))
+			if out < r - 1:
+				continue
+			for k in range(-6, 6):
+				if u <= -r + 1 and absi(v) <= 1 and k >= 0 and k <= 3:
+					continue # the gateway
+				plan[Vector3i(u, k, v)] = true
+			if out == r and (u + v) % 2 == 0:
+				plan[Vector3i(u, 6, v)] = true # the battlements, along the outer edge of the walk
+	for corner: Vector2i in [Vector2i(-r, -r), Vector2i(-r, r), Vector2i(r, -r), Vector2i(r, r)]:
+		for du in range(-2, 3):
+			for dv in range(-2, 3):
+				var out := maxi(absi(du), absi(dv))
+				var at := Vector2i(corner.x + du, corner.y + dv)
+				if out == 2:
+					for k in range(-6, 10):
+						plan[Vector3i(at.x, k, at.y)] = true
+					if (du + dv) % 2 == 0:
+						plan[Vector3i(at.x, 10, at.y)] = true
+				else:
+					plan[Vector3i(at.x, 9, at.y)] = true # the floor at its top
+					for k in range(0, 9):
+						plan.erase(Vector3i(at.x, k, at.y)) # hollow, where the wall would have run through it
+	var keep := Vector2i(3, 0)
+	for du in range(-4, 5):
+		for dv in range(-4, 5):
+			var out := maxi(absi(du), absi(dv))
+			var at := Vector2i(keep.x + du, keep.y + dv)
+			if out < 4:
+				plan[Vector3i(at.x, 11, at.y)] = true # its roof
+				continue
+			for k in range(-6, 12):
+				var door := du == -4 and absi(dv) <= 1 and k >= 0 and k <= 2
+				var slit := (k == 5 or k == 6 or k == 8 or k == 9) and (dv == 0 or du == 0 or absi(dv) == 2 and absi(du) == 4 or absi(du) == 2 and absi(dv) == 4) and (k < 8 or dv == 0 or du == 0)
+				if not door and not slit:
+					plan[Vector3i(at.x, k, at.y)] = true
+			if (du + dv) % 2 == 0:
+				plan[Vector3i(at.x, 12, at.y)] = true
+	var all: Array = plan.keys()
+	all.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.y < b.y)
+	for b: Vector3i in all:
+		raising.append(middle + ahead * b.x + across * b.z + Vector3(0.5, b.y + 0.5, 0.5))
+	raised = 0
+	dig_note = "A castle is rising ahead: %d blocks" % raising.size()
+	dig_note_for = 4.0
+
+func _raise() -> void:
+	if raised >= raising.size():
+		if not raising.is_empty():
+			raising.clear()
+			dig_note = "The castle stands"
+			dig_note_for = 3.0
+		return
+	# Out of a bag filled for it, and the bag put back as it was.
+	var had: float = terrain.bag()[10]
+	terrain.bag_add(10, 100000.0)
+	var touched := {}
+	for i in mini(CASTLE_A_FRAME, raising.size() - raised):
+		for c: Vector3i in terrain.build(raising[raised], Vector3.ZERO, 1.5, 10, false):
+			touched[c] = true
+		raised += 1
+	terrain.bag_add(10, -1000000.0)
+	terrain.bag_add(10, had)
+	for c: Vector3i in touched:
+		_want(c)
 
 func _tools(delta: float) -> void:
 	_block_ghost()
@@ -3477,7 +3589,7 @@ func _tools(delta: float) -> void:
 			var off: Vector3 = pos + Vector3.UP * _height() * 0.5 - b["at"]
 			var shut: bool = absf(off.x) < b["half"] + 0.5 and absf(off.z) < b["half"] + 0.5 and absf(off.y) < b["half"] + _height() * 0.5
 			if terrain.bag()[fill_with] < 0.5:
-				dig_note = "No %s: make some (Tab)" % MATERIALS[fill_with]
+				dig_note = "No %s: press Tab and make some (bricks are pressed from soil, timber sawn from wood)" % MATERIALS[fill_with]
 				dig_note_for = 1.5
 			elif not shut:
 				_edited(terrain.build(hit, dir, brush, fill_with, turned))
@@ -4283,6 +4395,7 @@ func _process(delta: float) -> void:
 	_camera()
 	_under_water()
 	_tools(delta)
+	_raise()
 	t = _took("camera and tools", t)
 	_stream(delta)
 	if trees != null:
@@ -4384,6 +4497,7 @@ func _wellbeing(delta: float) -> void:
 	var carried: PackedFloat32Array = terrain.bag()
 	var worth := 0.0
 	hud.building = building
+	hud.alone = not online
 	hud.using = using
 	hud.reach = brush
 	hud.bag.clear()
