@@ -10,6 +10,8 @@ const FIELD := Color(0.12, 0.13, 0.13)
 const LINE := Color(0.93, 0.93, 0.90, 0.22)
 const GOLD := Color(0.85, 0.72, 0.36)
 const KEPT := "user://voxel.server"
+## The server offered when none was ever joined from here and the package names none (a run from the checkout).
+const USUAL := "voxel.apps.fintonlabs.com:7777"
 const ME := "user://voxel.me"
 const NAME_MOST := 20 # bytes: `voxel_net::msg::NAME_MOST`
 
@@ -77,7 +79,7 @@ func _ready() -> void:
 	form.add_child(_label("Server"))
 	server = LineEdit.new()
 	server.placeholder_text = "address, or address:port"
-	server.text = FileAccess.get_file_as_string(KEPT).strip_edges() if FileAccess.file_exists(KEPT) else FileAccess.get_file_as_string("res://default_server.txt").strip_edges()
+	server.text = FileAccess.get_file_as_string(KEPT).strip_edges() if FileAccess.file_exists(KEPT) else (FileAccess.get_file_as_string("res://default_server.txt").strip_edges() if FileAccess.file_exists("res://default_server.txt") else USUAL)
 	server.custom_minimum_size = Vector2(0.0, 40.0)
 	server.add_theme_color_override("font_color", INK)
 	server.add_theme_color_override("font_placeholder_color", Color(INK, 0.35))
