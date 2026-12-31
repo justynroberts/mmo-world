@@ -322,10 +322,10 @@ func _who() -> Control:
 		var faces := HFlowContainer.new()
 		faces.custom_minimum_size = Vector2(410.0, 0.0)
 		faces.add_theme_constant_override("h_separation", 6)
-		var from := _button("From a photo", false)
+		var from := _button("Take a photo", false)
 		from.custom_minimum_size = Vector2(130.0, 30.0)
 		from.add_theme_font_size_override("font_size", 16)
-		from.tooltip_text = "A photograph of a face looking straight at the camera, evenly lit"
+		from.tooltip_text = "With this computer's camera, or from a photograph you have"
 		from.pressed.connect(_ask_photo)
 		faces.add_child(from)
 		var none := _button("None", false)
@@ -368,16 +368,15 @@ var face_note: Label
 func _face_tool() -> String:
 	return ProjectSettings.globalize_path("res://").path_join("../scripts/face_from_photo.sh").simplify_path()
 
-## Asks for a photograph, and makes their face of it.
+## Asks for a photograph (the camera's picture with an oval to put a face in: `face_camera.gd`), and makes
+## their face of it.
 func _ask_photo() -> void:
-	var ask := FileDialog.new()
-	ask.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	ask.access = FileDialog.ACCESS_FILESYSTEM
-	ask.use_native_dialog = true
-	ask.filters = PackedStringArray(["*.jpg, *.jpeg, *.png, *.webp, *.heic ; Photographs"])
-	ask.file_selected.connect(_face_from)
+	var ask := FaceCamera.new()
+	ask.taken.connect(func(path: String) -> void:
+		ask.queue_free()
+		_face_from(path))
+	ask.left.connect(ask.queue_free)
 	add_child(ask)
-	ask.popup_centered(Vector2i(800, 560))
 
 func _face_from(photo: String) -> void:
 	face_note.text = "Working..."
