@@ -13,7 +13,8 @@ const MOVES := "res://models/people/moves_1.res"
 const BODIES := ["res://models/people/man.glb", "res://models/people/woman.glb"]
 const EYE_PICTURES := "res://models/people/eyes/%s_eye.png"
 
-const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle"]
+const ROUND := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Crouch_Fwd", "Crouch_Idle", "Jump", "Swim_Fwd", "Swim_Idle", "Idle_Talking",
+	"Idle_FoldArms", "Dance", "Sitting_Idle"]
 const TALL := 1.83          # the mannequin's own height, in metres
 const BLEND := 0.22         # seconds from one clip into the next
 
@@ -112,6 +113,7 @@ const FINGERS := ["thumb", "index", "middle", "ring", "pinky"]
 var from: Skeleton3D          # the mannequin's bones, which the clips move
 var bones: Skeleton3D         # this body's, which are seen
 var carried: Array = []       # [bone here, bone there, its parent here, the turn from their rest to ours]
+var shape: Node3D             # the body that is seen, which leans
 var hips := 1.0               # how much higher or lower this body's hips are than the mannequin's
 var top_piece := ""           # what is on the arms, for whoever draws only an arm
 
@@ -306,6 +308,7 @@ func _init(height: float, tint: Color, look := PackedByteArray(), fine := false)
 	var body := (body_scenes[c["body"]] as PackedScene).instantiate() as Node3D
 	body.rotation.y = PI
 	add_child(body)
+	shape = body
 	bones = body.find_child("Skeleton3D", true, false) as Skeleton3D
 	# As tall as asked: by where the head's bone is, which on a body 1.8 tall is at 1.6.
 	var crown := bones.get_bone_global_rest(bones.find_bone("head")).origin.y
@@ -523,46 +526,131 @@ func act(what: String) -> void:
 	if clock < busy_until - 0.12 and clip == what:
 		return
 	var rate := float(HASTE.get(what, 1.3))
+	emote(0)
 	clip = ""
 	pick.visible = what == DIG
 	_play(what, rate)
 	busy_until = clock + player.get_animation(what).length / rate * 0.85
 
+## Things done to be seen, by number from 1 (0 is nothing): [what it is called, the clip, whether it goes on until
+## they move, the clip played first]. All of the library's own (CC0). Seven at most: `voxel_net::msg::Input::emote`.
+const EMOTES := [["Nod", "Yes", false, ""], ["Shake head", "Idle_No", false, ""], ["Talk", "Idle_Talking", true, ""],
+	["Fold arms", "Idle_FoldArms", true, ""], ["Dance", "Dance", true, ""], ["Sit", "Sitting_Idle", true, "Sitting_Enter"],
+	["Lie down", "Death01", true, ""]]
+var emoting := 0            # which of `EMOTES` the body is at, from 1
+var emote_until := 0.0      # when one done once is over
+var last_speed := 0.0
+var last_yaw := 0.0
+var lean := Vector2.ZERO    # forward and to the side, in turns of the body: into a run and into a bend
+var air_for := 0.0
+
+## Begins one of `EMOTES` (from 1), or with 0 leaves off. Asked again for the one it is at, it goes on as it was.
+func emote(which: int) -> void:
+	if which == emoting:
+		return
+	emoting = clampi(which, 0, EMOTES.size())
+	if emoting == 0:
+		clip = ""
+		return
+	var row: Array = EMOTES[emoting - 1]
+	clip = row[1]
+	pick.visible = false
+	player.speed_scale = 1.0
+	if row[3] != "":
+		player.play(row[3], BLEND)
+		player.queue(row[1])
+	else:
+		player.play(row[1], BLEND)
+	emote_until = clock + player.get_animation(row[1]).length - 0.1 if not row[2] else INF
+
 ## What the body is doing this frame: `speed` over the ground in metres a second, and how it stands.
 func pose(delta: float, speed: float, crouching: bool, swimming: bool, in_air: bool, climbing: bool) -> void:
 	clock += delta
+	_lean(delta, speed, swimming or climbing or in_air)
+	if emoting != 0:
+		# Until it is done, or they are off somewhere.
+		if speed < 0.3 and not in_air and not swimming and not climbing and not crouching and clock < emote_until:
+			return
+		emote(0)
 	var landed := was_in_air and not in_air and not swimming
+	var left := in_air and not was_in_air and not swimming and not climbing
 	was_in_air = in_air
-	if landed and speed < 2.0:
-		_play("Jump_Land", 1.3)
-		busy_until = clock + 0.3
-	if clock < busy_until and speed < 2.0 and not swimming and not in_air:
+	air_for = air_for + delta if in_air else 0.0
+	if landed:
+		# Down: knees give, more the slower they are going (at a run the stride takes it up).
+		_play("Jump_Land", 1.6 if speed < 2.0 else 2.6, 0.08)
+		busy_until = clock + (0.3 if speed < 2.0 else 0.12)
+	if clock < busy_until and not swimming and not in_air and (speed < 2.0 or clip == "Jump_Land"):
 		return
 	pick.visible = false
 	if clip in HASTE:
 		clip = "" # done: back to whatever the body is at
 	var want := "Idle"
+	var blend := BLEND
 	if swimming:
 		want = "Swim_Fwd" if speed > 0.4 else "Swim_Idle"
+		blend = 0.35
 	elif climbing:
 		want = "Swim_Fwd" # hand over hand up the face: the nearest the library has to it
 	elif in_air:
+		# The spring first (its second half: the crouch before it is over by the time the feet leave), then
+		# held in the air. Stepping off a kerb is not a jump: the stride goes on a moment.
+		if left and last_rise > 1.5:
+			_play("Jump_Start", 2.2, 0.06)
+			player.seek(0.55, true)
+			busy_until = clock + 0.22
+			return
+		if clock < busy_until and clip == "Jump_Start":
+			return
+		if air_for < 0.12 and clip != "Jump_Start" and clip != "Jump":
+			return
 		want = "Jump"
+		blend = 0.15
 	elif crouching:
 		want = "Crouch_Fwd" if speed > 0.25 else "Crouch_Idle"
-	elif speed > 4.6:
-		want = "Sprint"
-	elif speed > 2.3:
-		want = "Jog_Fwd"
-	elif speed > 0.25:
-		want = "Walk"
+	else:
+		# Each pace is held a little past where it was taken up, so a speed on the line between two does not
+		# flick from one to the other.
+		var up_run := 4.2 if clip == "Sprint" else 4.8
+		var up_jog := 2.0 if clip in ["Jog_Fwd", "Sprint"] else 2.5
+		var up_walk := 0.15 if clip != "Idle" else 0.3
+		if speed > up_run:
+			want = "Sprint"
+		elif speed > up_jog:
+			want = "Jog_Fwd"
+		elif speed > up_walk:
+			want = "Walk"
+		blend = 0.28 if want == "Idle" else 0.2
 	var rate := 1.0
 	if STRIDE.has(want) and not climbing:
 		rate = clampf(speed / float(STRIDE[want]), 0.55, 1.7)
-	_play(want, rate)
+	_play(want, rate, blend)
 
-func _play(what: String, rate: float) -> void:
+var last_rise := 0.0   # how fast the body is going up, in metres a second
+var last_height := 0.0
+
+## Into a run and out of one the body tips forward and back; round a bend it leans in, the more the faster.
+func _lean(delta: float, speed: float, loose: bool) -> void:
+	if not is_inside_tree():
+		return
+	var step := maxf(delta, 0.001)
+	var yaw := global_rotation.y
+	var turning := wrapf(yaw - last_yaw, -PI, PI) / step
+	var quickening := (speed - last_speed) / step
+	last_rise = lerpf(last_rise, (global_position.y - last_height) / step, 0.5)
+	last_height = global_position.y
+	last_yaw = yaw
+	last_speed = speed
+	var want := Vector2.ZERO
+	if not loose and emoting == 0:
+		want = Vector2(clampf(quickening * 0.006, -0.06, 0.07), clampf(-turning * speed * 0.008, -0.13, 0.13))
+	lean = lean.lerp(want, 1.0 - exp(-step * 7.0))
+	if shape != null:
+		shape.rotation.x = lean.x
+		shape.rotation.z = lean.y
+
+func _play(what: String, rate: float, blend := BLEND) -> void:
 	if clip != what:
 		clip = what
-		player.play(what, BLEND)
+		player.play(what, blend)
 	player.speed_scale = rate

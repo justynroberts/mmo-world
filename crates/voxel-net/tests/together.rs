@@ -290,7 +290,7 @@ fn what_is_dug_is_carried() {
     assert!(had[SOIL as usize] > 10.0 && had[SAND as usize] == 0.0);
     // No sand: none is heaped.
     let made = s.ops_made();
-    all[0].input = voxel_net::msg::Input { keys: key::FILL, yaw: 0, pitch: pack_pitch(-0.33), brush: 6, material: SAND };
+    all[0].input = voxel_net::msg::Input { keys: key::FILL, yaw: 0, pitch: pack_pitch(-0.33), brush: 6, material: SAND, emote: 0 };
     go(&mut s, &mut all, 60);
     assert_eq!(s.ops_made(), made, "built with sand they have not got");
     // Soil they have, and what is heaped is spent.

@@ -45,6 +45,9 @@ pub struct Input {
     /// The brush's radius in quarter units.
     pub brush: u8,
     pub material: u8,
+    /// What they are doing to be seen (a nod, a dance: `terrain_figure.gd` `EMOTES`), 0 for nothing, 7 at most:
+    /// it travels in the top of the brush's byte, which a brush never fills.
+    pub emote: u8,
 }
 
 pub fn pack_yaw(yaw: f32) -> u16 {
@@ -80,11 +83,12 @@ impl Input {
         put_u16(b, self.keys);
         put_u16(b, self.yaw);
         put_u16(b, self.pitch as u16);
-        put_u8(b, self.brush);
+        put_u8(b, self.brush.min(31) | (self.emote.min(7) << 5));
         put_u8(b, self.material);
     }
     fn read(r: &mut Reader) -> Option<Input> {
-        Some(Input { keys: r.u16()?, yaw: r.u16()?, pitch: r.u16()? as i16, brush: r.u8()?, material: r.u8()? })
+        let (keys, yaw, pitch, brush, material) = (r.u16()?, r.u16()?, r.u16()? as i16, r.u8()?, r.u8()?);
+        Some(Input { keys, yaw, pitch, brush: brush & 31, material, emote: brush >> 5 })
     }
 }
 
@@ -378,6 +382,8 @@ pub struct Other {
     pub crouching: bool,
     pub swimming: bool,
     pub lamp: bool,
+    /// What they are doing to be seen (`Input::emote`), in the top of the byte the three above travel in.
+    pub emote: u8,
 }
 
 const OTHER_BYTES: usize = 19;
@@ -447,7 +453,7 @@ impl FromServer {
                     put_vec(&mut b, o.pos);
                     put_u16(&mut b, o.yaw);
                     put_u16(&mut b, o.pitch as u16);
-                    put_u8(&mut b, flags([o.crouching, o.swimming, o.lamp, false]));
+                    put_u8(&mut b, flags([o.crouching, o.swimming, o.lamp, false]) | (o.emote.min(7) << 4));
                 }
             }
             FromServer::Who(all) => {
@@ -483,7 +489,7 @@ impl FromServer {
                 let mut others = Vec::new();
                 for _ in 0..n {
                     let (id, pos, yaw, pitch, f) = (r.u16()?, vec_of(&mut r)?, r.u16()?, r.u16()? as i16, r.u8()?);
-                    others.push(Other { id, pos, yaw, pitch, crouching: f & 1 != 0, swimming: f & 2 != 0, lamp: f & 4 != 0 });
+                    others.push(Other { id, pos, yaw, pitch, crouching: f & 1 != 0, swimming: f & 2 != 0, lamp: f & 4 != 0, emote: f >> 4 & 7 });
                 }
                 Some(FromServer::State(State { tick, done, body, ready, at, bytes: stream, others, bag, health }))
             }
@@ -502,7 +508,7 @@ mod tests {
 
     #[test]
     fn the_fullest_state_fits_a_packet_and_comes_back_as_it_was() {
-        let others = vec![Other { id: 9, pos: [1.5, -2.0, 3.25], yaw: 40000, pitch: -900, crouching: true, swimming: false, lamp: true }; PEOPLE_MOST - 1];
+        let others = vec![Other { id: 9, pos: [1.5, -2.0, 3.25], yaw: 40000, pitch: -900, crouching: true, swimming: false, lamp: true, emote: 5 }; PEOPLE_MOST - 1];
         let room = FromServer::room(others.len());
         assert!(room > 10 * OP_BYTES);
         let body = Body { pos: [1.0, 2.0, 3.0], vel: [0.5, 0.0, -2.0], on_ground: true, climb: Some(Climb { from: [0.0; 3], to: [1.0; 3], t: 0.5 }), ..Default::default() };
@@ -531,7 +537,7 @@ mod tests {
 
     #[test]
     fn what_a_client_says_comes_back_as_it_was() {
-        let i = Input { keys: key::AHEAD | key::DIG, yaw: pack_yaw(-1.0), pitch: pack_pitch(0.7), brush: 6, material: 1 };
+        let i = Input { keys: key::AHEAD | key::DIG, yaw: pack_yaw(-1.0), pitch: pack_pitch(0.7), brush: 6, material: 1, emote: 3 };
         assert!((yaw_of(i.yaw) - (TAU - 1.0)).abs() < 1e-3 && (pitch_of(i.pitch) - 0.7).abs() < 1e-3);
         let s = FromClient::Say { have: 4, next: 9, first: 100, inputs: vec![i; INPUTS_MOST] };
         assert_eq!(FromClient::decode(&s.encode()), Some(s.clone()));

@@ -211,6 +211,7 @@ var me_wants := {}                # what they would wear, choice by choice: worn
 var me_under := {}                # the newcomer's clothes under it, back on when a thing come by is taken off
 var me_chose := false             # whether they chose it on the first screen (a game started without is nobody's)
 var owned := -1                   # the things to wear that are theirs, as last seen (`terrain.owns`)
+var emote_asked := false # H has been pressed: the next number is which of `TerrainFigure.EMOTES`
 var wardrobe := 0                 # which page of the clothes is up (0: none)
 const WARDROBE_ROWS := 9
 var join_asked := ""            # set before it enters the tree: a server to join, as the start screen gives it
@@ -3152,6 +3153,21 @@ func _unhandled_input(event: InputEvent) -> void:
 				wardrobe = (wardrobe + 1) % (ceili(float(TerrainFigure.OWNED.size()) / WARDROBE_ROWS) + 1)
 				trading = false
 				hud.making_open = wardrobe > 0
+			KEY_H:
+				# Something done to be seen: H, then its number. (Moving off ends it.)
+				emote_asked = not emote_asked
+				var names: Array = []
+				for k in TerrainFigure.EMOTES.size():
+					names.append("%d %s" % [k + 1, TerrainFigure.EMOTES[k][0]])
+				dig_note = "   ".join(names) if emote_asked else ""
+				dig_note_for = 6.0 if emote_asked else 0.0
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when emote_asked:
+				emote_asked = false
+				dig_note_for = 0.0
+				if event.physical_keycode - KEY_1 < TerrainFigure.EMOTES.size():
+					body.emote(event.physical_keycode - KEY_1 + 1)
+					# Seen from outside, or it is done for nobody.
+					third_person = true
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open and wardrobe > 0:
 				_wear((wardrobe - 1) * WARDROBE_ROWS + event.physical_keycode - KEY_1)
 			KEY_Y when _by_trader():
@@ -3971,6 +3987,11 @@ func _show_others(now: Array) -> void:
 		var wet := water_over(at + Vector3.UP * 1.0) > 0.0
 		var under: float = terrain.raycast(at + Vector3.UP * 0.5, Vector3.DOWN, 1.3)
 		var figure := who.get_node("Body") as TerrainFigure
+		# (Begun when they are told to be at it, not for as long as they are: one done once is done once.)
+		var told := int(o.get("emote", 0))
+		if told != int(who.get_meta("emote", 0)):
+			who.set_meta("emote", told)
+			figure.emote(told)
 		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet, false)
 		who.position = at
 		who.rotation.y = o["yaw"]
@@ -4308,6 +4329,7 @@ func _camera() -> void:
 	body.position = pos
 	body.rotation.y = yaw
 	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing)
+	terrain.set_emote(body.emoting)
 	lamp.position = eye + look * 0.3 + Vector3.UP * 0.1
 	_held(get_process_delta_time())
 
@@ -4488,7 +4510,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H then a number: nod, dance, sit...\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

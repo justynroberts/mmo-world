@@ -1233,6 +1233,7 @@ impl Server {
                 crouching: p.body.crouching,
                 swimming: p.body.swimming,
                 lamp: p.last.has(key::LAMP),
+                emote: p.last.emote,
             })
             .collect();
         let seen_to = if self.country.is_some() { SEEN_TO * SEEN_TO } else { f32::MAX };

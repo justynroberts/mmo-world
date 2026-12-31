@@ -202,6 +202,17 @@ wear is kept in `user://voxel.me`. Not done: nothing is found lying in the world
 with an errand, clothes cannot be given or sold on, and a newcomer's own plain clothes are changed only on the
 first screen.
 
+**How people move, and emotes** (2026-12-31). A jump is the spring, the hold in the air and the landing (the
+landing at a run too, shorter); walk, jog and sprint each hold a little past where they were taken up; the body
+leans into a bend and tips with a start or a stop (`terrain_figure.gd` `_lean`). H and a number does one of
+seven things to be seen (`EMOTES`: nod, shake head, talk, fold arms, dance, sit, lie down; all clips of the
+library already here), ended by moving off, and told to the others in the top of the input's brush byte and of
+each other's flags byte. A new figure stands in its clip from its first frame (no arms-out frame). The first
+screen draws its figure at twice the screen's dots under three lights and goes close for the face. Nothing is
+dug, heaped or built round the trader's post from four units under the turf up (`terrain::craft::kept`;
+deeper a tunnel passes). Not tried: emotes between two live clients by eye; feet still slide a little on slopes
+(no foot placing); no wave, clap or bow (the library has none).
+
 **Seen**: line-ups near and far, the first screen at 1280x720, nine of them stood and walking on the moor at
 midday beside the first-person arm. `check_terrain.gd` 0 failed, `check_together.sh` all as it should be.
 **Not right yet**: a figure is 35,000 to 70,000 triangles (the old were about 40,000) and nothing has timed a

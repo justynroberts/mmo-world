@@ -32,6 +32,7 @@ struct TerrainWorld {
     trade_next: Option<u8>,
     news_known: u8,
     news_owned: u32,
+    emote: u8,
     /// The country's ground coming in round the player: see `stream`.
     stream: Option<Stream>,
     /// Maps of it being drawn on other threads: see `chart_ask`.
@@ -172,7 +173,7 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, news_owned: 0, stream: None, charter: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, news_owned: 0, emote: 0, stream: None, charter: None }
     }
 }
 
@@ -652,6 +653,7 @@ impl TerrainWorld {
             pitch: pack_pitch(pitch as f32),
             brush: (brush * 4.0).round().clamp(0.0, 255.0) as u8,
             material: make.or(trade).unwrap_or(material.clamp(0, 255) as u8),
+            emote: self.emote,
         };
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1]));
@@ -713,6 +715,7 @@ impl TerrainWorld {
                     e.set("crouching", o.crouching);
                     e.set("swimming", o.swimming);
                     e.set("lamp", o.lamp);
+                    e.set("emote", o.emote as i64);
                     if let Some((f, owns)) = c.faces.get(&o.id) {
                         e.set("owns", *owns as i64);
                         e.set("name", f.name.as_str());
@@ -971,6 +974,12 @@ impl TerrainWorld {
             let p = to_godot(l.post());
             Vector4::new(p.x, p.y, p.z, 1.0)
         })
+    }
+
+    /// What this player is doing to be seen, told to the others in a joined world: 0 for nothing, 7 at most.
+    #[func]
+    fn set_emote(&mut self, which: i64) {
+        self.emote = which.clamp(0, 7) as u8;
     }
 
     /// Whether a change reaching `reach` from `at` would touch the ground kept round the trader, which nobody
