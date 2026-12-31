@@ -261,12 +261,8 @@ func _who() -> Control:
 	stance.custom_minimum_size = Vector2(0.0, 30.0)
 	stance.add_theme_font_size_override("font_size", 15)
 	stance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stance.tooltip_text = String(POSES[pose][0])
-	stance.pressed.connect(func() -> void:
-		pose = (pose + 1) % POSES.size()
-		stance.tooltip_text = String(POSES[pose][0])
-		stood.stands = POSES[pose][1]
-		stood._play(stood.stands, 1.0, 0.35))
+	stance.tooltip_text = "They shift of themselves every few seconds: this moves them on now"
+	stance.pressed.connect(_next_pose)
 	turns.add_child(stance)
 	closer = nearer
 	eye = Camera3D.new()
@@ -480,8 +476,17 @@ func _face_from(photo: String) -> void:
 	_stand()
 
 ## The ways they may stand on this screen: what it is called, and the clip.
-const POSES := [["Arms folded", "Idle_FoldArms"], ["Ready", "Idle"], ["At ease", "idle-listening"], ["Talking", "Idle_Talking"]]
+const POSES := [["Arms folded", "Idle_FoldArms"], ["Ready", "Idle"], ["At ease", "idle-listening"], ["Talking", "Idle_Talking"], ["Shaking off", "idle-shakeoff"]]
 var pose := 0
+var pose_for := 0.0 # how long they have stood so: after a while they shift of themselves
+const POSE_LASTS := 7.0
+
+## They shift to the next way of standing, easily.
+func _next_pose() -> void:
+	pose = (pose + 1) % POSES.size()
+	pose_for = 0.0
+	stood.stands = POSES[pose][1]
+	stood._play(stood.stands, 1.0, 0.6)
 var facing := 0.35
 var turned := 0.35 # where they face now, on the way to `facing`
 var close := false # looked at from near: the face
@@ -516,6 +521,9 @@ func _process(delta: float) -> void:
 	(land.material as ShaderMaterial).set_shader_parameter("cover", Vector2(minf(1.0, (size.x / size.y) / (2880.0 / 1676.0)), minf(1.0, (2880.0 / 1676.0) / (size.x / size.y))))
 	if stage.size != dots:
 		stage.size = dots
+	pose_for += delta
+	if pose_for > POSE_LASTS:
+		_next_pose()
 	var ease := 1.0 - exp(-delta * 9.0)
 	turned = lerp_angle(turned, facing, ease)
 	stood.rotation.y = PI + turned # (a figure faces away as made)
