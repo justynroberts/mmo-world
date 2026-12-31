@@ -973,6 +973,13 @@ impl TerrainWorld {
         })
     }
 
+    /// Whether a change reaching `reach` from `at` would touch the ground kept round the trader, which nobody
+    /// may dig, heap or shape (`terrain::craft::kept`).
+    #[func]
+    fn kept(&self, at: Vector3, reach: f64) -> bool {
+        self.w.land().is_some_and(|l| terrain::craft::kept(l.post(), to_engine(at), reach as f32))
+    }
+
     /// What the trader will do (`terrain::craft::TRADES`), each {name, takes, gives: as text, what, can: whether
     /// the bag holds what it takes}.
     #[func]

@@ -211,7 +211,8 @@ static func _picture(path: String) -> Texture2D:
 		pictures[path] = load(path) if ResourceLoader.exists(path) else null
 	return pictures[path]
 
-func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
+## `fine` is for a figure looked at closely and alone (the first screen): its skin in relief.
+func _init(height: float, tint: Color, look := PackedByteArray(), fine := false) -> void:
 	if scene == null:
 		scene = load(MODEL)
 		skin_shader = load("res://scripts/person_skin.gdshader")
@@ -337,12 +338,15 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 				skin.set_shader_parameter("albedo_tex", skin_picture if skin_picture != null else as_made.albedo_texture)
 				skin.set_shader_parameter("tint", skin_colour)
 				skin.set_shader_parameter("worn", worn)
+				skin.set_shader_parameter("relief", 0.005 if fine else 0.0)
 				part.set_surface_override_material(k, skin)
 			elif on[key] is Color:
 				var strands := ShaderMaterial.new()
 				strands.shader = hair_shader
 				strands.set_shader_parameter("albedo_tex", as_made.albedo_texture)
 				strands.set_shader_parameter("colour", on[key])
+				strands.set_shader_parameter("normal_tex", as_made.normal_texture)
+				strands.set_shader_parameter("has_normal", as_made.normal_texture != null)
 				part.set_surface_override_material(k, strands)
 			elif on[key] is Array:
 				var cloth := ShaderMaterial.new()
@@ -414,6 +418,22 @@ func _init(height: float, tint: Color, look := PackedByteArray()) -> void:
 	pick.visible = false
 	held.add_child(pick)
 	_play("Idle", 1.0)
+
+## Stood as its clip has it from the first frame it is seen: left to the next frame, the body is drawn once as it
+## was made, arms out.
+func _ready() -> void:
+	settle(0.0)
+
+## How far through its clip the body is, and put that far through it: so one figure can take over from another
+## in the middle of a breath.
+func clip_at() -> float:
+	return player.current_animation_position if player.is_playing() else 0.0
+
+func settle(at: float) -> void:
+	if player.current_animation != "":
+		player.seek(fmod(at, maxf(player.current_animation_length, 0.01)), true)
+	carry()
+	bones.force_update_all_bone_transforms()
 
 func _process(_delta: float) -> void:
 	carry()

@@ -72,6 +72,18 @@ pub struct Trade {
 /// How near the trader a trade is made.
 pub const TRADE_REACH: f32 = 6.0;
 
+/// The ground the trader's stall stands on is nobody's to dig, heap or shape: this far round the post, from this
+/// far under the turf to this far over it. Deeper than that it is ground like any other, and a tunnel goes under.
+pub const KEPT_ROUND: f32 = 7.0;
+pub const KEPT_DEEP: f32 = 4.0;
+pub const KEPT_OVER: f32 = 8.0;
+
+/// Whether a change reaching `reach` from `at` would touch the ground kept round the trader at `post`.
+pub fn kept(post: [f32; 3], at: [f32; 3], reach: f32) -> bool {
+    let flat = ((at[0] - post[0]).powi(2) + (at[1] - post[1]).powi(2)).sqrt();
+    flat < KEPT_ROUND + reach && at[2] + reach > post[2] - KEPT_DEEP && at[2] - reach < post[2] + KEPT_OVER
+}
+
 pub const TRADES: [Trade; 9] = [
     Trade { name: "sell coal", takes: (COAL, 1.0), gives: (COIN, 1.0), what: "burns in every forge" },
     Trade { name: "sell bronze", takes: (BRONZE, 1.0), gives: (COIN, 3.0), what: "ore for tools" },
@@ -431,6 +443,10 @@ mod tests {
         // It comes back from its bytes as it was, and somebody who watched knows without having done.
         assert_eq!(Kit::from_bytes(&kit.bytes()), Some(kit));
         // Things to wear: given for what was done (a stone axe and a bronze pick were made, every craft is known),
+        // The stall's ground is kept, the ground beside it and well under it is not.
+        let post = [100.0, 100.0, 20.0];
+        assert!(kept(post, [103.0, 100.0, 20.0], 1.0) && kept(post, [100.0, 100.0, 17.5], 1.0));
+        assert!(!kept(post, [100.0, 100.0, 14.0], 1.5) && !kept(post, [109.0, 100.0, 20.0], 1.5));
         // made by who knows how, bought only by the trader, and never twice.
         let mut bag: Bag = [0.0; MATERIALS];
         let got = kit.earn(&bag);

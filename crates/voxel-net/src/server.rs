@@ -1156,7 +1156,9 @@ impl Server {
         let size = self.country.as_ref().map_or(self.land.across as f32 * CHUNK as f32 * self.land.voxel, |c| c.size);
         let inside = (0..2).all(|k| op.at[k] >= 0.0 && op.at[k] <= size);
         let too_deep = i.has(key::DIG) && op.at[2] - op.radius < FLOOR;
-        if !inside || too_deep || op.at[2] + op.reach() > self.top + OVER_TOP {
+        // The trader's ground is nobody's to dig or build on (under it they may go).
+        let kept = self.post.is_some_and(|post| terrain::craft::kept(post, op.at, op.reach()));
+        if !inside || too_deep || kept || op.at[2] + op.reach() > self.top + OVER_TOP {
             return TOOL_EVERY;
         }
         // What came out of the ground is theirs, and what went into it was.

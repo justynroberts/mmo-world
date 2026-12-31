@@ -345,6 +345,10 @@ func _run() -> void:
 	_check(worn["top"] == 1 and worn["cape"] == 0 and worn["top_dye"] == 10, "mail and a long cloak that are not theirs are not worn")
 	_check(t.have(TerrainFigure.OWNED.find(["top", 4]), demo.pos) != "", "and nothing is bought with no trader by")
 	t.bag_add(8, -1.0)
+	# (The rule itself is tried in `terrain::craft`'s test: the square has no trader, so nothing in it is kept.)
+	var stall: Vector4 = t.post()
+	var at_stall := Vector3(stall.x, stall.y, stall.z)
+	_check(t.kept(at_stall, 1.5) == (stall.w == 1.0) and not t.kept(at_stall + Vector3.DOWN * 6.0, 1.5) and not t.kept(at_stall + Vector3(12.0, 0.0, 0.0), 1.5), "only the trader's own ground is kept from digging")
 	var seams := 0
 	for c in demo.meshes.keys():
 		for much in t.mesh(c).get("ores", PackedFloat32Array()):

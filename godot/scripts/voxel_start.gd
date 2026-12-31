@@ -18,7 +18,7 @@ const NAME_MOST := 20 # bytes: `voxel_net::msg::NAME_MOST`
 var called: LineEdit
 var chosen := {} # what they look like, choice by choice (`TerrainFigure.CHOICES`): packed into four bytes to travel
 var stage: SubViewport
-var stood: Node3D
+var stood: TerrainFigure
 var swatches := {} # which choice -> its buttons
 
 var server: LineEdit
@@ -174,14 +174,23 @@ func _who() -> Control:
 	all.add_child(left)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", _box(FIELD, LINE, 1.0))
-	var view := SubViewportContainer.new()
-	view.custom_minimum_size = Vector2(300.0, 440.0)
-	view.stretch = true
+	# The figure is drawn dot for dot of the screen, whatever the window is stretched to (`_process` keeps it so):
+	# drawn at the size of its frame in the layout, it was a third of the screen's sharpness in a full window.
+	shown = TextureRect.new()
+	shown.custom_minimum_size = SHOWN
+	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shown.stretch_mode = TextureRect.STRETCH_SCALE
 	stage = SubViewport.new()
 	stage.own_world_3d = true
 	stage.msaa_3d = Viewport.MSAA_4X
-	view.add_child(stage)
-	frame.add_child(view)
+	stage.size = Vector2i(SHOWN)
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	stage.positional_shadow_atlas_size = 4096
+	add_child(stage)
+	# Soft-edged shadows here, where one figure is all there is to draw: the game sets its own as it starts.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	shown.texture = stage.get_texture()
+	frame.add_child(shown)
 	left.add_child(frame)
 	var turns := HBoxContainer.new()
 	turns.add_theme_constant_override("separation", 6)
@@ -189,9 +198,7 @@ func _who() -> Control:
 	var round := _button("Turn round", false)
 	round.custom_minimum_size = Vector2(0.0, 32.0)
 	round.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	round.pressed.connect(func() -> void:
-		facing = fmod(facing + PI * 0.5, TAU)
-		_stand())
+	round.pressed.connect(func() -> void: facing += PI * 0.5)
 	turns.add_child(round)
 	var other := _button("Somebody else", false)
 	other.custom_minimum_size = Vector2(0.0, 32.0)
@@ -201,21 +208,41 @@ func _who() -> Control:
 		chosen = TerrainFigure.anybody(randi(), true)
 		_stand())
 	turns.add_child(other)
-	var eye := Camera3D.new()
-	eye.position = Vector3(0.0, 0.98, 3.5)
+	var nearer := _button("Closer", false)
+	nearer.custom_minimum_size = Vector2(0.0, 32.0)
+	nearer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nearer.tooltip_text = "The face, or the whole of them"
+	nearer.pressed.connect(func() -> void: close = not close)
+	turns.add_child(nearer)
+	closer = nearer
+	eye = Camera3D.new()
+	eye.position = WHOLE
 	eye.fov = 32.0
 	stage.add_child(eye)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35.0, 35.0, 0.0)
-	sun.light_energy = 1.1
-	stage.add_child(sun)
+	# Lit as a sitter is: one light from the front and above that throws shadows, a weaker one from the other
+	# side to open them, and one from behind that draws the edge of the head and shoulders off the dark.
+	for light: Array in [[Vector3(-32.0, 34.0, 0.0), 1.25, Color(1.0, 0.96, 0.9), true],
+			[Vector3(-12.0, -55.0, 0.0), 0.38, Color(0.8, 0.86, 1.0), false],
+			[Vector3(-28.0, 158.0, 0.0), 0.9, Color(1.0, 0.94, 0.86), false]]:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = light[0]
+		sun.light_energy = light[1]
+		sun.light_color = light[2]
+		sun.shadow_enabled = light[3]
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 8.0
+		sun.shadow_bias = 0.03
+		sun.shadow_normal_bias = 1.2
+		sun.shadow_blur = 1.6
+		stage.add_child(sun)
 	var air := WorldEnvironment.new()
 	air.environment = Environment.new()
 	air.environment.background_mode = Environment.BG_COLOR
 	air.environment.background_color = FIELD
 	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.environment.ambient_light_color = Color(0.72, 0.72, 0.76)
-	air.environment.ambient_light_energy = 0.8
+	air.environment.ambient_light_energy = 0.5
+	air.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	stage.add_child(air)
 	# The choices in two leaves, the person and what they wear: one shown at a time, by the two words over them.
 	var right := VBoxContainer.new()
@@ -307,6 +334,35 @@ func _who() -> Control:
 	return all
 
 var facing := 0.35
+var turned := 0.35 # where they face now, on the way to `facing`
+var close := false # looked at from near: the face
+var eye: Camera3D
+var shown: TextureRect
+var closer: Button
+const SHOWN := Vector2(300.0, 440.0)
+const WHOLE := Vector3(0.0, 0.98, 3.5)
+const FACE := Vector3(0.0, 1.6, 1.05)
+## What is chosen with the face in view, and what with the whole of them.
+const OF_FACE := ["age", "face", "skin", "eyes", "beard", "hair", "hair_dye", "patch", "scarf"]
+
+func _process(delta: float) -> void:
+	if stage == null or stood == null:
+		return
+	# Twice the screen's dots each way, and shown at half that: every strand of hair is cut out of its picture
+	# hard-edged, and four dots to one is what softens it.
+	var dots := Vector2i((SHOWN * get_viewport().get_screen_transform().get_scale() * 2.0).round().clamp(SHOWN, SHOWN * 6.0))
+	if stage.size != dots:
+		stage.size = dots
+	var ease := 1.0 - exp(-delta * 9.0)
+	turned = lerp_angle(turned, facing, ease)
+	stood.rotation.y = PI + turned # (a figure faces away as made)
+	# The face is looked at where this body's head is, short or tall.
+	var to := WHOLE
+	if close:
+		var head: Vector3 = stood.bones.global_transform * stood.bones.get_bone_global_pose(stood.bones.find_bone("head")).origin
+		to = Vector3(0.0, head.y + 0.06, FACE.z)
+	eye.position = eye.position.lerp(to, ease)
+	closer.text = "Whole" if close else "Closer"
 var leafs := {} # each leaf of choices: the word over it, and its rows
 
 ## Shows one leaf of the choices, and marks its word.
@@ -331,17 +387,23 @@ func _choose(what: String, k: int) -> void:
 		chosen[what] = 1 - int(chosen[what])
 	else:
 		chosen[what] = k
+	close = what in OF_FACE
 	_stand()
 
 ## Stands the figure up as chosen, and marks what is chosen.
 func _stand() -> void:
-	if stood != null:
-		stage.remove_child(stood)
-		stood.queue_free()
+	var before := stood
 	# (Shown in a newcomer's clothes: what else they would wear goes on in the world, if it is theirs there.)
-	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)))
-	stood.rotation.y = PI + facing # (a figure faces away as made)
+	var was := 0.0
+	if before != null:
+		was = before.clip_at()
+	stood = TerrainFigure.new(1.8, Color(0.42, 0.36, 0.30), TerrainFigure.pack(TerrainFigure.allowed(chosen, 0)), true)
+	stood.rotation.y = PI + turned # (a figure faces away as made)
 	stage.add_child(stood)
+	stood.settle(was) # in the breath the one before was in
+	if before != null:
+		stage.remove_child(before)
+		before.queue_free()
 	for what: String in swatches:
 		for k in swatches[what].size():
 			var b: Button = swatches[what][k]

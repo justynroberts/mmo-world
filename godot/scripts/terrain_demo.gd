@@ -3283,9 +3283,7 @@ func _lay_pressed() -> bool:
 func _tools(delta: float) -> void:
 	_block_ghost()
 	act_wait -= delta
-	if online:
-		return # the server digs: _keys tells it to
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or act_wait > 0.0 or hands_off:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or hands_off or (act_wait > 0.0 and not online):
 		return
 	var fill := _lay_pressed()
 	var dig := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not fill
@@ -3296,6 +3294,14 @@ func _tools(delta: float) -> void:
 	var from := _eye()
 	var dir := _look()
 	var t: float = terrain.raycast(from, dir, REACH)
+	# The trader's ground is kept: nothing is dug, heaped or built there, here or by the server. (Twice the brush
+	# is as far as any of them reaches.)
+	if t >= 0.0 and terrain.kept(from + dir * t, brush * 2.0):
+		dig_note = "The trader's ground: nobody digs or builds here"
+		dig_note_for = 1.2
+		return
+	if online:
+		return # the server digs: _keys tells it to
 	if dig and trees != null:
 		var tree: Dictionary = trees.struck(from, dir, minf(REACH, 3.2))
 		if not tree.is_empty() and (t < 0.0 or tree["t"] < t):
