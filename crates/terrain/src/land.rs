@@ -10,6 +10,9 @@ use crate::demo::{hash, hills, noise, pocket, ridges, seam, smooth, to_segment, 
 pub const SEA: f32 = 48.0;
 /// How far over a lake's level the ground along its shore still has the lake's water standing in it.
 pub const BANK: f32 = 1.5;
+/// Which way of making a country this is: to be counted up whenever the same seed would give other ground, so
+/// that nothing dug in the old ground is laid on the new (`voxel_net::ground_id`, the game's own save).
+pub const MADE: u32 = 2;
 /// No ground is higher than this.
 pub const TOP: f32 = 448.0;
 /// Caves are laid out one to a square of country this wide, in some squares and not others.
@@ -199,28 +202,82 @@ impl Land {
 }
 
 impl Shape {
-    /// How much of somewhere is mountain country, 0 to 1.
+    /// Where somewhere is along the island's length and across it, as shares of the country's width from its
+    /// middle: the island lies from the north-west to the south-east, and across it runs from the north coast
+    /// (under 0) to the south (over).
+    fn frame(&self, x: f32, y: f32) -> (f32, f32) {
+        let (u, v) = (x / self.size - 0.5, y / self.size - 0.5);
+        (u * 0.8 + v * 0.6, v * 0.8 - u * 0.6)
+    }
+
+    /// How far out toward the sea somewhere is: under 1 is the island, and past it only islets stand out of the
+    /// water. The shore is pushed about by the mile, so none of it is an arc, and cut into bays and headlands.
+    fn out(&self, x: f32, y: f32) -> f32 {
+        let s = self.seed;
+        let (wx, wy) = (x + (noise(x / 2900.0, y / 2900.0, s + 540) - 0.5) * 2600.0, y + (noise(x / 2900.0, y / 2900.0, s + 541) - 0.5) * 2600.0);
+        let (p, q) = self.frame(wx, wy);
+        let (u, v) = (x / self.size - 0.5, y / self.size - 0.5);
+        ((p / 0.475).powi(2) + (q / 0.37).powi(2)).sqrt()
+            + (noise(x / 1400.0, y / 1400.0, s + 500) - 0.5) * 0.32
+            + (noise(x / 350.0, y / 350.0, s + 501) - 0.5) * 0.08
+            // The country ends in open sea on every side.
+            + smooth(0.43, 0.5, u.abs().max(v.abs())) * 1.5
+    }
+
+    /// How much of somewhere is mountain country, 0 to 1: the spine, a range most of the island's length that
+    /// keeps to its north side and is broken by passes, and lesser fells that stand apart from it.
     fn mountain(&self, x: f32, y: f32) -> f32 {
-        smooth(0.52, 0.72, noise(x / 2300.0, y / 2300.0, self.seed + 510))
+        let s = self.seed;
+        let (p, q) = self.frame(x, y);
+        let off = q + 0.15 + (noise(x / 3300.0, y / 3300.0, s + 550) - 0.5) * 0.14;
+        let spine = (1.0 - smooth(0.03, 0.15, off.abs())) * (1.0 - smooth(0.26, 0.40, p.abs()));
+        let passes = 0.5 + 0.5 * smooth(0.22, 0.55, noise(x / 1500.0, y / 1500.0, s + 551));
+        let fells = smooth(0.62, 0.80, noise(x / 2300.0, y / 2300.0, s + 510)) * 0.34;
+        (spine * passes).max(fells)
+    }
+
+    /// How much of somewhere is moor: a tableland of open heath that stands over the low country round it.
+    fn moor(&self, x: f32, y: f32) -> f32 {
+        smooth(0.56, 0.70, noise(x / 1700.0 + 3.0, y / 1700.0, self.seed + 560) + (noise(x / 330.0, y / 330.0, self.seed + 561) - 0.5) * 0.16)
+    }
+
+    /// How much of somewhere is dry sandy country: the dunes behind the south shore, and a stretch inland here
+    /// and there.
+    fn sandy(&self, x: f32, y: f32, out: f32) -> f32 {
+        let (_, q) = self.frame(x, y);
+        let south = smooth(0.04, 0.16, q) * smooth(0.60, 0.80, out) * (0.45 + 0.75 * noise(x / 1300.0, y / 1300.0, self.seed + 521));
+        let inland = smooth(0.74, 0.84, noise(x / 1900.0 + 7.0, y / 1900.0, self.seed + 520));
+        south.max(inland).min(1.0)
     }
 
     /// The height of the ground before its rivers.
     fn height(&self, x: f32, y: f32) -> f32 {
         let s = self.seed;
-        let (u, v) = (x / self.size - 0.5, y / self.size - 0.5);
-        // The coast: a ragged round, with bays and headlands.
-        let out = (u * u + v * v).sqrt() * 2.0 + (noise(x / 1400.0, y / 1400.0, s + 500) - 0.5) * 0.35 + (noise(x / 350.0, y / 350.0, s + 501) - 0.5) * 0.08;
-        let shore = 1.0 - smooth(0.86, 1.05, out);
-        let inland = 1.0 - smooth(0.70, 0.92, out);
-        let mount = self.mountain(x, y) * inland;
+        let out = self.out(x, y);
+        let shore = 1.0 - smooth(0.88, 1.05, out);
+        let inland = 1.0 - smooth(0.66, 0.93, out);
+        // Mountains come nearer the sea than the low country's rise does: where the spine meets the shore
+        // there are cliffs.
+        let mount = self.mountain(x, y) * (1.0 - smooth(0.86, 1.0, out));
+        let low = inland * (1.0 - mount).powi(2);
+        let moor = self.moor(x, y) * low;
+        let sandy = self.sandy(x, y, out) * (1.0 - mount) * shore;
         let downs = (noise(x / 520.0, y / 520.0, s + 511) - 0.5) * 2.0;
         let roll = hills(x / 60.0, y / 60.0, s);
         let peaks = ridges(x / 640.0, y / 640.0, s + 7);
         let spurs = ridges(x / 150.0, y / 150.0, s + 13);
-        let h = SEA - 30.0 + 34.0 * shore
-            + inland * (20.0 + downs * 13.0 + roll * 12.0)
+        // Skerries and small isles stand off the coast.
+        // They lie in groups, off some shores and not others.
+        let group = smooth(0.48, 0.66, noise(x / 2600.0 + 5.0, y / 2600.0, s + 547));
+        let isle = smooth(0.74, 0.90, noise(x / 520.0, y / 520.0, s + 545)) * group * smooth(1.02, 1.14, out) * (1.0 - smooth(1.38, 1.62, out));
+        let h = SEA - 30.0 + 34.0 * shore.max(isle)
+            + inland * (20.0 + downs * 13.0 + roll * 12.0 * (1.0 - 0.6 * moor) * (1.0 - 0.7 * sandy))
             + roll * 2.0
-            + mount * (peaks * 290.0 + spurs * 45.0 * (0.3 + peaks));
+            + moor * 44.0
+            + isle * (5.0 + 16.0 * noise(x / 130.0, y / 130.0, s + 546))
+            + mount * (45.0 + peaks * 300.0 + spurs * 45.0 * (0.3 + peaks));
+        // Dunes: ridges of sand a few high, in rows.
+        let h = if sandy > 0.01 { h + sandy * (ridges(x / 70.0, y / 70.0, s + 570) * 8.0 - 2.0) } else { h };
         h.clamp(4.0, TOP - 8.0)
     }
 
@@ -229,7 +286,15 @@ impl Shape {
 impl Land {
     /// Whether somewhere is dry country, where sand lies in place of turf.
     pub fn dry(&self, x: f32, y: f32) -> bool {
-        noise(x / 1900.0 + 7.0, y / 1900.0, self.seed + 520) > 0.72 && self.mountain(x, y) < 0.2
+        let shape = self.shape();
+        // Its edge is ragged: tongues of sand and of turf, not a line drawn across the country.
+        let ragged = (noise(x / 70.0, y / 70.0, self.seed + 522) - 0.5) * 0.5 + (noise(x / 11.0, y / 11.0, self.seed + 523) - 0.5) * 0.24;
+        shape.sandy(x, y, shape.out(x, y)) + ragged > 0.5 && self.mountain(x, y) < 0.2
+    }
+
+    /// How much of somewhere is moor, 0 to 1: open heath on a tableland, where no woods grow.
+    pub fn moor(&self, x: f32, y: f32) -> f32 {
+        self.shape().moor(x, y)
     }
 
     /// What lies on top of the ground somewhere `h` high that slopes so much (rise over run).
@@ -243,15 +308,19 @@ impl Land {
         }
     }
 
-    /// Somewhere to begin: gentle ground a little above the sea, as near the middle of the country as there is.
+    /// Somewhere to begin: gentle ground a little above the sea in the low country south of the mountains, as
+    /// near the middle of the island's length as there is.
     pub fn start(&self) -> [f32; 3] {
         let mid = self.size * 0.5;
+        let from = [mid - 0.054 * self.size, mid + 0.072 * self.size];
         for ring in 0..200 {
             for k in 0..8 {
-                let (x, y) = (mid + WAYS[k][0] * ring as f32 * 40.0, mid + WAYS[k][1] * ring as f32 * 40.0);
+                let (x, y) = (from[0] + WAYS[k][0] * ring as f32 * 40.0, from[1] + WAYS[k][1] * ring as f32 * 40.0);
                 let h = self.height(x, y);
                 let tilt = (self.height(x + 4.0, y) - h).abs().max((self.height(x, y + 4.0) - h).abs());
-                if h > SEA + 5.0 && h < SEA + 45.0 && tilt < 0.8 && self.water(x, y).is_none() && self.water.river(x, y).is_none() {
+                // Open ground that lies easy for a good way round, so the first sight of the island is a view of it.
+                let lie = WAYS.iter().map(|w| (self.height(x + w[0] * 24.0, y + w[1] * 24.0) - h).abs()).fold(0.0, f32::max);
+                if h > SEA + 5.0 && h < SEA + 45.0 && tilt < 0.5 && lie < 3.5 && self.wooded(x, y) < 0.25 && self.water(x, y).is_none() && self.water.river(x, y).is_none() {
                     return [x, y, h];
                 }
             }
@@ -331,7 +400,10 @@ impl Land {
         let s = self.seed + 800;
         let stretch = smooth(0.42, 0.62, noise(x / 620.0, y / 620.0, s) * 0.7 + noise(x / 150.0, y / 150.0, s + 1) * 0.3);
         let h = self.shape().height(x, y);
-        stretch * (1.0 - smooth(SEA + 120.0, SEA + 190.0, h))
+        // The east end of the island is forest, the moors are bare.
+        let (p, _) = self.shape().frame(x, y);
+        let stretch = stretch.max(smooth(0.10, 0.22, p) * smooth(0.25, 0.5, noise(x / 400.0, y / 400.0, s + 2)));
+        stretch * (1.0 - smooth(SEA + 120.0, SEA + 190.0, h)) * (1.0 - self.moor(x, y) * 0.92)
     }
 
     /// The trees that stand in a column of chunks, each the same every time it is asked for.
@@ -355,7 +427,9 @@ impl Land {
                     continue;
                 }
                 // Pines on the higher and the colder ground, broad leaves below, mixed where they meet.
-                let cold = smooth(SEA + 45.0, SEA + 95.0, h + (noise(x / 240.0, y / 240.0, s + 3) - 0.5) * 50.0);
+                // And toward the north coast, which is the colder side of the island.
+                let north = -self.shape().frame(x, y).1;
+                let cold = smooth(SEA + 45.0, SEA + 95.0, h + (noise(x / 240.0, y / 240.0, s + 3) - 0.5) * 50.0 + north * 190.0);
                 let kind = (hash(gx, gy, s + 4) < cold) as u8;
                 // Most of a wood is middling trees; a few are old and great, and there are always young ones.
                 // And one in eight or so is a giant of twice the common height.

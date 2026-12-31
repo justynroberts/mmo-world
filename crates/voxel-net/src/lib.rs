@@ -64,10 +64,10 @@ impl Land {
 }
 
 /// What ground a world was made as, whatever has been done to it since: a square's every sample, or a country's
-/// seed and size.
+/// seed and size, and which way of making countries it was made by.
 pub fn ground_id(untouched: &World) -> u64 {
     match untouched.land() {
-        Some(l) => [l.seed as u64, l.size.to_bits() as u64, l.voxel.to_bits() as u64].iter().fold(0x636f_756e_7472_7921, |h, v| (h ^ v).wrapping_mul(0x0000_0100_0000_01b3)),
+        Some(l) => [l.seed as u64, l.size.to_bits() as u64, l.voxel.to_bits() as u64, terrain::land::MADE as u64].iter().fold(0x636f_756e_7472_7921, |h, v| (h ^ v).wrapping_mul(0x0000_0100_0000_01b3)),
         None => untouched.digest(),
     }
 }

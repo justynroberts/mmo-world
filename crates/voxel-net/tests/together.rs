@@ -1001,9 +1001,15 @@ fn in_a_country_each_is_told_of_what_is_near() {
                 }
             }
         }
-        if !trees.is_empty() {
+        // One to be struck from its west side on the level: a common tree, alone, on ground that does not fall away.
+        // And clear of what has been dug at the start.
+        trees.retain(|t| t.size < 1.3 && (land.height(t.at[0] - 1.3, t.at[1]) - t.at[2]).abs() < 0.25 && (t.at[0] - home[0]).abs().max((t.at[1] - home[1]).abs()) > 14.0);
+        let alone = trees.iter().find(|t| trees.iter().all(|o| o.id == t.id || (o.at[0] - t.at[0]).powi(2) + (o.at[1] - t.at[1]).powi(2) > 16.0)).copied();
+        if let Some(t) = alone {
+            trees = vec![t];
             break;
         }
+        trees.clear();
     }
     let tree = *trees.first().expect("no tree within 640 m of the start");
     s.put(a, [tree.at[0] - 1.3, tree.at[1], tree.at[2] + 1.5]);

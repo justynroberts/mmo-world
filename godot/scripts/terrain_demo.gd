@@ -26,6 +26,7 @@ extends Node3D
 const ACROSS := 16        # chunks along each side of the ground: 16 units each at 0.5 unit voxels, 256 units
 const UP_CHUNKS := 4      # chunks high: 64 units
 const SEED := 7
+const LAND := 2                   # which way of making the country: `terrain::land::MADE`, to be kept the same as it
 const COUNTRY := 16384.0          # how far across the country is
 const CHART_SMALL := 176.0        # the corner map, in dots of the screen
 const EDIT_MS := 7.0      # how long one change to the ground may spend meshing there and then
@@ -1826,8 +1827,8 @@ func _take_up() -> void:
 		return
 	var f := FileAccess.open(KEEP, FileAccess.READ)
 	var head: Variant = f.get_var()
-	if typeof(head) != TYPE_DICTIONARY or head.get("seed") != SEED:
-		push_warning("the kept country is of another seed, and is left alone")
+	if typeof(head) != TYPE_DICTIONARY or head.get("seed") != SEED or head.get("land", 1) != LAND:
+		push_warning("the kept country is of another seed or an older shape of land, and is left alone")
 		return
 	var size := f.get_32()
 	var packed := f.get_buffer(f.get_length() - f.get_position())
@@ -1847,7 +1848,7 @@ func _keep_now() -> void:
 	var f := FileAccess.open(KEEP + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"seed": SEED, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled, "kit": terrain.kit_bytes(), "wears": true})
+	f.store_var({"seed": SEED, "land": LAND, "pos": pos, "yaw": yaw, "pitch": pitch, "bag": terrain.bag(), "health": health, "day": day, "clock": clock, "felled": trees.felled, "kit": terrain.kit_bytes(), "wears": true})
 	f.store_32(raw.size())
 	if raw.size() > 0:
 		f.store_buffer(raw.compress(FileAccess.COMPRESSION_ZSTD))

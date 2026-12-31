@@ -1108,9 +1108,42 @@ or lifts it: the mark is on the corner map and on the compass with how far off i
 The mark is forgotten on leaving. Working it by hand (drag, wheel, pinch) is untried: the pictures were taken by
 a script calling the same functions.
 
-**What it showed of the country**, to be put right in the land itself: rivers crossing the level floors run in
-long straight diagonals; the meres on those floors have the square outlines of the 32 unit squares the water is
-worked out on; dry country ends in a hard line.
+**What it showed of the country** was put right the same day: see The island.
+
+## The island (2026-12-31)
+
+The country was a round blob of the same land all over, mountains wherever a noise said. It is now an island
+with parts (`land.rs` `Shape`), 107 square km of land in the 16.4 km square, the highest ground 374 over the sea:
+
+- **Its outline** (`out`): long from north-west to south-east, the shore pushed about by the mile and cut into
+  bays and headlands, open sea on every side. Skerries and small isles stand off it in groups (`isle`).
+- **The spine** (`mountain`): one range most of its length, keeping to the north side and broken by passes,
+  with tarns in it; lesser fells apart from it. Mountains come nearer the sea than the low country's rise does,
+  so where the spine meets the north shore the ground is steep to the water.
+- **The moor** (`moor`): a tableland 44 over the low country, less rolling, with no woods.
+- **Dunes** (`sandy`, `Land::dry`): behind the south and west shores, ridges of sand in rows; their edge is
+  ragged tongues of sand and turf, not a line.
+- **Woods**: the east end is forest; pines take over toward the north coast as well as with height.
+- **Where everybody begins** (`start`): open ground that lies easy for 24 units round, in the low country
+  south of the mountains.
+
+**Water** (`hydro.rs`): over level ground the flood now takes squares by lot, so rivers wander across flats
+(132 km of river) where they ran dead straight; a lake is where a hollow is deep taken over the squares round
+it too, so lakes are whole and rounded and there are no single-square pools; and the coarse map is looked up a
+little way off, differently everywhere (`shifted`), so no lake's edge follows the squares.
+
+**What it costs**: nothing more. A column is 1.4 ms to make in the low country and 2.1 to 2.7 in the mountains,
+as before; the water is worked out in 86 ms.
+
+**Old ground is not laid on new.** `terrain::land::MADE` counts the ways of making a country and is part of
+`voxel_net::ground_id` and of the game's own save (`LAND` in `terrain_demo.gd`): a client made for the old
+ground is refused by a server of the new, a server will not open a world file dug in the old (it says so and
+stops: the file must be moved aside or the server given another), and the game leaves an old `country.save`
+alone and begins again.
+
+**Seen**: the whole island on the map, and six places on the ground (dunes, moor, a tarn in the spine, the
+north shore, an isle, the west shore). **Not yet**: the moor's turf is the same turf as everywhere (it should be
+heath), there are no sea cliffs of bare rock as such, and nobody has walked it.
 
 ## Frame rate
 

@@ -4,7 +4,7 @@
 //! ground, never climbs, crosses lakes at their level and ends in the sea. It is worked out once from the seed,
 //! with whole-number choices and no trigonometry, so every machine has the same rivers.
 
-use crate::demo::hash;
+use crate::demo::{hash, noise};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -49,6 +49,7 @@ pub struct Near {
 }
 
 pub struct Hydro {
+    seed: u32,
     cell: f32,
     level: Vec<f32>,
     /// How far under its lip each dry square lies: hollows too shallow for lakes, which have silted up level.
@@ -101,16 +102,19 @@ impl Hydro {
         let mut to = vec![u32::MAX; N * N];
         let mut seen = vec![false; N * N];
         let mut heap = BinaryHeap::new();
+        // Across level ground (a filled hollow, the sea) the water has no reason to go one way before another:
+        // which square is taken first is by lot, or every river over a flat would run dead straight.
+        let tie = |i: usize| (hash((i % N) as i32, (i / N) as i32, seed + 690) * 65536.0) as u32;
         let mut order = Vec::with_capacity(N * N);
         for i in 0..N * N {
             let (x, y) = (i % N, i / N);
             if x == 0 || y == 0 || x == N - 1 || y == N - 1 {
                 level[i] = ground[i].max(sea);
                 seen[i] = true;
-                heap.push(Reverse((level[i].to_bits(), i as u32)));
+                heap.push(Reverse((level[i].to_bits(), tie(i), i as u32)));
             }
         }
-        while let Some(Reverse((_, c))) = heap.pop() {
+        while let Some(Reverse((_, _, c))) = heap.pop() {
             let c = c as usize;
             order.push(c);
             let (x, y) = ((c % N) as i32, (c / N) as i32);
@@ -124,12 +128,28 @@ impl Hydro {
                     seen[n] = true;
                     level[n] = ground[n].max(level[c]);
                     to[n] = c as u32;
-                    heap.push(Reverse((level[n].to_bits(), n as u32)));
+                    heap.push(Reverse((level[n].to_bits(), tie(n), n as u32)));
                 }
             }
         }
+        // A lake is where a hollow is deep, taken over the squares round it too: one deep square alone is a
+        // pool in wet ground and one shallow square in a lake is still lake, so lakes are whole and rounded.
+        let deep_round = |i: usize| {
+            let (x, y) = ((i % N) as i32, (i / N) as i32);
+            let (mut sum, mut of) = (0.0, 0.0);
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    let (nx, ny) = ((x + dx).clamp(0, N as i32 - 1), (y + dy).clamp(0, N as i32 - 1));
+                    let n = ny as usize * N + nx as usize;
+                    let weight = if dx == 0 && dy == 0 { 4.0 } else if dx == 0 || dy == 0 { 2.0 } else { 1.0 };
+                    sum += (level[n] - ground[n]) * weight;
+                    of += weight;
+                }
+            }
+            sum / of
+        };
         let wet: Vec<Wet> = (0..N * N)
-            .map(|i| if level[i] <= sea { Wet::Sea } else if level[i] - ground[i] > LAKE { Wet::Lake } else { Wet::Dry })
+            .map(|i| if level[i] <= sea { Wet::Sea } else if level[i] - ground[i] > 3.0 && deep_round(i) > LAKE { Wet::Lake } else { Wet::Dry })
             .collect();
         // How much drains through each: itself and all that lies upstream of it.
         let mut rain = vec![1.0f32; N * N];
@@ -197,7 +217,7 @@ impl Hydro {
         }
         let silt = (0..N * N).map(|i| level[i] - ground[i]).collect();
         let dry = wet.iter().map(|w| (*w == Wet::Dry) as u8 as f32).collect();
-        Hydro { cell, level, silt, dry, wet, pieces, buckets }
+        Hydro { seed, cell, level, silt, dry, wet, pieces, buckets }
     }
 
     /// How many squares of the coarse map are lake, and how wide a square is.
@@ -219,9 +239,17 @@ impl Hydro {
         best
     }
 
+    /// Where on the coarse map somewhere is looked up: a little way off, differently everywhere, so that what
+    /// was worked out in squares (a lake's edge, a silted floor's) does not lie in straight lines.
+    fn shifted(&self, x: f32, y: f32) -> (f32, f32) {
+        let far = self.cell * 0.8;
+        (x + (noise(x / 75.0, y / 75.0, self.seed + 710) - 0.5) * far, y + (noise(x / 75.0, y / 75.0, self.seed + 711) - 0.5) * far)
+    }
+
     /// Where a hollow has silted up: the level its floor has been brought to, and how sure that is (0 where
     /// there was no hollow, 1 well inside one).
     pub fn floor(&self, x: f32, y: f32) -> (f32, f32) {
+        let (x, y) = self.shifted(x, y);
         let (gx, gy) = ((x / self.cell - 0.5).clamp(0.0, N as f32 - 1.001), (y / self.cell - 0.5).clamp(0.0, N as f32 - 1.001));
         let (ix, iy) = (gx.floor() as usize, gy.floor() as usize);
         let (tx, ty) = (gx - ix as f32, gy - iy as f32);
@@ -236,6 +264,7 @@ impl Hydro {
     /// The level of the lake or sea that somewhere lies in or beside, if any: whether there is water there
     /// depends on whether the ground is under it.
     pub fn still(&self, x: f32, y: f32) -> Option<(f32, Wet)> {
+        let (x, y) = self.shifted(x, y);
         let (gx, gy) = (x / self.cell - 0.5, y / self.cell - 0.5);
         let mut best: Option<(f32, Wet)> = None;
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {

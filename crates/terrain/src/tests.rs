@@ -1013,3 +1013,50 @@ fn a_chart_is_the_country() {
         assert!(l.water(t[0], t[1]).is_some_and(|w| w.0 > SEA));
     }
 }
+
+/// A picture of the whole country, for looking at while its shape is worked on: `CHART=/path.ppm cargo test -p
+/// terrain --release picture_of_the_country -- --ignored`.
+#[test]
+#[ignore]
+fn picture_of_the_country() {
+    use crate::land::{Land, SEA};
+    let Ok(path) = std::env::var("CHART") else { return };
+    let l = Land::new(std::env::var("SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(7));
+    let n = 1024usize;
+    let step = l.size / n as f32;
+    let (high, look) = crate::chart::rows(&l, 0.0, 0.0, l.size, n, 0, n);
+    let mut out = format!("P6\n{n} {n}\n255\n").into_bytes();
+    let (mut land, mut lake) = (0usize, 0usize);
+    for j in 0..n {
+        for i in 0..n {
+            let k = j * n + i;
+            let (h, depth) = (high[k * 2], high[k * 2 + 1]);
+            let at = |di: i32, dj: i32| high[(((j as i32 + dj).clamp(0, n as i32 - 1)) as usize * n + (i as i32 + di).clamp(0, n as i32 - 1) as usize) * 2];
+            let (dx, dy) = ((at(1, 0) - at(-1, 0)) / (2.0 * step), (at(0, 1) - at(0, -1)) / (2.0 * step));
+            let lit = (0.75 + (-dx - dy) * 1.1).clamp(0.45, 1.2);
+            let up = h - SEA;
+            let mix = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+            let ramp = |lo: f32, hi: f32| ((up - lo) / (hi - lo)).clamp(0.0, 1.0);
+            let mut c = [0.55, 0.66, 0.42];
+            c = mix(c, [0.74, 0.74, 0.50], ramp(20.0, 90.0));
+            c = mix(c, [0.72, 0.62, 0.48], ramp(90.0, 200.0));
+            c = mix(c, [0.93, 0.93, 0.91], ramp(230.0, 350.0));
+            c = mix(c, [0.36, 0.50, 0.32], look[k * 4 + 2] as f32 / 255.0 * 0.8);
+            c = mix(c, [0.62, 0.60, 0.58], look[k * 4] as f32 / 255.0 * 0.6);
+            c = mix(c, [0.90, 0.84, 0.64], look[k * 4 + 1] as f32 / 255.0);
+            c = [c[0] * lit, c[1] * lit, c[2] * lit];
+            if depth > 0.0 {
+                c = if h + depth > SEA + 0.5 { lake += 1; [0.30, 0.52, 0.78] } else { mix([0.62, 0.80, 0.84], [0.25, 0.42, 0.60], (depth / 40.0).min(1.0)) };
+            } else {
+                land += 1;
+                if (look[k * 4 + 3] as f32) / 4.0 - 16.0 < 6.0 {
+                    c = [0.20, 0.40, 0.75];
+                }
+            }
+            out.extend(c.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+        }
+    }
+    std::fs::write(&path, out).unwrap();
+    let highest = high.chunks(2).map(|c| c[0]).fold(0.0f32, f32::max);
+    eprintln!("land {:.0} sq km ({:.0}% of the sheet), lakes {:.1} sq km, highest {:.0} over the sea, start {:?}", land as f32 * step * step / 1e6, land as f32 * 100.0 / (n * n) as f32, lake as f32 * step * step / 1e6, highest - SEA, l.start());
+}
