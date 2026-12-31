@@ -99,6 +99,7 @@ const POND_SPOKES := 48
 # Slumping.
 const SETTLE_EVERY := 3   # physics ticks between rounds of slumping at a site
 const SETTLE_ROUNDS := 3
+const SLIDE_MS := 5.0     # how long a frame may spend working out ground that slid, to be shown together
 const SETTLE_MS := 2.0    # how long a tick may spend on slumping
 
 const MATERIALS := ["grass", "soil", "rock", "sand", "coal", "bronze", "silver", "gold", "diamond", "wood", "brick", "timber", "coin"] # as `terrain::demo::NAMES`
@@ -1940,8 +1941,23 @@ func _sort_queue() -> void:
 	queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
 		return _chunk_middle(a).distance_squared_to(from) > _chunk_middle(b).distance_squared_to(from))
 
+## Ground that moved of itself (`_soon`) is worked out chunk by chunk over as many frames as it takes and
+## shown all in the same one: shown as each was ready, a slide across the meeting of several chunks had some
+## of them as they were and some as they are for frames on end, with the sea, the grass or the dark seen
+## through where they no longer met. Nothing slides while one is being made (`_settle`), so all of it is of
+## the ground at one moment.
+var batch: Array[Vector3i] = []   # still to be worked out
+var batch_made := {}              # chunk -> its surface, worked out and waiting for the rest
+
 func _mesh_some(budget_ms: float) -> void:
 	var t0 := Time.get_ticks_usec()
+	while not batch.is_empty() and float(Time.get_ticks_usec() - t0) < budget_ms * 1000.0:
+		var c: Vector3i = batch.pop_back()
+		batch_made[c] = terrain.mesh(c)
+	if batch.is_empty() and not batch_made.is_empty():
+		for c: Vector3i in batch_made:
+			_mesh_show(c, batch_made[c])
+		batch_made.clear()
 	while not queue.is_empty() and float(Time.get_ticks_usec() - t0) < budget_ms * 1000.0:
 		var c: Vector3i = queue.pop_back()
 		queued.erase(c)
@@ -1960,7 +1976,12 @@ func _arrays(d: Dictionary) -> Array:
 	return arrays
 
 func _mesh_now(c: Vector3i) -> void:
-	var d: Dictionary = terrain.mesh(c)
+	# (Whatever of it was waiting to be shown with others is out of date.)
+	batch.erase(c)
+	batch_made.erase(c)
+	_mesh_show(c, terrain.mesh(c))
+
+func _mesh_show(c: Vector3i, d: Dictionary) -> void:
 	stamps[c] = int(stamps.get(c, 0)) + 1
 	coarse_due.erase(c)
 	var mi: MeshInstance3D = meshes.get(c)
@@ -2127,10 +2148,12 @@ func _making() -> bool:
 func _soon(chunks: Array) -> void:
 	# Ground that moved of itself: meshed next, ahead of anything else waiting, within what a frame may spend
 	# on meshing. A slump over the corner of eight chunks, all meshed there and then, was a 25 ms tick.
-	for c in chunks:
+	for c: Vector3i in chunks:
 		queue.erase(c)
-		queued[c] = true
-		queue.append(c)
+		queued.erase(c)
+		batch_made.erase(c)
+		if not batch.has(c):
+			batch.append(c)
 	for b in boulders:
 		b["still"] = false
 
@@ -2153,6 +2176,9 @@ func _settle() -> void:
 	var from := Time.get_ticks_usec()
 	for site: Dictionary in settling:
 		site["wait"] -= 1
+	# Not while the last slide is still being drawn: what is shown together must be of one moment.
+	if not batch.is_empty() or not batch_made.is_empty():
+		return
 	for n in settling.size():
 		if settling.is_empty() or Time.get_ticks_usec() - from > int(SETTLE_MS * 1000.0):
 			break
@@ -4195,6 +4221,8 @@ func _process(delta: float) -> void:
 	# ground to make (a new place, a long fall), when the frames are late whatever is done.
 	if queue.size() > MESH_RUSH:
 		_mesh_some(MESH_MS)
+	elif not batch.is_empty() or not batch_made.is_empty():
+		_mesh_some(SLIDE_MS) # a slide is held up until it is drawn: two chunks of it a frame, not one
 	elif frame_no % 3 != 0:
 		_mesh_some(0.01)
 	t = _took("meshing", t)

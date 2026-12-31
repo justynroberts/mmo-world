@@ -252,6 +252,14 @@ first screen stands them at ease (`TerrainFigure.stands`, "idle-listening"), not
 Still to do: glasses are painted on the skin; a beard in the photograph shows only as paler skin; nothing
 tells a beard, glasses or hair cut from the photograph.
 
+**Sliding ground shown whole** (2026-12-31). Ground that slid changed several chunks at once and they were
+meshed one a frame (two frames in three), so for frames on end some were as they had been and some as they
+were, and through where they no longer met the sea, grass or dark showed; and it slid again before the last
+slide was drawn, so it never caught up while sand was moving. Now what a slide changes is worked out over the
+frames it takes (`batch`, `SLIDE_MS` a frame) and shown in one (`_mesh_some`), and nothing slides until it has
+been (`_settle`). Not seen in a run by me: the checks pass, the cause is as read from the code. A dig across
+several chunks still shows the nearest at once and the rest a frame or two later (`_edited`).
+
 **More clips** (2026-12-31). `models/people/moves_2.res`: 75 of Mesh2Motion's CC0 clips, carried over to the
 mannequin by `tools/make_moves_2.gd` (thirty times a second, each bone turned from its own rest as far as theirs
 is from its: the two skeletons share names but not quite a rest). `EMOTES` is now 54 (H for a page of nine, H
