@@ -22,6 +22,7 @@
 pub mod bag;
 pub mod body;
 pub mod changes;
+pub mod chart;
 pub mod chunk;
 pub mod craft;
 pub mod demo;

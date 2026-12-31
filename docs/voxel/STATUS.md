@@ -1082,6 +1082,36 @@ square wants `--square`; the tools in `godot/tools` that measure the square stil
 not show in far country. What is dug is kept for ever, so the disk grows with play (about 100 kB a changed chunk
 before packing). The whole-world `digest` becomes a check by the chunk.
 
+## The map (2026-12-31)
+
+M opens a map of the whole country over the screen; a small one is always in the top right corner with the
+player in its middle. Sound, which M used to turn off, is P.
+
+**How it is made.** `terrain::chart::rows` samples any square of the country at any scale: for each dot the
+ground's height, the depth of still water over it, how much it is rock, sand and wood, and how far a river's
+edge is (0.42 millionths of a second a dot). `TerrainWorld.chart_ask` draws one on other threads and
+`chart_take` hands it over as two pictures. The whole country is drawn once at the start, 2048 dots each way (8
+units a dot, about a second on three threads); when a map is looked at closer than that picture is good for, the
+ground in view is drawn again finer and laid over it (768 dots for the big map, 256 for the corner one).
+`terrain_map.gdshader` turns the pictures into a sheet: tinted by height and cover, lit from the north-west,
+contours every 10 (every 50 heavier, the fine ones fading where they would run together), sea paler in the
+shallows, lakes, rivers never thinner than can be seen, a square every kilometre.
+
+**On it** (`terrain_map.gd`): the player as an arrow with the wedge they are looking at, other players by name,
+the trader, the 40 highest tops with their heights over the sea and the 40 biggest lakes (`chart::features`),
+each with a name made from where it is, so the same for everybody. Names give way to each other and to the
+markers. A scale, north, the kilometre squares numbered, and along the bottom what is under the pointer. Drag
+moves it, the wheel or a pinch zooms to the pointer (0.5 units a dot to the whole country), a click sets a mark
+or lifts it: the mark is on the corner map and on the compass with how far off it is.
+
+**Not done.** It is the country as made: diggings and buildings are not on it. Nothing is hidden until seen.
+The mark is forgotten on leaving. Working it by hand (drag, wheel, pinch) is untried: the pictures were taken by
+a script calling the same functions.
+
+**What it showed of the country**, to be put right in the land itself: rivers crossing the level floors run in
+long straight diagonals; the meres on those floors have the square outlines of the 32 unit squares the water is
+worked out on; dry country ends in a hard line.
+
 ## Frame rate
 
 On an M1, 2026-12-27, running across the ground: 1280x720 79 frames a second (half the frames under 12.7 ms, none

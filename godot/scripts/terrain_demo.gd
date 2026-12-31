@@ -26,6 +26,8 @@ extends Node3D
 const ACROSS := 16        # chunks along each side of the ground: 16 units each at 0.5 unit voxels, 256 units
 const UP_CHUNKS := 4      # chunks high: 64 units
 const SEED := 7
+const COUNTRY := 16384.0          # how far across the country is
+const CHART_SMALL := 176.0        # the corner map, in dots of the screen
 const EDIT_MS := 7.0      # how long one change to the ground may spend meshing there and then
 const MESH_MS := 6.0      # how long a frame may spend meshing when there is a pile of it to do
 const MESH_RUSH := 96     # chunks waiting that make a pile (crossing into a new chunk brings some 56)
@@ -255,6 +257,9 @@ var frame_began := 0              # when this frame's script began (`_spare`)
 var frame_no := 0
 var credits: Control              # who made what is seen and heard: F2
 var hud: TerrainHud
+var chart: TerrainMap             # the map, over the whole screen: M
+var chart_small: TerrainMap       # and the corner of the screen it is always in
+var chart_held := false           # the mouse was taken when the map was opened, and is taken again when it shuts
 var health := 100.0               # ours alone, or as the server says in a world it keeps
 var stamina := 100.0              # wind for running: it goes with Shift held and comes back at rest
 var breath := 100.0               # air, with the head under water
@@ -1477,6 +1482,22 @@ func _make_help() -> void:
 	layer.add_child(credits)
 	hud = TerrainHud.new()
 	layer.add_child(hud)
+	if terrain.is_country():
+		# The map of the country: in the corner always, and over the whole screen on M. The whole country is
+		# drawn once, on other threads; the ground in view is drawn finer as it is looked at (`_charts`).
+		chart_small = TerrainMap.new(true)
+		chart_small.seed_of = SEED
+		chart_small.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		chart_small.position = Vector2(-CHART_SMALL - 18.0, 18.0)
+		chart_small.size = Vector2(CHART_SMALL, CHART_SMALL)
+		layer.add_child(chart_small)
+		chart = TerrainMap.new()
+		chart.seed_of = SEED
+		chart.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		chart.visible = false
+		chart.marked.connect(func(at: Vector2) -> void: chart_small.mark = at)
+		layer.add_child(chart)
+		terrain.chart_ask(TerrainMap.WHOLE, 0.0, 0.0, COUNTRY, 2048)
 	notice = Label.new()
 	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -3060,6 +3081,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		act_wait = 0.4 # the click that takes the mouse does not dig
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_ESCAPE when chart != null and chart.visible:
+				_chart_open(false)
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_V:
@@ -3085,7 +3108,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				weather_next()
 			KEY_K when not online: # and the hour
 				day_runs = not day_runs
-			KEY_M:
+			KEY_M when chart != null:
+				_chart_open(not chart.visible)
+			KEY_P:
 				sound_on = not sound_on
 			KEY_B when not online: # boulders are not shared yet
 				throw_boulder(_eye() + _look() * 1.2, _look() * THROW + vel, randf_range(0.3, 0.65))
@@ -3121,6 +3146,51 @@ func _unhandled_input(event: InputEvent) -> void:
 				brush = maxf(brush - 0.25, 0.5)
 			KEY_BRACKETRIGHT:
 				brush = minf(brush + 0.25, 6.0)
+
+## Opens the map over the whole screen, where the player is, or shuts it: the mouse is let go for it and taken
+## back after if it was taken before.
+func _chart_open(open: bool) -> void:
+	if open == chart.visible:
+		return
+	chart.visible = open
+	if open:
+		chart_held = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		chart.open_at(Vector2(pos.x, pos.z))
+	elif chart_held:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		act_wait = 0.4
+
+## The maps, each frame: pictures that have been drawn are taken up, and both are told where everybody is.
+func _charts() -> void:
+	if chart == null:
+		return
+	while true:
+		var d: Dictionary = terrain.chart_take()
+		if d.is_empty():
+			break
+		if d["id"] == TerrainMap.WHOLE:
+			var pics := TerrainMap.pictures(d)
+			for c: TerrainMap in [chart, chart_small]:
+				c.whole(pics, float(d["span"]) / float(d["n"]))
+			chart.tops = d["tops"]
+			chart.lakes = d["lakes"]
+		elif d["id"] == chart_small.id:
+			chart_small.nearer(d)
+		else:
+			chart.nearer(d)
+	var others: Array = []
+	for id in people:
+		var who: Node3D = people[id]
+		others.append({"at": Vector2(who.position.x, who.position.z), "name": (who.get_node("Name") as Label3D).text})
+	for c: TerrainMap in [chart, chart_small]:
+		c.me = Vector2(pos.x, pos.z)
+		c.facing = yaw
+		c.people = others
+		c.trader = Vector2(trader.position.x, trader.position.z) if trader != null else Vector2.INF
+		if c.visible:
+			c.tend(terrain)
+	chart_small.visible = not chart.visible and not help.visible
 
 func _active() -> bool:
 	# Walking needs only the window in front; looking about and digging need the mouse taken.
@@ -4013,8 +4083,8 @@ func _wellbeing(delta: float) -> void:
 		dig_note_for -= delta
 		if hud.warning == "" and dig_note_for > 0.0:
 			hud.warning = dig_note
-		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active:
-			hud.warning = "Click to look around and dig.   E or Option+click builds.   Esc lets the mouse go, F1 shows every key."
+		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active and not (chart != null and chart.visible):
+			hud.warning = "Click to look around and dig.   E or Option+click builds.   M is the map, Esc lets the mouse go, F1 shows every key."
 	hud.health = health
 	hud.wind = stamina
 	hud.breath = breath
@@ -4050,6 +4120,11 @@ func _wellbeing(delta: float) -> void:
 		# The trader is on the compass in gold, wherever in the country one is.
 		var to: Vector3 = trader.position - pos
 		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.z)), "colour": Color(0.95, 0.78, 0.35)})
+	if chart != null and chart.mark != Vector2.INF:
+		# A mark set on the map is on the compass too, with how far off it is.
+		var to := chart.mark - Vector2(pos.x, pos.z)
+		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.y)), "colour": TerrainMap.MARK.lightened(0.35), "said": TerrainMap.far_said(to.length())})
+	_charts()
 
 func weather_words() -> String:
 	var raining: float = sky_now["rain"]
@@ -4259,7 +4334,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  M sound  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  Left dig  Right, E or Option+click fill  Middle or Z smooth  Q flatten  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  Y trade (by the trader)\nB boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

@@ -15,7 +15,7 @@ const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const TAPE := 150.0         # degrees of the horizon the compass shows
 
 var bearing := 0.0          # degrees round from north, clockwise
-var marks: Array = []       # others to show on the compass: {bearing, colour}
+var marks: Array = []       # others to show on the compass: {bearing, colour, said: words under it, if any}
 var health := 100.0
 var wind := 100.0
 var breath := 100.0
@@ -156,5 +156,7 @@ func _compass(s: Vector2) -> void:
 		var off := wrapf(float(m["bearing"]) - bearing, -180.0, 180.0)
 		var x := left + wide * 0.5 + clampf(off, -TAPE * 0.5, TAPE * 0.5) * per
 		draw_rect(Rect2(x - 2.0, y + 27.0, 4.0, 4.0), m["colour"])
+		if m.has("said"):
+			_text(Vector2(x - 40.0, y + 58.0), m["said"], 11, m["colour"], HORIZONTAL_ALIGNMENT_CENTER, 80.0)
 	draw_line(Vector2(s.x * 0.5, y), Vector2(s.x * 0.5, y + 6.0), INK, 2.0)
 	_text(Vector2(s.x * 0.5 - 30.0, y + 44.0), "%03d" % posmod(roundi(bearing), 360), 11, DIM, HORIZONTAL_ALIGNMENT_CENTER, 60.0)

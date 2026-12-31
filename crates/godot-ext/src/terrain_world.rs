@@ -33,6 +33,8 @@ struct TerrainWorld {
     news_known: u8,
     /// The country's ground coming in round the player: see `stream`.
     stream: Option<Stream>,
+    /// Maps of it being drawn on other threads: see `chart_ask`.
+    charter: Option<Charter>,
 }
 
 /// Columns of a country being made on other threads, nearest first, and which have been handed over for meshing.
@@ -73,6 +75,55 @@ fn water_of(land: &terrain::land::Land, cx: i32, cy: i32) -> Vec<f32> {
         }
     }
     out
+}
+
+/// A map asked for: which it is, the square of the country it is of and how many dots each way.
+type ChartJob = (i64, f32, f32, f32, usize);
+/// And one drawn: its heights and its look (`terrain::chart::rows`).
+type ChartDone = (ChartJob, Vec<f32>, Vec<u8>);
+
+/// Maps of the country drawn off the game's thread, one at a time, in bands on a few threads at once.
+struct Charter {
+    jobs: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<ChartJob>>>,
+    done: std::sync::mpsc::Receiver<ChartDone>,
+}
+
+impl Charter {
+    fn new(land: terrain::land::Land) -> Charter {
+        let jobs = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::<ChartJob>::new()));
+        let (tx, done) = std::sync::mpsc::channel();
+        let waiting = std::sync::Arc::downgrade(&jobs);
+        std::thread::spawn(move || loop {
+            // Gone with the world it was for.
+            let Some(jobs) = waiting.upgrade() else { return };
+            let job = jobs.lock().unwrap().pop_front();
+            drop(jobs);
+            let Some(job) = job else {
+                std::thread::sleep(std::time::Duration::from_millis(15));
+                continue;
+            };
+            let (_, x0, y0, span, n) = job;
+            // The ground coming in round the player has the other threads: a map can wait a moment longer.
+            let hands = if n > 600 { 3 } else { 1 };
+            let each = n.div_ceil(hands);
+            let bands: Vec<(Vec<f32>, Vec<u8>)> = std::thread::scope(|s| {
+                let land = &land;
+                let going: Vec<_> = (0..hands)
+                    .map(|k| s.spawn(move || terrain::chart::rows(land, x0, y0, span, n, (k * each).min(n), ((k + 1) * each).min(n))))
+                    .collect();
+                going.into_iter().map(|g| g.join().unwrap()).collect()
+            });
+            let (mut high, mut look) = (Vec::with_capacity(n * n * 2), Vec::with_capacity(n * n * 4));
+            for (h, l) in bands {
+                high.extend(h);
+                look.extend(l);
+            }
+            if tx.send((job, high, look)).is_err() {
+                return;
+            }
+        });
+        Charter { jobs, done }
+    }
 }
 
 impl Stream {
@@ -120,7 +171,7 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, stream: None }
+        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, stream: None, charter: None }
     }
 }
 
@@ -191,6 +242,7 @@ impl TerrainWorld {
         self.top = terrain::land::TOP;
         self.pool = None;
         self.stream = Some(Stream::new(land));
+        self.charter = None;
     }
 
     #[func]
@@ -270,6 +322,39 @@ impl TerrainWorld {
         d.set("colors", &colors);
         d.set("wets", &wets);
         d.set("indices", &indices);
+        d
+    }
+
+    /// Asks for a map of a square of the country `span` across from (x0, z0), `n` dots each way, to be drawn on
+    /// another thread: `chart_take` gives it when it is done, under the `id` given here. One asked for again
+    /// under an id before it is begun takes the earlier one's place.
+    #[func]
+    fn chart_ask(&mut self, id: i64, x0: f64, z0: f64, span: f64, n: i64) {
+        let Some(land) = self.w.land() else { return };
+        let charter = self.charter.get_or_insert_with(|| Charter::new(land.clone()));
+        let mut jobs = charter.jobs.lock().unwrap();
+        jobs.retain(|j| j.0 != id);
+        jobs.push_back((id, x0 as f32, z0 as f32, span as f32, n.clamp(8, 2048) as usize));
+    }
+
+    /// A map that has been drawn, if one has: {id, x0, z0, span, n, high: for each dot, row by row, the ground's
+    /// height and the depth of still water over it (under 0 on dry ground), look: four bytes a dot, how much it
+    /// is rock, sand and wood and how far from a river's edge (`terrain::chart`), tops: the highest ground as
+    /// (x, height, z), highest first, lakes: (x, area, z), biggest first}. Empty if none is ready.
+    #[func]
+    fn chart_take(&mut self) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(((id, x0, y0, span, n), high, look)) = self.charter.as_ref().and_then(|c| c.done.try_recv().ok()) else { return d };
+        let (tops, lakes) = terrain::chart::features(&high, x0, y0, span, n, (span * 0.055).max(60.0));
+        d.set("id", id);
+        d.set("x0", x0);
+        d.set("z0", y0);
+        d.set("span", span);
+        d.set("n", n as i64);
+        d.set("high", &PackedFloat32Array::from(high.as_slice()));
+        d.set("look", &PackedByteArray::from(look.as_slice()));
+        d.set("tops", &tops.iter().map(|t| Vector3::new(t[0], t[2], t[1])).collect::<PackedVector3Array>());
+        d.set("lakes", &lakes.iter().map(|t| Vector3::new(t[0], t[2], t[1])).collect::<PackedVector3Array>());
         d
     }
 

@@ -982,3 +982,34 @@ fn a_country_is_its_seed_and_what_was_done_to_it() {
     assert_eq!(again.changed_bytes(), kept);
     assert_eq!(again.restore_changed(&kept[..kept.len() - 5]), None);
 }
+
+#[test]
+fn a_chart_is_the_country() {
+    use crate::land::{Land, SEA};
+    let l = Land::new(7);
+    let n = 256;
+    let began = std::time::Instant::now();
+    let (high, look) = crate::chart::rows(&l, 0.0, 0.0, l.size, n, 0, n);
+    eprintln!("{} dots in {:?}", n * n, began.elapsed());
+    assert_eq!((high.len(), look.len()), (n * n * 2, n * n * 4));
+    // Made in two halves it is the same chart.
+    let (a, _) = crate::chart::rows(&l, 0.0, 0.0, l.size, n, 0, n / 2);
+    let (b, _) = crate::chart::rows(&l, 0.0, 0.0, l.size, n, n / 2, n);
+    assert!(high == [a, b].concat());
+    // A dot is the ground there, and wet where the country says there is water.
+    let step = l.size / n as f32;
+    for (i, j) in [(128usize, 128usize), (40, 200), (3, 3), (200, 90)] {
+        let (x, y) = ((i as f32 + 0.5) * step, (j as f32 + 0.5) * step);
+        let k = (j * n + i) * 2;
+        assert_eq!(high[k], l.height(x, y));
+        assert_eq!(high[k + 1] > 0.0, l.hydro().still(x, y).is_some_and(|s| l.height(x, y) < s.0));
+    }
+    // The corner is sea; there are tops and lakes, the highest and the biggest first.
+    assert!(high[0] < SEA && high[1] > 0.0);
+    let (tops, lakes) = crate::chart::features(&high, 0.0, 0.0, l.size, n, 900.0);
+    assert!(tops.len() > 3 && tops.windows(2).all(|w| w[0][2] >= w[1][2]));
+    assert!(lakes.len() > 3 && lakes.windows(2).all(|w| w[0][2] >= w[1][2]));
+    for t in &lakes {
+        assert!(l.water(t[0], t[1]).is_some_and(|w| w.0 > SEA));
+    }
+}
