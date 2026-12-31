@@ -4439,7 +4439,7 @@ func _wellbeing(delta: float) -> void:
 		if hud.warning == "" and dig_note_for > 0.0:
 			hud.warning = dig_note
 		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active and not (chart != null and chart.visible):
-			hud.warning = "Click to look around and dig.   E or Option+click builds.   M is the map, Esc lets the mouse go, F1 shows every key."
+			hud.warning = "Click to look around.   B is build mode (then E lays bricks, F9 a castle).   M is the map, Esc lets the mouse go, F1 shows every key."
 	hud.health = health
 	hud.wind = stamina
 	hud.breath = breath
