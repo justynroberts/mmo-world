@@ -408,6 +408,20 @@ func _face_from(photo: String) -> void:
 					least = off
 					best = k
 			chosen[pair[0]] = best
+		# Their hair: grey if it is (and they are then no longer young), else the nearest colour.
+		if told.get("grey", false):
+			chosen["hair_dye"] = 7
+			chosen["age"] = maxi(chosen["age"], 1)
+		elif told.has("hair"):
+			var seen := Color(told["hair"][0], told["hair"][1], told["hair"][2])
+			var nearest := 0
+			for k in TerrainFigure.HAIRS.size():
+				var c: Color = TerrainFigure.HAIRS[k]
+				var n: Color = TerrainFigure.HAIRS[nearest]
+				if k != 7 and k != 8 and Vector3(c.r - seen.r, c.g - seen.g, c.b - seen.b).length() < Vector3(n.r - seen.r, n.g - seen.g, n.b - seen.b).length():
+					nearest = k
+			chosen["hair_dye"] = nearest
+		face_note.text = "Now set the hair, beard, age and build to match: they are most of a likeness."
 		# And the head's shape nearest theirs.
 		if told.has("face") and int(told["face"]) < TerrainFigure.FACE_SHAPES.size():
 			chosen["face"] = int(told["face"])

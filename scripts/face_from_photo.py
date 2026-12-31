@@ -173,7 +173,7 @@ def patch(photo_path, out_path):
     middling = out[solid].mean(0) if solid.any() else np.array([128.0, 128.0, 128.0])
     has = (done > 0).astype(np.float32)[..., None]
     light = (out.astype(np.float32) / 255.0) ** 2.2
-    broad = PATCH / 9.0
+    broad = PATCH / 4.0  # broad enough that a beard, a flush or the hollows of a face are still "differences"
     about = cv2.GaussianBlur(light * has, (0, 0), broad) / np.maximum(cv2.GaussianBlur(has, (0, 0), broad), 1e-4)[..., None]
     differs = np.where(has > 0, light / np.maximum(about, 0.004), 1.0)
     filled = (np.clip(differs * EVEN, 0.0, 1.0) ** (1.0 / 2.2)) * 255.0
@@ -193,6 +193,23 @@ def patch(photo_path, out_path):
         light = iris.sum(1)
         iris = iris[(light > np.percentile(light, 25)) & (light < np.percentile(light, 85))]
         said["eyes"] = [float(v) / 255.0 for v in iris.mean(0)[::-1]]
+    # Their hair's colour, from a band above the brow; and whether it is grey: less coloured than their skin
+    # is in the same light (a lamp makes grey hair brown, but skin browner).
+    high = float(np.linalg.norm(all_marks[10] - all_marks[152]))
+    up = (all_marks[10] - all_marks[152]) / high
+    across = np.array([-up[1], up[0]])
+    band = []
+    for a in np.linspace(0.08, 0.3, 12):
+        for b in np.linspace(-0.3, 0.3, 24):
+            x, y = (all_marks[10] + up * high * a + across * high * b).astype(int)
+            if 0 <= x < photo.shape[1] and 0 <= y < photo.shape[0]:
+                band.append(photo[y, x][::-1] / 255.0)
+    if len(band) > 40:
+        hair = np.array(band).mean(0)
+        skin = np.array([photo[int(all_marks[k][1]), int(all_marks[k][0])][::-1] / 255.0 for k in (50, 280, 151)]).mean(0)
+        coloured = lambda c: float((c.max() - c.min()) / max(c.max(), 1e-3))
+        said["hair"] = [float(v) for v in hair]
+        said["grey"] = coloured(hair) < coloured(skin) * 0.8
     # And which of the head's shapes theirs is nearest (each measure counted by how much the shapes differ in it).
     if os.path.exists(SHAPES):
         made = np.array(json.load(open(SHAPES)))
