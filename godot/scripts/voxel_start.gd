@@ -191,6 +191,17 @@ func _who() -> Control:
 	# Soft-edged shadows here, where one figure is all there is to draw: the game sets its own as it starts.
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	shown.texture = stage.get_texture()
+	# Dragged with the mouse, they turn: whole or close up (two fingers across a trackpad too).
+	shown.mouse_filter = Control.MOUSE_FILTER_STOP
+	shown.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	shown.tooltip_text = "Drag to turn them"
+	shown.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			facing += event.relative.x * 0.012
+			turned = facing
+		elif event is InputEventPanGesture:
+			facing -= event.delta.x * 0.06
+			turned = facing)
 	frame.add_child(shown)
 	left.add_child(frame)
 	var turns := HBoxContainer.new()
