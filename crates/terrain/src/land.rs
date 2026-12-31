@@ -289,8 +289,11 @@ impl Shape {
             // From its top to its foot it comes down in beds: walls with ledges between them, the ledges at no
             // two places the same height.
             let down = 1.0 - smooth(0.9070, 0.9125, edge);
-            let beds = down * 3.0 + (noise(x / 55.0, y / 55.0, s + 585) - 0.5) * 0.9 * down * (1.0 - down) * 4.0;
-            let stepped = ((beds.floor() + smooth(0.3, 0.7, beds - beds.floor())) / 3.0).clamp(0.0, 1.0);
+            // (Two beds here and four there, and none of them level.)
+            let many = 2.0 + 2.4 * noise(x / 380.0, y / 380.0, s + 588);
+            let beds = down * many + (noise(x / 55.0, y / 55.0, s + 585) - 0.5) * 1.1 * down * (1.0 - down) * 4.0 + (noise(x / 150.0, y / 150.0, s + 589) - 0.5) * 0.9 * down * (1.0 - down) * 4.0;
+            let give = 0.12 + 0.3 * noise(x / 90.0, y / 90.0, s + 590);
+            let stepped = ((beds.floor() + smooth(give, 1.0 - give, beds - beds.floor())) / many).clamp(0.0, 1.0);
             // Fallen rock lies banked against its foot, and stacks the sea has left stand off it.
             let scree = (1.0 - smooth(0.9115, 0.9165, edge)) * 5.0;
             let stack = smooth(0.80, 0.90, noise(x / 34.0, y / 34.0, s + 586)) * smooth(0.9165, 0.919, edge) * (1.0 - smooth(0.925, 0.929, edge));
@@ -646,6 +649,11 @@ impl Land {
                     let top = self.cover(x, y, h, slope);
                     let rich = self.mountain(x, y);
                     let craggy = if top == ROCK { smooth(0.8, 1.8, slope) } else { 0.0 };
+                    let (fold, bedded) = if craggy > 0.0 {
+                        ((noise(x * 0.011, y * 0.011, 109) - 0.5) * 12.0 + (noise(x * 0.05, y * 0.05, 110) - 0.5) * 3.0, smooth(0.3, 0.62, noise(x * 0.026, y * 0.026, 112)))
+                    } else {
+                        (0.0, 0.0)
+                    };
                     for iz in 0..n {
                         let p = [x, y, (key.2 * CHUNK + iz as i32) as f32 * v];
                         let mut d = (p[2] - h) / fall;
@@ -653,10 +661,16 @@ impl Land {
                         // A crag is not a smooth wall. Its beds stand proud or are eaten back, a few feet each and
                         // dipping a little; it is jointed into blocks; and whole buttresses stand out of it.
                         if craggy > 0.0 && d.abs() < 4.0 {
-                            let bed = noise(p[2] * 0.55 + (p[0] + p[1]) * 0.03, (p[0] - p[1]) * 0.012, 101) - 0.5;
+                            // The beds rise and fall along the face, thicken and thin, and give out altogether
+                            // where the rock is massive: level and even, they were ruled lines.
+                            let z = p[2] + fold;
+                            let thick = noise(z * 0.07, (p[0] + p[1]) * 0.006, 111);
+                            let bed = (noise(z * 0.5 + thick * 5.0, (p[0] - p[1]) * 0.02, 101) - 0.5) * bedded;
                             let block = noise(p[0] * 0.23 + p[2] * 0.17, p[1] * 0.23 - p[2] * 0.13, 103) - 0.5;
                             let buttress = noise(p[0] * 0.07 + p[2] * 0.05, p[1] * 0.07 + p[2] * 0.04, 107) - 0.5;
-                            d += craggy * (bed * 1.1 + block * 0.9 + buttress * 1.7);
+                            // Clefts run down it where it has split.
+                            let cleft = 1.0 - smooth(0.0, 0.07, (noise(p[0] * 0.09 + p[2] * 0.012, p[1] * 0.09, 113) - 0.5).abs());
+                            d += craggy * (bed * 1.9 + block * 0.9 + buttress * 2.0 + cleft * 1.3);
                         }
                         // Bare rock is rock all the way in: with earth a stride under it, every crag's face was earth.
                         let mut m = if depth > 4.0 || top == ROCK { ROCK } else if depth > 1.0 { SOIL } else { top };

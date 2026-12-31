@@ -1153,8 +1153,17 @@ strand, and stacks stand off it in the sea. **Steep rock everywhere** (`chunk_of
 with earth a stride inside it: bare rock is rock all the way in, and its surface is pushed in and out by beds a
 few feet thick, joints and buttresses (up to about 1.8 either way). A mountain column costs 2.6 to 3.4 ms to
 make for it, where it was 2.1 to 2.7; the low country 1.65. Far off (`terrain_far.gdshader`, `far_tile`) a face
-too steep to hold anything is drawn and lit as rock, whatever lies at its top and foot. Not right yet: far-off
-cliffs are hazier and greyer than the same rock near to, and the far squares still show as facets on them.
+too steep to hold anything is drawn and lit as rock, whatever lies at its top and foot. Far squares carry how steep the
+ground is at each corner and round it (`steeps`), so a cliff is rock to its edge with no teeth along it, its
+face the near rock's brown in beds, lit as a wall; the finest far squares are 128 across (4 units a cell) and
+reach 560 off. The beds of steep rock rise and fall, thicken, thin and give out, and clefts run down it
+(a mountain column 2.8 to 3.8 ms). Far trees' leaves are two-sided again: one-sided, a fir on a cliff top seen
+from below was a bare pole.
+
+**The water's roughness** (`water_rough`, the water shader's `rough`): the wind raises it and rain beats it up,
+and through a day it is glass before dawn and roughest in the mid-afternoon breeze; a storm's sea is about four
+times a fair midday's, its waves longer, with no calm patches. It is the surface's lean that changes: the water
+is still a level sheet, nothing rises and falls.
 
 **Seen**: the whole island on the map, and six places on the ground (dunes, moor, a tarn in the spine, the
 north shore, an isle, the west shore). **Not yet**: the moor's turf is the same turf as everywhere (it should be

@@ -288,6 +288,13 @@ impl TerrainWorld {
         let (mut vertices, mut normals, mut colors, mut indices) = (PackedVector3Array::new(), PackedVector3Array::new(), PackedColorArray::new(), PackedInt32Array::new());
         let side = n + 3;
         let mut wets = PackedVector2Array::new();
+        // How steep the ground is at each corner, and at the steepest of those round it: a cliff is rock to its
+        // very edge and a little past, where by its own corners alone it faded out across one square in teeth.
+        let mut steeps = PackedVector2Array::new();
+        let tilt = |i: i32, j: i32| {
+            let (dx, dz) = ((at(i + 1, j) - at(i - 1, j)) / (2.0 * step), (at(i, j + 1) - at(i, j - 1)) / (2.0 * step));
+            (dx * dx + dz * dz).sqrt()
+        };
         for j in -1..=n + 1 {
             for i in -1..=n + 1 {
                 let (ci, cj) = (i.clamp(0, n), j.clamp(0, n));
@@ -308,6 +315,11 @@ impl TerrainWorld {
                 // Water wide enough to be seen from where this square is seen from.
                 let wet = lake.is_some()
                     || l.hydro().river(x, y).is_some_and(|r| r.far < (r.wide * 0.5).max(step * 0.45));
+                let mut round = 0.0f32;
+                for (oi, oj) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                    round = round.max(tilt(ci + oi, cj + oj));
+                }
+                steeps.push(Vector2::new(tilt(ci, cj).max(here), round));
                 wets.push(Vector2::new(wet as u8 as f32, if m == GRASS { l.wooded(x, y) } else { 0.0 }));
                 colors.push(Color::from_rgba((m == GRASS) as u8 as f32, (m == SOIL) as u8 as f32, (m == ROCK) as u8 as f32, (m == SAND) as u8 as f32));
             }
@@ -324,6 +336,7 @@ impl TerrainWorld {
         d.set("normals", &normals);
         d.set("colors", &colors);
         d.set("wets", &wets);
+        d.set("steeps", &steeps);
         d.set("indices", &indices);
         d
     }

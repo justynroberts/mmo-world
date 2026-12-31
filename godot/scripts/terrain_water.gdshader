@@ -12,6 +12,7 @@ uniform sampler2D behind : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D flow : filter_linear, repeat_disable; // which way the water goes (red, green), over the whole ground
 uniform float across = 256.0;
 uniform float sky_shown = 1.0; // how bright the sky is drawn, against how bright it is worked out
+uniform float rough = 0.3; // how rough it is: glass at 0, a fair day's ripple at 0.3, a storm's sea past 1
 uniform float gives_way = 0.0; // how far off the far country's water takes over (0: there is none)
 instance uniform float runs = 0.0; // 1 for a river: which way it goes is in its own vertices (UV), not the map
 varying vec2 own_way;
@@ -33,8 +34,10 @@ vec2 carried(vec2 p, vec2 way) {
 // The lean of the surface: waves of many lengths, each going its own way.
 vec2 lean(vec2 p, float away) {
 	vec2 sum = vec2(0.0);
-	float amp = 0.012;
-	float len = 1.6;
+	// Wind makes waves higher and, blowing hard, longer too.
+	float heavy = smoothstep(0.45, 1.2, rough);
+	float amp = 0.012 * (0.22 + rough * 2.6);
+	float len = mix(1.6, 0.8, heavy);
 	float turn = 0.6;
 	for (int i = 0; i < 4; i++) {
 		vec2 way = vec2(cos(turn), sin(turn));
@@ -89,9 +92,9 @@ void fragment() {
 	bool above = CAMERA_POSITION_WORLD.y > world_pos.y;
 	float away = distance(world_pos, CAMERA_POSITION_WORLD);
 	vec2 way = mix(textureLod(flow, world_pos.xz / across, 0.0).rg, own_way, runs);
-	vec2 slope = lean(world_pos.xz, away) + carried(world_pos.xz, way) * vec2(0.17, -0.17) * (0.4 + length(way));
+	vec2 slope = lean(world_pos.xz, away) + carried(world_pos.xz, way) * vec2(0.17, -0.17) * (0.4 + length(way)) * (0.45 + rough * 1.85);
 	float calm = 0.55 + 0.45 * sin(world_pos.x * 0.13 + 2.0) * sin(world_pos.z * 0.17); // gusts lie on it in patches
-	slope *= calm;
+	slope *= mix(calm, 1.0, smoothstep(0.45, 1.2, rough)); // (in a gale there are no calm patches)
 	if (weather_rain > 0.01 && away < 70.0) {
 		slope += rain_rings(world_pos.xz * 0.8) * 0.16 * (1.0 - smoothstep(40.0, 70.0, away));
 	}

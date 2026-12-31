@@ -26,6 +26,8 @@ varying vec3 world_pos;
 varying float away;
 varying float wet;
 varying float wooded;
+varying vec3 lie;
+varying vec2 steep_here;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -33,6 +35,8 @@ void vertex() {
 	under_cloud = cloud_lit(world_pos.xz);
 	wet = UV.x;
 	wooded = UV.y;
+	lie = NORMAL;
+	steep_here = UV2;
 	// Sunk a little where it meets the real ground, so its coarser shape never stands up through it.
 	// A lake's surface too, under the near water: lying in the same place the near water took itself for the
 	// shallows there and went clear, in a pale band along its far edge.
@@ -57,12 +61,19 @@ void fragment() {
 	vec3 colour = grass * w.r + soil * w.g + rock * w.b + sand * w.a;
 	// A face too steep to hold anything is rock, whatever lies at its top and its foot: these squares are wider
 	// than a sea cliff, and one drawn from the turf above to the sand below was a pale ramp.
-	vec3 lie = normalize(cross(dFdx(world_pos), dFdy(world_pos)));
-	float crag = smoothstep(0.3, 0.5, 1.0 - abs(lie.y)) * step(sea + 1.0, world_pos.y);
-	colour = mix(colour, rock, crag);
-	// And it is lit as the wall it is, not as the slope its corners make of it.
-	vec3 wall = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	NORMAL = normalize(mix(NORMAL, wall * sign(dot(wall, VIEW)), crag));
+	// (By how steep the ground is at its corners and round them, which runs smoothly across a square and takes
+	// in a cliff's very edge: by each triangle's own lie, a cliff was a row of facets, every one a different grey.)
+	float rough = (small - 0.5) * 0.5 + (texture(mottle, world_pos.xz / 9.0).r - 0.5) * 0.4;
+	float crag = max(smoothstep(0.8, 1.4, steep_here.x + rough), smoothstep(1.15, 1.7, steep_here.y + rough)) * smoothstep(sea + 0.3, sea + 1.6, world_pos.y);
+	// The same rock as the cliff near at hand: brown, in beds that rise and fall, streaked down its face.
+	float beds = texture(mottle, vec2((world_pos.x + world_pos.z) / 310.0, world_pos.y / 26.0 + big * 0.7)).r;
+	float streak = texture(mottle, vec2((world_pos.x - world_pos.z) / 19.0, world_pos.y / 140.0)).r;
+	vec3 face = mix(vec3(0.062, 0.043, 0.031), vec3(0.19, 0.135, 0.092), clamp(beds * 0.75 + streak * 0.45 - 0.1, 0.0, 1.0));
+	colour = mix(colour, face, crag);
+	// And it stands as a wall and is lit as one: with the slope its corners make of it, a cliff in shade near to
+	// was a pale sunlit bank from further off.
+	vec3 steep = normalize(vec3(lie.x, lie.y * 0.2, lie.z));
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(steep, 0.0)).xyz, crag));
 	// Woods, from far off: darker, and broken into crowns.
 	float crowns = texture(mottle, world_pos.xz / 23.0).r;
 	float wood = smoothstep(0.25, 0.6, wooded + (crowns - 0.5) * 0.5) * w.r * (1.0 - crag);

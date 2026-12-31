@@ -187,7 +187,7 @@ const RING := 12                  # columns of chunks held each way round them: 
 var stream_wait := 0.0
 var first_ground := {}
 var low_mist: FogVolume
-const FAR_LEAST := 256.0          # the far country's finest squares, in units a side
+const FAR_LEAST := 128.0          # the far country's finest squares, in units a side
 const FAR_CELLS := 32             # and how many cells each square is across, whatever its size
 var far_material: ShaderMaterial
 var far_tiles := {}               # Vector3i(size, x, z in sizes) -> MeshInstance3D
@@ -317,6 +317,7 @@ var gov_trial_late := 0
 var lamp_by_hand := false         # L was pressed where they now stand: it is theirs to work until they come out or go in
 var lamp_in := false              # whether they were under ground when last looked at
 var clock := 0.0                  # seconds on the weather's clock: our own alone, the server's in its world
+var water_rough := 0.3
 var sky_now := {"cloud": 0.0, "rain": 0.0, "wind": 0.3, "mist": 0.0, "fallout": 0.0, "ether": 0.0} # the air as it is shown, easing to what it is
 var sky_set: Array = []           # what the sky's picture was last made with
 var sky_day := -1.0               # and the hour it was last made for
@@ -1235,6 +1236,11 @@ func _light_air() -> void:
 	env.background_energy_multiplier = lerpf(env.background_energy_multiplier, eye * sky_held, 0.05)
 	# Water mirrors the sky as it is shown, or a lake under a low sun is a white band, brighter than its sky.
 	water_material.set_shader_parameter("sky_shown", env.background_energy_multiplier)
+	# How rough the water is: the wind raises it and rain beats it up, and through a day it is glass before
+	# dawn and at its roughest in the afternoon's breeze. (0.3 is a fair midday; a storm is past 1.)
+	var breeze := 0.5 + 0.5 * cos((day - 0.625) * TAU)
+	water_rough = lerpf(water_rough, clampf(float(sky_now["wind"]) * 0.75 + float(sky_now["rain"]) * 0.45 + (breeze - 0.6) * 0.32 - float(sky_now["mist"]) * 0.15, 0.03, 1.4), 0.02)
+	water_material.set_shader_parameter("rough", water_rough)
 	if lite:
 		# The Mobile renderer shows a clear noon about 0.6 times as bright as Forward+ does; and where
 		# Forward+ has the mist's volume (low sun, night, weather) that volume is itself full of light, which
@@ -1800,6 +1806,7 @@ func _far(delta: float) -> void:
 			arrays[Mesh.ARRAY_NORMAL] = d["normals"]
 			arrays[Mesh.ARRAY_COLOR] = d["colors"]
 			arrays[Mesh.ARRAY_TEX_UV] = d["wets"]
+			arrays[Mesh.ARRAY_TEX_UV2] = d["steeps"]
 			arrays[Mesh.ARRAY_INDEX] = d["indices"]
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -1821,7 +1828,8 @@ func _far(delta: float) -> void:
 func _far_split(size: float, ix: int, iz: int) -> void:
 	var lo := Vector2(ix * size, iz * size)
 	var near := Vector2(clampf(pos.x, lo.x, lo.x + size), clampf(pos.z, lo.y, lo.y + size))
-	if size > FAR_LEAST and near.distance_to(Vector2(pos.x, pos.z)) < size * 1.6:
+	# (The finest reach further for their size: at 8 units a cell a sea cliff half a kilometre off was facets.)
+	if size > FAR_LEAST and near.distance_to(Vector2(pos.x, pos.z)) < size * (2.2 if size <= FAR_LEAST * 2.0 else 1.6):
 		for k in 4:
 			_far_split(size * 0.5, ix * 2 + k % 2, iz * 2 + k / 2)
 	else:
