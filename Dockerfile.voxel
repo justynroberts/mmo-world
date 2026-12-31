@@ -1,4 +1,6 @@
 # The voxel world's server (crates/voxel-net), by itself: UDP 7870, its world and key kept in /data.
+# (The world file is named for the land it was dug in: a server will not open one dug in other ground, so when
+# the land is made anew (terrain::land::MADE) give it a new name here and the old file stays where it is.)
 FROM rust:1-slim AS build
 ENV CARGO_BUILD_JOBS=2
 WORKDIR /src
@@ -14,4 +16,4 @@ USER app
 WORKDIR /data
 VOLUME /data
 EXPOSE 7870/udp
-ENTRYPOINT ["voxel-server", "--listen", "0.0.0.0:7870", "--key", "/data/voxel.key", "--world", "/data/voxel.country"]
+ENTRYPOINT ["voxel-server", "--listen", "0.0.0.0:7870", "--key", "/data/voxel.key", "--world", "/data/island.country"]
