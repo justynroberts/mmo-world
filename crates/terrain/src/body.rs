@@ -369,12 +369,14 @@ impl Body {
         }
     }
 
-    /// A face to go up: the ground in the way at chest height, and at the knee or over the head too (a lone
-    /// stone at the chest is walked round), too steep to walk.
+    /// A face to go up: ground in the way at the chest or at the knee, too steep there to walk. (The side of a
+    /// pit of earth is one as much as a wall of rock is: steeper than can be walked, it is scrambled up.)
     fn faced(&self, w: &World, forward: [f32; 2]) -> bool {
         let p = self.pos;
-        let at = |h: f32| w.distance([p[0] + forward[0] * 0.6, p[1] + forward[1] * 0.6, p[2] + h]);
-        at(1.1) <= 0.25 && (at(0.4) <= 0.3 || at(1.7) <= 0.3) && w.gradient([p[0] + forward[0] * 0.5, p[1] + forward[1] * 0.5, p[2] + 1.1])[2] < WALKABLE
+        [(1.1, 0.25), (0.45, 0.3)].into_iter().any(|(h, near)| {
+            let at = [p[0] + forward[0] * 0.6, p[1] + forward[1] * 0.6, p[2] + h];
+            w.distance(at) <= near && w.gradient(at)[2] < WALKABLE
+        })
     }
 
     /// Something in the way at chest height, a top to it within reach, and room to stand on that top.
@@ -445,6 +447,33 @@ mod tests {
             }
         }
         assert!(out.is_some() && scaled > 100, "not out of it: {b:?}, {scaled} steps on the face");
+        // The side of a pit of earth, at sixty degrees: not walked up, and scrambled up with jump held.
+        let mut bank = World::new(0.5);
+        for x in 0..40 {
+            for y in 0..16 {
+                let top = 2.0 + (x as f32 - 12.0).max(0.0) * 1.7;
+                let mut z = 0.5;
+                while z < top.min(20.0) {
+                    bank.apply(&Edit::fill([x as f32 * 0.5 + 0.25, y as f32 * 0.5 + 0.25, z], 0.6, crate::demo::SOIL));
+                    z += 0.5;
+                }
+            }
+        }
+        let on_bank = Place { world: &bank, pool: None, rocks: &[], top: 60.0 };
+        let east = -std::f32::consts::FRAC_PI_2;
+        let mut b = Body { pos: [3.0, 4.0, 4.0], ..Default::default() };
+        for _ in 0..120 {
+            b.step(&on_bank, &still, 1.0 / 60.0);
+        }
+        let foot = b.pos[2];
+        for _ in 0..400 {
+            b.step(&on_bank, &Wish { ahead: 1.0, yaw: east, ..still }, 1.0 / 60.0);
+        }
+        assert!(b.pos[2] < foot + 2.0, "walked up a bank too steep to walk: {b:?} from {foot}");
+        for _ in 0..900 {
+            b.step(&on_bank, &Wish { ahead: 1.0, jump: true, yaw: east, ..still }, 1.0 / 60.0);
+        }
+        assert!(b.pos[2] > foot + 6.0, "not up the bank: {b:?} from {foot}");
         // Let go half way and they come down again.
         let mut b = Body { pos: [16.0, 16.0, floor], on_ground: true, ..Default::default() };
         for _ in 0..200 {

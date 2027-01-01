@@ -4375,7 +4375,7 @@ func _show_others(now: Array) -> void:
 			o["look"] = TerrainFigure.pack(TerrainFigure.allowed(TerrainFigure.unpack(o["look"]), o.get("owns", 0)))
 		# Their own face comes a piece at a time: they are stood again when all of it is here.
 		var pic: int = o.get("pic", 0)
-		if o.has("look") and (who.get_meta("look", null) != o["look"] or who.get_meta("pic", 0) != pic):
+		if o.has("look") and (not who.has_meta("look") or who.get_meta("look") != o["look"] or who.get_meta("pic", 0) != pic):
 			who.set_meta("look", o["look"])
 			who.set_meta("pic", pic)
 			var was := who.get_node("Body")

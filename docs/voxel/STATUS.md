@@ -310,6 +310,15 @@ plink (a water footstep played far higher; a recording of a real drip would be b
 gallery. The trader sells a diamond for 150 coin (a tenth trade, key 0; the server as deployed has nine and
 will refuse it until it is deployed again).
 
+**Several at once, measured** (2027-01-01). Four real clients on one local server of the square, two of
+them laying bricks on the one pile (`build2.gd` in the scratchpad): each saw the other's blocks as they went
+down and both ended with the same 137 built samples. The client at 1920x1080 drew 47 frames a second with the
+other three and a fifth copy of the game all on this one Mac, so that number is a floor and not a measure.
+The server alone (`how_many_can_play`, 600 steps, the machine busy): 2 people digging 1.8 ms a step (8 at
+99%), 4 2.4 (11), 8 3.4 (18), 16 6.2 (23), of 16.7; 16 walking 0.7; 23 kB a second each at 16 digging.
+A steep bank of earth (too steep to walk, not a wall) is scrambled up with Space held now (`Body::faced`
+looks at the knee too): somebody in the pit they dug could not get out. A server rule: not deployed.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,
