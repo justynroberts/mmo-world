@@ -61,6 +61,7 @@ func button_at(at: Vector2) -> String:
 
 const GOLD := Color(0.85, 0.72, 0.36)
 const PANEL := Color(0.05, 0.06, 0.07, 0.78)
+const WINDOW := Color(0.05, 0.06, 0.07, 0.93) # a list to be read: nearly solid, whatever is behind it
 const SLOT := 58.0
 var slot := 0
 var slots: Array = []       # the hotbar in build mode: [name, how many (-1: a tool), texture's name, the tool]
@@ -187,7 +188,8 @@ func _modes(s: Vector2) -> void:
 		_text(Vector2(0.0, at.y - 24.0), hint, 13, INK, HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	_button(Vector2(at.x - 96.0, at.y + SLOT - 28.0), "Done", "B", "normal", false)
 	_button(Vector2(at.x + wide + 16.0, at.y + SLOT - 28.0), "Castle", "F9", "castle", false)
-	_text(Vector2(at.x + wide + 18.0, at.y + 14.0), "reach %.1f   [ ]" % reach, 11, Color(INK, 0.7))
+	draw_rect(Rect2(at.x - 98.0, at.y - 2.0, 90.0, 22.0), PANEL)
+	_text(Vector2(at.x - 98.0, at.y + 14.0), "reach %.1f  [ ]" % reach, 12, INK, HORIZONTAL_ALIGNMENT_CENTER, 90.0)
 	# By the crosshair: what would be struck, and how far through hard ground the pick is.
 	var c := s * 0.5
 	if aimed_at != "":
@@ -349,7 +351,7 @@ func _making(s: Vector2) -> void:
 	var row := 40.0
 	var tall := 38.0 + row * making.size() + 6.0
 	var at := Vector2(18.0, maxf((s.y - tall) * 0.5 - 10.0, 84.0))
-	draw_rect(Rect2(at, Vector2(wide, tall)), PANEL)
+	draw_rect(Rect2(at, Vector2(wide, tall)), WINDOW)
 	_text(at + Vector2(12.0, 23.0), making_title, 15, INK)
 	_text(at + Vector2(12.0, 23.0), making_close, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
 	draw_line(at + Vector2(0.0, 33.0), at + Vector2(wide, 33.0), Color(INK, 0.12), 1.0)
@@ -381,14 +383,29 @@ func _making(s: Vector2) -> void:
 		_text(Vector2(x, y + 32.0), m["why"] if m["why"] != "" else m["what"], 11, Color(1.0, 0.82, 0.45, 0.85) if m["why"] != "" and m["known"] else DIM)
 		buttons.append([r, "row:%d" % i])
 		y += row
+	var side := Vector2(at.x + wide + 8.0, at.y)
+	if making_title != "Making":
+		# With the trader: the purse, and what there is to sell.
+		var rows: Array = bag.filter(func(b: Dictionary) -> bool: return b.get("picture", "") != "tool")
+		draw_rect(Rect2(side, Vector2(220.0, 44.0 + 24.0 * maxi(rows.size(), 1))), WINDOW)
+		_text(side + Vector2(12.0, 23.0), "You carry", 15, INK)
+		draw_line(side + Vector2(0.0, 33.0), side + Vector2(220.0, 33.0), Color(INK, 0.12), 1.0)
+		y = side.y + 40.0
+		if rows.is_empty():
+			_text(Vector2(side.x + 12.0, y + 14.0), "nothing to sell", 12, DIM)
+		for b: Dictionary in rows:
+			draw_rect(Rect2(side.x + 12.0, y + 4.0, 12.0, 12.0), b["colour"])
+			_text(Vector2(side.x + 32.0, y + 15.0), (b["name"] as String).capitalize(), 13, GOLD if b["name"] == "coin" else INK)
+			_text(Vector2(side.x + 32.0, y + 15.0), str(b["count"]), 13, GOLD if b["name"] == "coin" else INK, HORIZONTAL_ALIGNMENT_RIGHT, 176.0)
+			y += 24.0
+		return
 	if knows.is_empty() and skills.is_empty():
 		return
 	# Beside it: skills, each its level and how far to the next; then what is known, and how the rest is learned.
-	var side := Vector2(at.x + wide + 8.0, at.y)
 	var high := 38.0 + 46.0 * skills.size() + 34.0
 	for k: Dictionary in knows:
 		high += 22.0 if k["known"] else 36.0
-	draw_rect(Rect2(side, Vector2(286.0, high)), PANEL)
+	draw_rect(Rect2(side, Vector2(286.0, high + 6.0)), WINDOW)
 	_text(side + Vector2(12.0, 23.0), "Skills", 15, INK)
 	draw_line(side + Vector2(0.0, 33.0), side + Vector2(286.0, 33.0), Color(INK, 0.12), 1.0)
 	y = side.y + 40.0
@@ -405,7 +422,8 @@ func _making(s: Vector2) -> void:
 	for k: Dictionary in knows:
 		_text(Vector2(side.x + 12.0, y + 10.0), k["name"], 12, INK if k["known"] else DIM)
 		if not k["known"]:
-			_text(Vector2(side.x + 12.0, y + 25.0), "to learn it: " + k["how"], 11, DIM)
+			var how: String = k["how"]
+			_text(Vector2(side.x + 12.0, y + 25.0), how if how.length() <= 46 else how.substr(0, 45) + "…", 11, DIM)
 		y += 22.0 if k["known"] else 36.0
 
 func _compass(s: Vector2) -> void:
