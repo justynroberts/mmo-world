@@ -3926,6 +3926,15 @@ func _block_ghost() -> void:
 	block_ghost.transform = Transform3D(Basis(Vector3.UP, PI * 0.25 if turned else 0.0) * Basis.from_scale(Vector3(size, size, size)), b["at"])
 	# Pale when there is some to lay, red when the bag has none.
 	var have: bool = online or terrain.bag()[fill_with] >= 0.5 or (fill_with == 10 and terrain.bag()[1] >= 4.0)
+	# Red too where it would close on the builder, which nobody lays (alone or on a server): and said, at a
+	# click, or it is a button that does nothing.
+	var off: Vector3 = pos + Vector3.UP * _height() * 0.5 - b["at"]
+	var wide: float = b["half"] * (1.42 if turned else 1.0) + 0.5
+	if absf(off.x) < wide and absf(off.z) < wide and absf(off.y) < b["half"] + _height() * 0.5:
+		have = false
+		if _lay_pressed():
+			dig_note = "Too close: it would shut you in. Step back, or look further off"
+			dig_note_for = 2.0
 	var tint := Color(1.0, 0.9, 0.62) if have else Color(0.95, 0.25, 0.2)
 	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(tint, 0.95)
 	((block_ghost.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color(tint, 0.3)
@@ -4355,7 +4364,7 @@ func _knowing() -> void:
 	made_lasts = kit["lasts"]
 	# Tools wear with every blow, and the last blow of one is said.
 	for k in mini(made.size(), now.size()):
-		if made[k] > 0 and now[k] == 0:
+		if made[k] > 0 and now[k] == 0 and made_names[k] != "brick mould": # a mould does not wear; joining a server once said it had
 			dig_note = "Your %s has worn out" % made_names[k]
 			dig_note_for = 4.0
 	made = now

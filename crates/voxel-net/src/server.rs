@@ -25,6 +25,8 @@ const IDLE_AFTER: u32 = HZ / 2;
 const WAITING_MOST: usize = 30;
 /// Steps between one use of a tool and the next, how far it reaches and the sizes of brush.
 const TOOL_EVERY: u32 = 7;
+/// Steps between one block laid and the next, with the button held: 0.3 s, as a game alone has it.
+const BLOCK_EVERY: u32 = 18;
 const REACH: f32 = 6.0;
 const BRUSH: (f32, f32) = (0.5, 6.0);
 /// An axe reaches less far than a pick, and a blow of it takes this many steps.
@@ -1476,6 +1478,10 @@ impl Server {
                 p.push(&kit);
             }
             ((terrain::bag::effort(&before) * self.players[&sid].kit.pick() / DT).round() as u32).max(TOOL_EVERY)
+        } else if changed && i.has(key::FILL) && terrain::demo::built(material) {
+            // A block a click: held, one after another at the pace a game alone lays them, and not a column of
+            // them up the line of sight into the builder's face before the button is let go.
+            BLOCK_EVERY
         } else {
             TOOL_EVERY
         }
