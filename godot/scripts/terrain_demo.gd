@@ -147,6 +147,24 @@ const HOLLOW_MIST := 2.2         # how much thicker the mist is down in the low 
 var hollow_at := -1.0e9           # the level the mist lies under, following the low ground near
 var hollow_to := 0.0
 var hollow_in := 0.0
+var lens: ColorRect               # rain on the glass: a few drops over the picture while out in it
+var lens_copy: BackBufferCopy
+var lens_wet := 0.0
+const LENS_MOST := 0.8           # just a little: how wet the glass gets in the heaviest rain
+
+## Out in the rain the glass gets drops on it, a few; under a roof or under ground it dries in a few seconds.
+func _lens(delta: float) -> void:
+	var out_in_it := float(sky_now["rain"]) * (1.0 - smoothstep(0.15, 0.5, inside)) * (0.0 if underwater else 1.0)
+	# Looking up into it wets it quicker than looking at one's feet.
+	out_in_it *= clampf(0.75 + pitch * 0.5, 0.4, 1.3)
+	lens_wet = move_toward(lens_wet, minf(out_in_it, 1.0) * LENS_MOST, delta * (0.2 if out_in_it * LENS_MOST > lens_wet else 0.07))
+	var on := lens_wet > 0.01
+	if lens.visible != on:
+		lens.visible = on
+		lens_copy.visible = on
+	if on:
+		(lens.material as ShaderMaterial).set_shader_parameter("wet", lens_wet)
+
 var toon: ColorRect               # the picture as a drawing, for fun: F3
 var toon_copy: BackBufferCopy
 var mist_low := 0.0               # how thick the mist lies in the hollows, for the renderer that has no volume to put it in
@@ -907,6 +925,19 @@ func _make_air() -> void:
 	grade.shader = load("res://scripts/terrain_finish.gdshader")
 	finish.material = grade
 	layer.add_child(finish)
+	# Rain on the glass, over all of it (`_lens`).
+	lens_copy = BackBufferCopy.new()
+	lens_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	lens_copy.visible = false
+	layer.add_child(lens_copy)
+	lens = ColorRect.new()
+	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var glass := ShaderMaterial.new()
+	glass.shader = load("res://scripts/terrain_lens.gdshader")
+	lens.material = glass
+	lens.visible = false
+	layer.add_child(lens)
 	if RenderingServer.get_current_rendering_method() == "mobile":
 		# The finish goes over the 3D view, drawn at its size, and not over every dot of the screen.
 		finish.visible = false
@@ -5117,6 +5148,7 @@ func _process(delta: float) -> void:
 	t = _took("plants", t)
 	_water_finds_its_level(delta)
 	_tread(delta)
+	_lens(delta)
 	_weather(delta)
 	_light_air()
 	life.tend(delta, self)
