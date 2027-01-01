@@ -4099,6 +4099,8 @@ func _physics_process(delta: float) -> void:
 	_rubble(delta)
 	_underground(delta)
 	_cave_dust(delta)
+	if Engine.get_physics_frames() % 300 == 0:
+		trees.regrow(clock, pos)
 	t = _took("boulders", t)
 	_settle()
 	t = _took("slumping", t)

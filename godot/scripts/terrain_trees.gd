@@ -32,6 +32,7 @@ var chunk := 16.0
 var columns := {}                # column (Vector2i) -> {"at", "more", "ids"} as the extension gave them
 var tiles := {}                  # tile (Vector2i) -> the nodes that draw it
 var dirty := {}                  # tiles to draw again
+var felled_at := {}              # and when it came down, by the world's clock, alone: it grows again (`regrow`)
 var felled := {}                 # a tree's own number -> 1 if a stump is left, 2 if it went roots and all
 var falling: Array = []
 var grown := 1.0                 # how much bigger than life the shape being grown is
@@ -668,7 +669,11 @@ func down(id: int, how: int) -> void:
 	# A tree somebody felled before we came: it is not drawn standing.
 	if felled.get(id, 0) == how:
 		return
-	felled[id] = how
+	if how == 0:
+		felled.erase(id) # it has grown again
+		felled_at.erase(id)
+	else:
+		felled[id] = how
 	for c: Vector2i in columns:
 		if (columns[c]["ids"] as PackedInt64Array).has(id):
 			dirty[_tile(c)] = true
@@ -680,6 +685,7 @@ func fell(tree: Dictionary, away: Vector3, roots := false) -> float:
 	if felled.has(id):
 		return 0.0
 	felled[id] = 2 if roots else 1
+	felled_at[id] = clock_now
 	var one: Dictionary = tree["one"]
 	var kind: int = tree["kind"]
 	var t := _tile(one["column"])
@@ -715,3 +721,27 @@ func _fall(f: Dictionary, delta: float) -> void:
 	# Lying there it is taken up: limbed and carried off, the last of it sinking from sight.
 	var gone := 1.0 - clampf(f["rest"] / 1.2, 0.0, 1.0)
 	node.transform = Transform3D(Basis(f["axis"], f["angle"]) * stand.basis.scaled(Vector3.ONE * (1.0 - gone * 0.6)), stand.origin + Vector3.DOWN * gone * 1.5)
+
+
+const REGROW_SECS := 3600.0 # three days of the world's clock
+var clock_now := 0.0
+
+func regrow(clock: float, from: Vector3) -> void:
+	# Playing alone: a tree down this long stands again, once whoever plays is far enough off not to see it come.
+	clock_now = clock
+	for id: int in felled.keys():
+		if not felled_at.has(id):
+			felled_at[id] = clock # down before we began: counted from now
+		if clock - float(felled_at[id]) < REGROW_SECS:
+			continue
+		var seen := false
+		for c: Vector2i in columns:
+			var ids: PackedInt64Array = columns[c]["ids"]
+			var i := ids.find(id)
+			if i < 0:
+				continue
+			var at: Vector4 = columns[c]["at"][i]
+			seen = Vector2(at.x - from.x, at.z - from.z).length() <= 70.0
+			break
+		if not seen:
+			down(id, 0) # far off, or further than the trees we hold

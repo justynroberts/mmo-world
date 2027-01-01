@@ -215,6 +215,12 @@ pub struct Server {
     /// What has been said and not yet passed on: who, and what.
     said: Vec<(u16, String)>,
     felled_in: HashMap<Col, Vec<u32>>,
+    /// When each came down, by the tick (one down before the server started: when it started): it grows again.
+    felled_at: HashMap<u32, u32>,
+    /// How long one stays down: three days of the world's clock (an hour), unless a test says otherwise.
+    pub regrow_ticks: u32,
+    /// And how many columns off anybody must be for it to come up unseen.
+    pub regrow_clear: i32,
     trees: HashMap<Col, Arc<Vec<Tree>>>,
     made: u32,
     players: BTreeMap<u32, Player>,
@@ -279,6 +285,9 @@ impl Server {
             raising: Default::default(),
             said: Vec::new(),
             felled_in: HashMap::new(),
+            felled_at: HashMap::new(),
+            regrow_ticks: 3 * 1200 * 60,
+            regrow_clear: 2,
             trees: HashMap::new(),
             made: 0,
             players: BTreeMap::new(),
@@ -630,6 +639,7 @@ impl Server {
             return;
         }
         self.felled_in.entry(col).or_default().push(tree.id);
+        self.felled_at.insert(tree.id, self.tick);
         self.made += 1;
         let op = Op::fell(tree.at, way, roots);
         for p in self.players.values_mut() {
@@ -641,6 +651,33 @@ impl Server {
             let wood = &mut p.bag[terrain::demo::WOOD as usize];
             *wood = (*wood + tree.wood()).min(60000.0);
             self.news.push(format!("player {} fells a tree for {:.0} wood", p.id, tree.wood()));
+        }
+    }
+
+    /// Trees grow again: one down for `REGROW_TICKS` stands as it did, once nobody is near enough to see it
+    /// come (a tree cannot well spring up in front of somebody). Those who hold its column are told.
+    fn regrow(&mut self) {
+        let voxel = self.land.voxel;
+        let near: Vec<Col> = self.players.values().map(|p| col_of(voxel, p.body.pos[0], p.body.pos[1])).collect();
+        let tick = self.tick;
+        let clear = self.regrow_clear;
+        let due: Vec<u32> = self.felled.iter().filter(|(id, (col, _))| {
+            tick.wrapping_sub(*self.felled_at.get(*id).unwrap_or(&0)) >= self.regrow_ticks
+                && !near.iter().any(|n| (n.0 - col.0).abs() <= clear && (n.1 - col.1).abs() <= clear)
+        }).map(|(id, _)| *id).collect();
+        for id in due {
+            let Some((col, _)) = self.felled.remove(&id) else { continue };
+            self.felled_at.remove(&id);
+            if let Some(ids) = self.felled_in.get_mut(&col) {
+                ids.retain(|i| *i != id);
+            }
+            self.made += 1;
+            for p in self.players.values_mut() {
+                if p.known.contains(&col) {
+                    p.push(&Frame::Felled(id, 0));
+                }
+            }
+            self.news.push(format!("tree {id} has grown again"));
         }
     }
 
@@ -656,6 +693,9 @@ impl Server {
         }
         self.raise();
         self.slump();
+        if self.tick % 600 == 0 {
+            self.regrow();
+        }
         // What was said goes to everybody who is in, whoever said it among them.
         for (id, words) in std::mem::take(&mut self.said) {
             self.news.push(format!("player {id} says: {words}"));

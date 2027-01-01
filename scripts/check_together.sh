@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d)"
-if [ -n "${1:-}" ]; then how="--resolution 960x540"; shots="--shots $1"; else how="--headless"; shots=""; fi
+if [ -n "${1:-}" ]; then how="--audio-driver Dummy --resolution 960x540"; shots="--shots $1"; else how="--headless"; shots=""; fi
 port=47870
 cargo build --release -q -p voxel-net || exit 1
 target/release/voxel-server --square --listen "127.0.0.1:$port" --world "$out/world" --check > "$out/server" &

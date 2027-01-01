@@ -349,6 +349,14 @@ on foot to the trader; bronze and coal sold, two diamonds bought at 100 coin eac
 who looks up to dig their way up (the way a pick cuts follows the eye: down at the face it dives for ever).
 A window that loses the pointer lets the mouse button go, which is how three runs stopped digging.
 
+**Trees grow again** (2027-01-01; not shipped; the server's rule, and the client's alone). A tree down three
+days of the world's clock (an hour) stands as it did, once nobody is within two columns of it (alone: 70 units)
+to see it come: `Server::regrow` every ten seconds (`regrow_ticks`, `regrow_clear`; told as `Felled(id, 0)`,
+which a client of the release before would draw as nothing), `terrain_trees.gd` `regrow`. When each fell is not
+saved: a tree down before the server started is counted from its start. No sapling is drawn between. Caves
+falling in is proposed and not made: only diggings nobody has been near for about a week, from the deep end,
+never near built blocks or where timber props stand, the seams coming back with the fill.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

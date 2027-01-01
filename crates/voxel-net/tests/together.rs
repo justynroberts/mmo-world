@@ -1159,6 +1159,17 @@ fn in_a_country_each_is_told_of_what_is_near() {
     // The server holds the ground under people and no more of the country than that.
     assert!(s.world.columns_held() <= 3 * 49, "{} columns held for three people", s.world.columns_held());
     println!("country: {} chunks changed, {} trees down, {} columns held, late {} kB", s.changed().len(), s.felled().len(), s.world.columns_held(), all[2].relay.bytes_down / 1000);
+
+    // It grows again in time (here at once, and with people standing by): up for the server, and for all who saw it down.
+    s.regrow_ticks = 0;
+    s.regrow_clear = -1;
+    live(&mut s, &mut all, 700);
+    assert!(!s.felled().contains(&tree.id), "the tree never grew again");
+    for p in &all {
+        if s.knows(p.client.id, tree.column(0.5)) {
+            assert_eq!(p.felled.get(&tree.id), Some(&0), "player {} still sees it down", p.client.id);
+        }
+    }
 }
 
 /// What is dug and felled in a country is there when its server starts again.
