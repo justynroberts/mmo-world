@@ -1981,6 +1981,84 @@ func _notification(what: int) -> void:
 		if terrain != null and what == NOTIFICATION_WM_CLOSE_REQUEST:
 			_keep_now()
 
+# ---- grass walked through lies flat a while ----
+const TROD_SECS := 600.0    # how long it lies: ten minutes, the last two of them springing back
+const TROD_SIDE := 256      # the map's dots each way, half a unit each: 128 units across, about whoever plays
+var trod: Array = []        # where feet have fallen: Vector3(x, z, when, by the world's own seconds)
+var trod_bytes := PackedByteArray()
+var trod_map: ImageTexture
+var trod_corner := Vector2(INF, INF)
+var trod_last := Vector3.INF
+var trod_others := {}       # where each other player last left a mark
+var trod_again := 0.0
+var trod_now := 0.0
+
+func _tread(delta: float) -> void:
+	if not country:
+		return
+	trod_now += delta
+	var fresh := false
+	# A mark wherever somebody on the ground has gone half a unit on: ours, and theirs.
+	if on_ground and not swimming and inside < 0.3 and trod_last.distance_to(pos) > 0.45:
+		trod_last = pos
+		trod.append(Vector3(pos.x, pos.z, trod_now))
+		fresh = true
+	for id: int in people:
+		var who: Node3D = people[id]
+		if not is_instance_valid(who) or who.position.distance_to(pos) > 60.0:
+			continue
+		var was: Vector3 = trod_others.get(id, Vector3.INF)
+		if was.distance_to(who.position) > 0.45 and absf(terrain.land_height(who.position.x, who.position.z) - who.position.y) < 0.6:
+			trod_others[id] = who.position
+			trod.append(Vector3(who.position.x, who.position.z, trod_now))
+			fresh = true
+	trod_again -= delta
+	var side := TROD_SIDE * 0.5
+	var middle := trod_corner + Vector2(side, side) * 0.5
+	var moved := not is_finite(trod_corner.x) or Vector2(pos.x, pos.z).distance_to(middle) > 24.0
+	if moved:
+		trod_corner = (Vector2(pos.x, pos.z) / 16.0).floor() * 16.0 - Vector2(side, side) * 0.5
+	if not (moved or fresh or trod_again <= 0.0):
+		return
+	if moved or trod_again <= 0.0:
+		# All of it again, every few seconds: what is old springs back, and what is older than ten minutes is forgotten.
+		trod_again = 4.0
+		while not trod.is_empty() and trod_now - (trod[0] as Vector3).z > TROD_SECS:
+			trod.pop_front()
+		if trod.size() > 6000:
+			trod = trod.slice(trod.size() - 6000)
+		trod_bytes.resize(TROD_SIDE * TROD_SIDE)
+		trod_bytes.fill(0)
+		for mark: Vector3 in trod:
+			_tread_mark(mark)
+	else:
+		_tread_mark(trod[trod.size() - 1])
+		if trod.size() > 1:
+			_tread_mark(trod[trod.size() - 2])
+	var picture := Image.create_from_data(TROD_SIDE, TROD_SIDE, false, Image.FORMAT_L8, trod_bytes)
+	if trod_map == null:
+		trod_map = ImageTexture.create_from_image(picture)
+		RenderingServer.global_shader_parameter_set("trodden_map", trod_map)
+	else:
+		trod_map.update(picture)
+	RenderingServer.global_shader_parameter_set("trodden_at", Vector3(trod_corner.x, trod_corner.y, side))
+
+func _tread_mark(mark: Vector3) -> void:
+	var left := TROD_SECS - (trod_now - mark.z)
+	if left <= 0.0:
+		return
+	var much := int(255.0 * clampf(left / 120.0, 0.0, 1.0))
+	var x := int((mark.x - trod_corner.x) * 2.0)
+	var y := int((mark.y - trod_corner.y) * 2.0)
+	if x < 1 or y < 1 or x >= TROD_SIDE - 1 or y >= TROD_SIDE - 1:
+		return
+	for dy: int in [-1, 0, 1]:
+		for dx: int in [-1, 0, 1]:
+			var i: int = (y + dy) * TROD_SIDE + x + dx
+			var here: int = much if dx == 0 and dy == 0 else (much * 3 / 4 if dx == 0 or dy == 0 else much / 2)
+			if here > trod_bytes[i]:
+				trod_bytes[i] = here
+
 var water_due := {}   # column (Vector2i) -> seconds until its water is looked at again: ground by it was dug
 var water_turn := 0.0
 
@@ -5018,6 +5096,7 @@ func _process(delta: float) -> void:
 	_tend_stones(delta)
 	t = _took("plants", t)
 	_water_finds_its_level(delta)
+	_tread(delta)
 	_weather(delta)
 	_light_air()
 	life.tend(delta, self)

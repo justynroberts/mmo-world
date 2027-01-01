@@ -75,6 +75,14 @@ noise_map={
 "type": "sampler2D",
 "value": ""
 }
+trodden_map={
+"type": "sampler2D",
+"value": ""
+}
+trodden_at={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 stone_map={
 "type": "sampler2D",
 "value": ""

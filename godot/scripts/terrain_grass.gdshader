@@ -19,6 +19,10 @@ uniform float fade_from = 42.0; // blades shrink into the ground from here
 uniform float fade_to = 60.0;   // to here, so the grass has no edge
 
 global uniform sampler2D noise_map : repeat_enable, filter_linear;
+// Where somebody has walked lately (`terrain_demo.gd` `_tread`): 1 trodden flat, fading as it springs back.
+// `trodden_at`: the map's corner (x, z) and how far across it is; nothing outside it.
+global uniform sampler2D trodden_map : repeat_disable, filter_linear;
+global uniform vec3 trodden_at;
 
 #include "terrain_canopy.gdshaderinc"
 #include "terrain_land.gdshaderinc"
@@ -63,6 +67,20 @@ void vertex() {
 	by_rock = smoothstep(0.0, 0.75, by_stone(root.xz));
 	shrink *= 1.0 - smoothstep(0.15, 0.6, shaded - COLOR.r * 0.35) * mix(0.55, 1.0, step(0.3, COLOR.r));
 	VERTEX = mix(root - vec3(0.0, 0.1, 0.0), VERTEX, shrink);
+	// Walked through, it lies down: each blade over on its side, whichever way it fell, and springs back slowly.
+	float trod = 0.0;
+	if (trodden_at.z > 0.0) {
+		vec2 on_map = (root.xz - trodden_at.xy) / trodden_at.z;
+		if (on_map.x > 0.0 && on_map.y > 0.0 && on_map.x < 1.0 && on_map.y < 1.0) {
+			trod = textureLod(trodden_map, on_map, 0.0).r * (stalk ? 1.0 : 0.92);
+		}
+	}
+	if (trod > 0.0) {
+		vec3 stood = VERTEX - root;
+		float fell = COLOR.a * 6.2832 + COLOR.r * 3.0;
+		vec3 lain = vec3(sin(fell), 0.0, cos(fell)) * length(stood) * 0.9 + vec3(stood.x * 0.3, stood.y * 0.12 + 0.02 * up, stood.z * 0.3);
+		VERTEX = root + mix(stood, lain, trod);
+	}
 	// A blade is thinner than a pixel a few strides off: it is drawn wider the further it is, or it would sparkle.
 	VERTEX += across * side * (1.0 - up * 0.8) * 0.0014 * clamp(far - 4.0, 0.0, 34.0);
 	// Gusts cross the ground, a slow swell with a flutter on it, and each blade answers a little in its own time.
@@ -74,7 +92,7 @@ void vertex() {
 	// In a wind the gusts come faster over the ground, and each blade shakes in them.
 	gust = mix(gust, 0.5 + 0.5 * sin(t * 2.3 - along * 0.21 + root.z * 0.11), smoothstep(0.5, 1.0, weather_wind) * 0.5);
 	flutter *= 0.7 + weather_wind * 1.6;
-	float bend = (gust * gust * 1.9 + 0.12) * sway * blow * up * up;
+	float bend = (gust * gust * 1.9 + 0.12) * sway * blow * up * up * (1.0 - trod * 0.85);
 	VERTEX.xz += wind * bend + across.xz * flutter * 0.035 * up * up;
 	VERTEX.y -= bend * bend * 0.9;
 	// Close to, each blade is lit as the bent leaf it is; further off, as the meadow it is part of.

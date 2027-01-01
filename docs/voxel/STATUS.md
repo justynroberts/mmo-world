@@ -385,6 +385,14 @@ findings, none with a fix), release `voxel-20270101.1925` for the Mac (signed, n
 client of this commit joined the live server as a guest and played (12 recipes, the diamond pick among the
 things to make). A client of the release before would draw a tree grown again as nothing: it needs this one.
 
+**After the release** (2027-01-01; not shipped; the client alone). Mist lies in the low ground at dawn, and a
+little at dusk (the environment's height fog under the lowest ground within 80 units, `HOLLOW_MIST`): near
+ground clear, trunks far off veiled. Grass walked through lies flat for ten minutes, springing back over the
+last two (`_tread`: a mark each half unit anybody on the ground goes, ours and other players' within 60,
+drawn into a 128-unit map about the player that the grass shader lays blades down by, `trodden_map`): a frame
+14.2 ms walking against 14.0 standing. Each player sees the trails made while they were near; they are not
+sent, so who comes later sees none.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,
