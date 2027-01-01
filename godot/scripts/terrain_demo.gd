@@ -288,6 +288,7 @@ var camera: Camera3D
 var eyes: CameraAttributesPractical
 var body: TerrainFigure
 var lamp: OmniLight3D
+var lamp_fill: OmniLight3D
 var env: Environment
 var help: Label
 var frame_began := 0              # when this frame's script began (`_spare`)
@@ -1492,6 +1493,7 @@ func _make_body() -> void:
 	# What stands in for the player's figure in third person.
 	# The player's own figure: seen in third person, and through their own eyes only by its shadow.
 	body = TerrainFigure.new(STAND, Color(0.42, 0.36, 0.30), me_look, false, TerrainFigure.face_of(TerrainFigure.FACE_KEPT))
+	body.drawn_on = 2
 	body.shadow_only(true)
 	add_child(body)
 
@@ -1501,8 +1503,20 @@ func _make_body() -> void:
 	lamp.omni_range = 18.0
 	lamp.light_volumetric_fog_energy = 0.15 # or the mist in a cave is all that is seen
 	lamp.shadow_enabled = true
+	# Not of whoever carries it: held at the eye, their own arms and pick threw shadows as wide as the face
+	# they were digging at, and the work could not be seen. (Their body is drawn on layer 2: `body.drawn_on`.)
+	lamp.shadow_caster_mask = 0xFFFFF & ~2
 	lamp.visible = false
 	add_child(lamp)
+	# And some of its light goes round corners, off the walls: what its shadows fall on is dim, not black.
+	lamp_fill = OmniLight3D.new()
+	lamp_fill.light_color = lamp.light_color
+	lamp_fill.light_energy = 0.7
+	lamp_fill.omni_range = 9.0
+	lamp_fill.shadow_enabled = false
+	lamp_fill.light_specular = 0.0
+	lamp_fill.light_volumetric_fog_energy = 0.0
+	lamp.add_child(lamp_fill)
 
 func _make_help() -> void:
 	var layer := CanvasLayer.new()
@@ -3372,7 +3386,7 @@ const TODO := [
 	{"name": "Make a bronze pick", "how": "Tab, then Bronze pick: 5 bronze, 2 coal, 2 wood."},
 	{"name": "Sell ore to the trader", "how": "The trader is the gold mark on the compass. Y, standing by them, opens the trade."},
 	{"name": "Be a miner of level 6", "how": "Every blow of the pick counts."},
-	{"name": "Make a diamond pick", "how": "2 diamond, 4 bronze, 2 coal, 2 wood: it digs three times as fast."},
+	{"name": "Make a diamond pick", "how": "Diamonds lie in pockets 40 and more down, under the mountains only: a miner of level 6 feels them. 2 diamond, 4 bronze, 2 coal, 2 wood."},
 ]
 var todo_was := -1
 
@@ -4430,6 +4444,8 @@ func _make_person(id: int) -> Node3D:
 	says.visible = false
 	who.add_child(says)
 	var light := lamp.duplicate() as OmniLight3D
+	for extra in light.get_children():
+		extra.free() # one light each is enough for somebody else's
 	light.name = "Lamp"
 	light.shadow_enabled = false # one lamp that throws shadows is dear enough
 	light.position.z = -0.4
@@ -4786,6 +4802,7 @@ func _camera() -> void:
 	else:
 		camera.position = eye
 	camera.look_at(camera.position + look, Vector3.UP)
+	body.drawn_on = 2 # (every frame: the body is made again when its look changes)
 	body.shadow_only(not third_person)
 	body.position = pos
 	body.rotation.y = yaw

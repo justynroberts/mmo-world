@@ -40,7 +40,7 @@ pub const SKILL_BY: [&str; SKILLS] = ["every blow of the pick", "every blow at a
 pub const SKILL_GIVES: [&str; SKILLS] = ["digs 2.5% quicker a level", "2% fewer blows to a tree a level", "a block takes 2% less a level", "5% more of what is made a level"];
 pub const LEVEL_MOST: u8 = 20;
 /// The miner's sense of what lies under their feet: the level of mining at which each ore's seams are felt.
-pub const SENSED_AT: [(u8, u8); 4] = [(COAL, 1), (BRONZE, 2), (SILVER, 4), (GOLD, 6)];
+pub const SENSED_AT: [(u8, u8); 5] = [(COAL, 1), (BRONZE, 2), (SILVER, 4), (GOLD, 6), (DIAMOND, 6)];
 
 /// How much must be done to be of a level: 40 for the first, 120 the second, 8,400 the twentieth.
 pub fn done_for(level: u8) -> u16 {

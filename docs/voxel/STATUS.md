@@ -282,6 +282,16 @@ bronze at 2, silver at 4, gold at 6, said over the clock with how far down ("Bel
 the rock as it is made; coal lies 36 units from where everybody begins and bronze 16. Mining is learned three
 a blow now. Not seen yet: the "Below" line on the screen with something in it.
 
+**The lamp, and the whole path played** (2027-01-01; not shipped). The lamp is held at the eye, and its
+shadows of its carrier's own arms and body fell across the face being dug: black wedges over the work. It
+throws none of them now (`lamp.shadow_caster_mask`, the player's own body on render layer 2:
+`TerrainFigure.drawn_on`), and a second light with no shadows (`lamp_fill`) stands in for what comes back off
+the walls. Seen in a shaft in both views. A miner of level 6 feels diamonds too (`seams_under` looks for
+pockets under the mountains). The thirteen steps of "Next" were played to the end in the country
+(`path2.gd` in the scratchpad): 1 to 8 by keys and the mouse, 9 to 13 by digging calls and being put where
+the sense said to go (coal and bronze 36 units from home; diamonds 1,845 away and 50 down, which is a long
+walk with nothing on the way: something to do about).
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

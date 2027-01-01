@@ -141,6 +141,17 @@ impl Land {
             }
             depth += 0.25;
         }
+        // Diamonds: pockets far down, under the mountains only.
+        if self.mountain(x, y) > 0.5 {
+            let mut depth = 40.25;
+            while depth < h.min(140.0) {
+                if pocket([x, y, h - depth], self.seed) {
+                    found.push((DIAMOND, depth));
+                    break;
+                }
+                depth += 0.5;
+            }
+        }
         found
     }
 
