@@ -32,6 +32,7 @@ var making_title := "Making" # or what the trader offers, in the same rows
 var making_close := "Tab closes"
 var making: Array = []      # its rows: {name, needs, what, why, can, known}
 var knows: Array = []       # what there is to know: {name, known, how}
+var todo := {}              # what to do next: {name, how, at, of, share (or none)}; empty when all is done
 var talk: Array = []        # what has been said: {who, words, age, mine}, the newest last
 var typing := false         # the line to say something on is open: all that was said is shown
 var here: Array = []        # who is in the world, in a joined one: the player first
@@ -96,6 +97,49 @@ func _tool_picture(r: Rect2, tool: int, ink: Color) -> void:
 				var t := i / 16.0
 				line.append(c + Vector2(lerpf(-15.0, 15.0, t), sin(t * TAU) * 7.0 * (1.0 - t * 0.6)))
 			draw_polyline(line, ink, 3.0, true)
+
+## A made thing, by its name: a pick, an axe, a saw, or the frame bricks are pressed in.
+func _thing_picture(r: Rect2, name: String, ink: Color) -> void:
+	var c := r.get_center()
+	var k := r.size.x / 58.0
+	if name.contains("axe"):
+		draw_line(c + Vector2(-9.0, 14.0) * k, c + Vector2(7.0, -12.0) * k, ink, 3.0, true)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(3.0, -14.0) * k, c + Vector2(16.0, -9.0) * k, c + Vector2(14.0, 3.0) * k, c + Vector2(1.0, -4.0) * k]), ink)
+	elif name.contains("saw"):
+		draw_line(c + Vector2(-15.0, -6.0) * k, c + Vector2(13.0, -6.0) * k, ink, 2.0, true)
+		var teeth := PackedVector2Array()
+		for i in 8:
+			teeth.append(c + Vector2(-15.0 + i * 4.0, 2.0) * k)
+			teeth.append(c + Vector2(-13.0 + i * 4.0, 7.0) * k)
+		teeth.append(c + Vector2(13.0, 2.0) * k)
+		draw_polyline(teeth, ink, 2.0, true)
+		draw_line(c + Vector2(-15.0, -6.0) * k, c + Vector2(-15.0, 2.0) * k, ink, 2.0, true)
+		draw_rect(Rect2(c + Vector2(13.0, -9.0) * k, Vector2(5.0, 14.0) * k), ink)
+	elif name.contains("mould"):
+		draw_rect(Rect2(c + Vector2(-14.0, -9.0) * k, Vector2(28.0, 18.0) * k), ink, false, 3.0)
+		draw_line(c + Vector2(0.0, -9.0) * k, c + Vector2(0.0, 9.0) * k, ink, 3.0)
+	else:
+		draw_line(c + Vector2(-11.0, 13.0) * k, c + Vector2(8.0, -8.0) * k, ink, 3.0, true)
+		draw_arc(c + Vector2(2.0, 0.0) * k, 13.0 * k, -PI * 0.92, -PI * 0.12, 12, ink, 3.0, true)
+
+## What to do next, top left: the first thing not yet done of those there are, how it is done, and how far.
+func _next(s: Vector2) -> void:
+	if todo.is_empty() or making_open:
+		return
+	var at := Vector2(18.0, 18.0)
+	var wide := 300.0
+	var how: String = todo.get("how", "")
+	var tall := 50.0 + (words.get_multiline_string_size(how, HORIZONTAL_ALIGNMENT_LEFT, wide - 20.0, 11).y if how != "" else 0.0) + (10.0 if todo.has("share") else 0.0)
+	draw_rect(Rect2(at, Vector2(wide, tall)), PANEL)
+	draw_rect(Rect2(at, Vector2(3.0, tall)), GOLD)
+	_text(at + Vector2(12.0, 18.0), "Next", 11, DIM)
+	_text(at + Vector2(12.0, 18.0), "%d of %d" % [todo["at"], todo["of"]], 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 22.0)
+	_text(at + Vector2(12.0, 38.0), todo["name"], 15, INK)
+	if how != "":
+		draw_multiline_string(words, at + Vector2(12.0, 55.0), how, HORIZONTAL_ALIGNMENT_LEFT, wide - 20.0, 11, -1, DIM)
+	if todo.has("share"):
+		draw_rect(Rect2(at.x + 12.0, at.y + tall - 10.0, wide - 24.0, 3.0), Color(INK, 0.12))
+		draw_rect(Rect2(at.x + 12.0, at.y + tall - 10.0, (wide - 24.0) * clampf(float(todo["share"]), 0.0, 1.0), 3.0), GOLD)
 
 func _modes(s: Vector2) -> void:
 	buttons.clear()
@@ -222,7 +266,7 @@ func _draw() -> void:
 			if pictures.has(shown):
 				draw_texture_rect_region(pictures[shown], r.grow(-2.0), Rect2(0.0, 0.0, 300.0, 300.0))
 			elif shown == "tool":
-				_tool_picture(r, 0, INK)
+				_thing_picture(r, b["name"], INK)
 			else:
 				# (An ore or a coin: a lump of its colour.)
 				var c := r.get_center() - Vector2(0.0, 3.0)
@@ -242,10 +286,11 @@ func _draw() -> void:
 		if worth > 0 and not building:
 			_text(Vector2(x + each * bag.size() + 4.0, y + 28.0), "worth %d" % worth, 11, DIM)
 	_talk(s)
+	_next(s)
 	_modes(s)
 	if making_open:
 		_making(s)
-	if learned_for > 0.0:
+	if learned_for > 0.0 and not making_open:
 		var fade := clampf(learned_for, 0.0, 1.0)
 		_text(Vector2(0.0, 118.0), learned_head, 12, Color(DIM, DIM.a * fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 		_text(Vector2(0.0, 144.0), learned, 22, Color(INK, fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
@@ -321,7 +366,7 @@ func _making(s: Vector2) -> void:
 			if pictures.has(shown):
 				draw_texture_rect_region(pictures[shown], pr.grow(-2.0), Rect2(0.0, 0.0, 300.0, 300.0), Color(1.0, 1.0, 1.0, 1.0 if can else 0.4))
 			else:
-				_tool_picture(pr, 0, ink)
+				_thing_picture(pr, (m["name"] as String).to_lower(), ink)
 			x += 40.0
 		_text(Vector2(x, y + 16.0), m["name"], 14, ink)
 		_text(Vector2(x, y + 16.0), m["needs"], 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, at.x + wide - 12.0 - x)

@@ -270,7 +270,20 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
-**Talking, and who is here** (2027-01-01; protocol 8, not on the server yet). Enter opens a line to type on
+**What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
+first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
+20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,
+Mining 6, a diamond pick. Each is done or not by what the kit and the bag already say (skills, what is known,
+what was ever made: `kit()` gives `ever` for each recipe and `done` for each skill now), so it is kept with
+them and is the same alone and joined; how it is done is said under it, with a bar where it is a matter of
+how much, and "Done" said large as each is. Made things have pictures of their own (pick, axe, saw, mould).
+Seen in pictures; the list is not yet played through past the second.
+
+**Shipped** (2027-01-01): `main` and the server at `85c99ef1` (protocol 8; the image scanned, nothing with a
+fix), and release `voxel-20270101.0745` for Mac (notarised) and Windows. A guest joined the live server from
+this build. Earlier releases cannot join.
+
+**Talking, and who is here** (2027-01-01; protocol 8). Enter opens a line to type on
 in a joined world (`chat_box`, a `LineEdit`; nobody walks or digs on its letters), Enter sends, Esc puts it
 away. It goes up as `FromClient::Talk` a few times over with a number (the server takes each number once, and
 no more than a line in half a second from anybody), and comes down to everybody in as `Frame::Said` on the
@@ -282,8 +295,7 @@ the speaker's head. The bottom of the screen is framed now: health and wind, pic
 carried (a bar for how much is left in a tool), a legend of keys going about (Build, Make, Map, Clothes), the
 hour and place.
 
-**Skills, more to make, and a making window worth the name** (2027-01-01; protocol 8, not on the server
-yet). `terrain::craft`: four skills, each so much done (`Kit::skill`, kept and sent with the kit, 29 bytes now;
+**Skills, more to make, and a making window worth the name** (2027-01-01; protocol 8). `terrain::craft`: four skills, each so much done (`Kit::skill`, kept and sent with the kit, 29 bytes now;
 older kits read by their length) and so a level (`level_of`: 40 done for the first, 8,400 for the twentieth and
 last). Mining rises with every blow of the pick and digs 2.5% quicker a level; woodcutting with every blow at a
 tree, 2% fewer blows a level; building with every block laid, each block taking 2% less a level (`spares`,
@@ -309,7 +321,7 @@ a faint solid block as well as its edges. By the crosshair: what would be struck
 ground is worked (in place of "Hard going"). Out of build mode there is one button, Build. Q, Z, E, 0 and -
 still work. Driven in a window by keys and buttons and seen in pictures.
 
-**What is built must be held up** (2027-01-01; not on the server yet, and protocol 8). `terrain::support`:
+**What is built must be held up** (2027-01-01; protocol 8). `terrain::support`:
 after a dig that touches anything built, what is built within 8 units is gone through sample by sample. A
 built sample on or against natural ground is held, what is over a held one is held, each step sideways or
 down costs one of `SPAN` (6: three units of overhang, a floor six across), and what nothing reaches comes down

@@ -3354,6 +3354,62 @@ func _active() -> bool:
 	# (And nobody walks off on the letters of what they are saying.)
 	return (always_active or get_window().has_focus()) and not typing
 
+## What there is to do, in the order a newcomer comes to it. Each is done or not by what the kit and the bag
+## already say (so it is the same alone and joined, and kept with them): `done` given the kit (`terrain.kit()`)
+## and what is carried; `share`, for those that are a matter of how much, how far along.
+const TODO := [
+	{"name": "Dig", "how": "Press 1 for the pick, then hold the left button on the ground."},
+	{"name": "Lay ten blocks", "how": "Press 2 for bricks: each click lays one where the outline is. Right click takes one out."},
+	{"name": "Fell a tree", "how": "With the pick in hand (1), strike a tree until it comes down, and walk over its wood."},
+	{"name": "Saw timber", "how": "Tab opens what can be made: press Timber."},
+	{"name": "Carry 20 rock", "how": "Dig down through the soil: rock is under it."},
+	{"name": "Cut bricks from rock", "how": "Tab, then Bricks. Stone ones, that no rain will ever soften."},
+	{"name": "Make a stone pick", "how": "Tab, then Stone pick: it digs a quarter quicker."},
+	{"name": "Make a stone axe", "how": "Tab, then Stone axe: a tree falls in two thirds of the blows."},
+	{"name": "Find bronze and coal", "how": "Both lie in seams in the rock, deep under the hills. Carry 3 bronze and a coal."},
+	{"name": "Make a bronze pick", "how": "Tab, then Bronze pick: 5 bronze, 2 coal, 2 wood."},
+	{"name": "Sell ore to the trader", "how": "The trader is the gold mark on the compass. Y, standing by them, opens the trade."},
+	{"name": "Be a miner of level 6", "how": "Every blow of the pick counts."},
+	{"name": "Make a diamond pick", "how": "2 diamond, 4 bronze, 2 coal, 2 wood: it digs three times as fast."},
+]
+var todo_was := -1
+
+func _todo(kit: Dictionary) -> void:
+	var skills: Array = kit["skills"]
+	var recipes: Array = kit["recipes"]
+	var known: Array = kit["known"]
+	var bag: PackedFloat32Array = terrain.bag()
+	var ever := func(r: int) -> bool: return r < recipes.size() and recipes[r]["ever"]
+	var made_any := func(thing: int) -> bool: return thing < made.size() and made[thing] > 0
+	var done := [
+		skills[0]["done"] > 0,
+		skills[2]["done"] >= 10,
+		known[0]["known"],
+		ever.call(0) or ever.call(9),
+		known[1]["known"],
+		ever.call(1) or ever.call(10),
+		ever.call(7),
+		ever.call(2),
+		known[3]["known"],
+		ever.call(3),
+		bag[12] > 0.0 or ever.call(3) and skills[0]["level"] >= 6,
+		skills[0]["level"] >= 6,
+		ever.call(11),
+	]
+	var share := {1: skills[2]["done"] / 10.0, 4: bag[2] / 20.0, 11: skills[0]["done"] / 840.0}
+	var at := done.find(false)
+	if todo_was >= 0 and at != todo_was and todo_was < TODO.size() and done[todo_was]:
+		hud.learned_head = "Done"
+		hud.learned = TODO[todo_was]["name"]
+		hud.learned_for = 4.0
+	todo_was = at
+	if at < 0:
+		hud.todo = {}
+		return
+	hud.todo = {"name": TODO[at]["name"], "how": TODO[at]["how"], "at": at + 1, "of": TODO.size()}
+	if share.has(at):
+		hud.todo["share"] = share[at]
+
 ## Opens or shuts the line what is said is typed on.
 func _chat(open: bool) -> void:
 	typing = open
@@ -3851,6 +3907,7 @@ func _knowing() -> void:
 				hud.learned_for = 5.0
 	skill_was = skills
 	hud.skills = skills
+	_todo(kit)
 	var now: PackedInt32Array = kit["made"]
 	made_names = kit["things"]
 	made_lasts = kit["lasts"]

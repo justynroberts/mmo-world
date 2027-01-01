@@ -947,6 +947,7 @@ impl TerrainWorld {
             let mut e = VarDictionary::new();
             e.set("name", *name);
             e.set("level", level as i64);
+            e.set("done", kit.skill[k] as i64);
             e.set("share", if level >= terrain::craft::LEVEL_MOST { 1.0 } else { ((kit.skill[k] as f32 - from) / (to - from)).clamp(0.0, 1.0) as f64 });
             e.set("by", SKILL_BY[k]);
             e.set("gives", SKILL_GIVES[k]);
@@ -960,6 +961,7 @@ impl TerrainWorld {
             let can = kit.can(&bag, k);
             e.set("makes", r.name);
             e.set("count", kit.yields(k) as i64);
+            e.set("ever", kit.ever >> k & 1 == 1);
             // (What it makes, for its picture: a material's place, or -1 for a tool.)
             e.set("material", match r.makes {
                 terrain::craft::Makes::Stuff(m, _) => m as i64,
