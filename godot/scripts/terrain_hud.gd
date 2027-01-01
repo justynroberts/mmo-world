@@ -35,6 +35,7 @@ var knows: Array = []       # what there is to know: {name, known, how}
 var todo := {}              # what to do next: {name, how, at, of, share (or none)}; empty when all is done
 var talk: Array = []        # what has been said: {who, words, age, mine}, the newest last
 var typing := false         # the line to say something on is open: all that was said is shown
+var under := ""             # what a miner feels under their feet: "coal 9 m, bronze 17 m"
 var here_from := 18.0       # how far down it starts: under the small map, where there is one
 var here: Array = []        # who is in the world, in a joined one: the player first
 var skills: Array = []      # what one is good at: {name, level, share, gives}
@@ -244,10 +245,16 @@ func _draw() -> void:
 	_text(Vector2(s.x - 328.0, s.y - 46.0), hour, 16, INK, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
 	_text(Vector2(s.x - 222.0, s.y - 46.0), sky, 11, DIM)
 	_text(Vector2(s.x - 328.0, s.y - 27.0), where, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
-	# The skill being worked at, over the clock: its level, and how far to the next.
+	# What lies under their feet, to a miner who can feel it: over the clock.
+	if under != "":
+		var u := Vector2(s.x - 232.0, s.y - 100.0)
+		draw_rect(Rect2(u, Vector2(214.0, 28.0)), PANEL)
+		_text(u + Vector2(10.0, 18.0), "Below", 11, DIM)
+		_text(u + Vector2(10.0, 18.0), under, 12, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 194.0)
+	# The skill being worked at, over that: its level, and how far to the next.
 	if gained_for > 0.0 and not gained.is_empty():
 		var fade := clampf(gained_for, 0.0, 1.0)
-		var g := Vector2(s.x - 232.0, s.y - 100.0)
+		var g := Vector2(s.x - 232.0, s.y - (134.0 if under != "" else 100.0))
 		draw_rect(Rect2(g, Vector2(214.0, 28.0)), Color(PANEL, PANEL.a * fade))
 		_text(g + Vector2(10.0, 15.0), gained["name"], 12, Color(INK, fade))
 		_text(g + Vector2(10.0, 15.0), "level %d" % gained["level"], 12, Color(GOLD, fade), HORIZONTAL_ALIGNMENT_RIGHT, 194.0)

@@ -270,6 +270,18 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**Out of a deep hole, and what lies under one's feet** (2027-01-01; in the body's rules, so the server must
+have it too: not there yet). A face too high to reach the top of is gone up hand over hand: Space held, walking
+into it (`Body::faced`, `SCALE` 1.3 units a second, `Felt::scaling`), until there is a top within reach, and
+then onto that as onto any ledge. Let go and they come down. No state is kept for it, so the server and the
+game running ahead of it agree from the keys alone. The figure plays `climb-wall` (for others, told by how
+they rise with a face before them), and "Hold Space to climb" is said to somebody walking at a wall. Tested
+in the rules (`a_deep_hole_is_climbed_out_of`) and in the game: out of a shaft 9.7 deep in six seconds. A
+miner feels the seams under their feet (`Land::seams_under`, `craft::SENSED_AT`, `prospect`): coal at Mining 1,
+bronze at 2, silver at 4, gold at 6, said over the clock with how far down ("Below: coal 9 m"). Tested against
+the rock as it is made; coal lies 36 units from where everybody begins and bronze 16. Mining is learned three
+a blow now. Not seen yet: the "Below" line on the screen with something in it.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

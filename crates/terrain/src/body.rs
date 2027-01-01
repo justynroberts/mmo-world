@@ -26,6 +26,8 @@ const SLIDES: f32 = 0.643;
 const LEDGE_LOW: f32 = 0.6;
 const LEDGE_HIGH: f32 = 2.05;
 const CLIMB_SECS: f32 = 0.55;
+/// How fast a face too high to reach the top of is gone up, hand over hand.
+pub const SCALE: f32 = 1.3;
 /// Deeper than this over the feet and it is swimming, not wading.
 const WADE: f32 = 0.9;
 const SWIM: f32 = 1.3;
@@ -133,6 +135,8 @@ pub struct Felt {
     pub landed: f32,
     pub splashed: f32,
     pub climbed: bool,
+    /// Going up a face hand over hand, this step.
+    pub scaling: bool,
 }
 
 fn towards(a: f32, b: f32, most: f32) -> f32 {
@@ -222,6 +226,17 @@ impl Body {
                 felt.splashed = -self.vel[2];
             }
             self.swim(g, i, under, right, dt);
+            return felt;
+        }
+
+        // A face ahead too high to reach the top of, with jump held: up it hand over hand, pressed to it, until
+        // there is a top within reach (and then onto that, as onto any ledge). So no hole is too deep to leave.
+        if i.jump && !self.crouching && wish[0] * forward[0] + wish[1] * forward[1] > 0.5 && self.faced(w, forward) {
+            self.vel = [forward[0] * 0.5, forward[1] * 0.5, SCALE];
+            self.on_ground = false;
+            self.travel(g, dt);
+            self.on_ground = false;
+            felt.scaling = true;
             return felt;
         }
 
@@ -354,6 +369,14 @@ impl Body {
         }
     }
 
+    /// A face to go up: the ground in the way at chest height, and at the knee or over the head too (a lone
+    /// stone at the chest is walked round), too steep to walk.
+    fn faced(&self, w: &World, forward: [f32; 2]) -> bool {
+        let p = self.pos;
+        let at = |h: f32| w.distance([p[0] + forward[0] * 0.6, p[1] + forward[1] * 0.6, p[2] + h]);
+        at(1.1) <= 0.25 && (at(0.4) <= 0.3 || at(1.7) <= 0.3) && w.gradient([p[0] + forward[0] * 0.5, p[1] + forward[1] * 0.5, p[2] + 1.1])[2] < WALKABLE
+    }
+
     /// Something in the way at chest height, a top to it within reach, and room to stand on that top.
     fn ledge(&self, w: &World, forward: [f32; 2]) -> Option<Vec3> {
         let p = self.pos;
@@ -373,5 +396,64 @@ impl Body {
             return None;
         }
         Some(stand)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Edit;
+
+    /// A shaft eight deep is stood in, not got out of by walking or jumping, and gone up hand over hand with
+    /// jump held, out over its lip.
+    #[test]
+    fn a_deep_hole_is_climbed_out_of() {
+        let mut w = World::new(0.5);
+        for x in 0..16 {
+            for y in 0..16 {
+                for z in 0..6 {
+                    w.apply(&Edit::fill([x as f32 * 2.0 + 1.0, y as f32 * 2.0 + 1.0, z as f32 * 2.0 + 1.0], 2.0, crate::demo::ROCK));
+                }
+            }
+        }
+        for k in 0..16 {
+            w.apply(&Edit::dig([16.0, 16.0, 12.0 - k as f32 * 0.5], 1.3));
+        }
+        let place = Place { world: &w, pool: None, rocks: &[], top: 40.0 };
+        let mut b = Body { pos: [16.0, 16.0, 6.0], ..Default::default() };
+        let still = Wish::default();
+        for _ in 0..120 {
+            b.step(&place, &still, 1.0 / 60.0);
+        }
+        let floor = b.pos[2];
+        assert!(b.on_ground && floor < 6.0, "{b:?}");
+        // Walking at the wall, and jumping at it, leave them in the hole.
+        let walk = Wish { ahead: 1.0, ..still };
+        for _ in 0..180 {
+            b.step(&place, &walk, 1.0 / 60.0);
+        }
+        assert!(b.pos[2] < floor + 0.6, "walked up a wall: {b:?}");
+        // Jump held, walking into it: up, and out.
+        let climb = Wish { ahead: 1.0, jump: true, ..still };
+        let (mut scaled, mut out) = (0, None);
+        for n in 0..900 {
+            let felt = b.step(&place, &climb, 1.0 / 60.0);
+            scaled += felt.scaling as u32;
+            if b.on_ground && b.pos[2] > 11.0 {
+                out = Some(n);
+                break;
+            }
+        }
+        assert!(out.is_some() && scaled > 100, "not out of it: {b:?}, {scaled} steps on the face");
+        // Let go half way and they come down again.
+        let mut b = Body { pos: [16.0, 16.0, floor], on_ground: true, ..Default::default() };
+        for _ in 0..200 {
+            b.step(&place, &climb, 1.0 / 60.0);
+        }
+        let high = b.pos[2];
+        for _ in 0..200 {
+            b.step(&place, &still, 1.0 / 60.0);
+        }
+        assert!(high > floor + 2.0 && b.pos[2] < floor + 0.3 && b.on_ground, "{high} then {b:?}");
     }
 }

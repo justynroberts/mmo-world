@@ -127,6 +127,23 @@ impl Land {
 
     /// The height of the ground: the country's shape, cut by its rivers. A river's bed is a bowl under its
     /// surface, and its banks rise from the water's edge to meet the land, a ravine where the land is high.
+    /// The seams under a place: each ore that lies there, and how far down its top is. (As the rock is made:
+    /// `chunk`. What has been dug out since is not known to it.)
+    pub fn seams_under(&self, x: f32, y: f32) -> Vec<(u8, f32)> {
+        let h = self.height(x, y);
+        let mut found: Vec<(u8, f32)> = Vec::new();
+        let mut depth = 4.25;
+        while depth < 42.0 {
+            if let Some(m) = seam([x, y, h - depth], depth, self.seed) {
+                if !found.iter().any(|f| f.0 == m) {
+                    found.push((m, depth));
+                }
+            }
+            depth += 0.25;
+        }
+        found
+    }
+
     pub fn height(&self, x: f32, y: f32) -> f32 {
         let mut h = self.shape().height(x, y);
         // Hollows too shallow to be lakes have silted up: level floors a little under their lips, which is
@@ -712,6 +729,42 @@ impl Land {
 #[cfg(test)]
 mod post_tests {
     use super::*;
+
+    /// What is said to lie under a place does, in the rock as it is made; and there is coal and bronze to be
+    /// had within a walk of where everybody begins.
+    #[test]
+    fn the_seams_said_to_be_under_a_place_are_there() {
+        let l = Land::new(7);
+        let s = l.start();
+        let mut w = crate::World::of(l.clone());
+        let (mut coal, mut bronze, mut checked) = (f32::MAX, f32::MAX, 0);
+        for k in 0..400 {
+            // Out from the start in a spiral.
+            let (r, a) = (6.0 + k as f32 * 1.5, k as f32 * 0.7);
+            let (x, y) = (s[0] + r * a.cos(), s[1] + r * a.sin());
+            for (m, depth) in l.seams_under(x, y) {
+                if m == crate::demo::COAL {
+                    coal = coal.min(r);
+                }
+                if m == crate::demo::BRONZE {
+                    bronze = bronze.min(r);
+                }
+                if checked < 12 {
+                    // Half a unit into it, in the rock itself.
+                    let at = [x, y, l.height(x, y) - depth - 0.25];
+                    w.realise(at, 1.0);
+                    let v = w.voxel;
+                    let (d, got) = w.sample((at[0] / v).round() as i32, (at[1] / v).round() as i32, (at[2] / v).round() as i32);
+                    if d < 0 {
+                        checked += 1;
+                        assert!(got == m || got == crate::demo::ROCK, "{got} where {m} was said to be, {depth} down at {x} {y}");
+                    }
+                }
+            }
+        }
+        println!("coal {coal:.0} from the start, bronze {bronze:.0}; {checked} looked at in the rock");
+        assert!(coal < 150.0 && bronze < 300.0 && checked >= 6);
+    }
 
     /// The trader's stall is on dry, open, gentle ground a walk from where everybody begins, in more
     /// countries than one.

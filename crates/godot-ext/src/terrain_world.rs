@@ -206,6 +206,7 @@ impl TerrainWorld {
         d.set("landed", felt.landed as f64);
         d.set("splashed", felt.splashed as f64);
         d.set("climbed", felt.climbed);
+        d.set("scaling", felt.scaling);
         d
     }
 }
@@ -267,6 +268,33 @@ impl TerrainWorld {
     #[func]
     fn country_start(&self) -> Vector3 {
         self.w.land().map_or(Vector3::ZERO, |l| to_godot(l.start()))
+    }
+
+    /// What a miner of this kit feels under a place in the country: each seam they are practised enough to
+    /// sense (`terrain::craft::SENSED_AT`), as [its name, how far down]. And `unfelt`: how many lie there that
+    /// they are not yet miner enough to feel.
+    #[func]
+    fn prospect(&self, x: f64, z: f64) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let mut felt = VarArray::new();
+        let mut unfelt = 0i64;
+        if let Some(land) = self.w.land() {
+            let level = self.kit_now().level(terrain::craft::MINING);
+            for (m, depth) in land.seams_under(x as f32, z as f32) {
+                let needs = terrain::craft::SENSED_AT.iter().find(|s| s.0 == m).map_or(u8::MAX, |s| s.1);
+                if level >= needs {
+                    let mut e = VarArray::new();
+                    e.push(&GString::from(terrain::demo::NAMES[m as usize]).to_variant());
+                    e.push(&(depth as f64).to_variant());
+                    felt.push(&e.to_variant());
+                } else {
+                    unfelt += 1;
+                }
+            }
+        }
+        d.set("felt", &felt);
+        d.set("unfelt", unfelt);
+        d
     }
 
     /// How high the country's ground is at (x, z) as it was made, whatever has been dug there since.

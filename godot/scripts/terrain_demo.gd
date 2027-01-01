@@ -13,7 +13,7 @@ extends Node3D
 ##
 ## Click to take the mouse, Esc to let it go.
 ## Walking works without it.
-##   W A S D   walk          Shift  run          Space  jump, and held at a ledge, climb it
+##   W A S D   walk          Shift  run          Space  jump; held at a ledge or a wall, climb it
 ##   Ctrl      crouch        V      first or third person (the body walks, runs, swims, digs and throws)
 ##   Left      dig           Right  fill         Middle smooth       Q  flatten
 ##   1-4       material (grass, soil, rock, sand)                    [ ]  brush size
@@ -246,6 +246,7 @@ var join_asked := ""            # set before it enters the tree: a server to joi
 var square_asked := false        # set before it enters the tree: the old 256 m square in place of the country
 var hands_off := false           # the real mouse and its buttons are not listened to: for scripts that must not be spoilt by someone at the machine
 
+var scaling := false              # going up a face hand over hand (Space held, walking into it)
 var climbing := false
 var climb_from := Vector3.ZERO
 var climb_to := Vector3.ZERO
@@ -3367,7 +3368,7 @@ const TODO := [
 	{"name": "Cut bricks from rock", "how": "Tab, then Bricks. Stone ones, that no rain will ever soften."},
 	{"name": "Make a stone pick", "how": "Tab, then Stone pick: it digs a quarter quicker."},
 	{"name": "Make a stone axe", "how": "Tab, then Stone axe: a tree falls in two thirds of the blows."},
-	{"name": "Find bronze and coal", "how": "Both lie in seams in the rock, deep under the hills. Carry 3 bronze and a coal."},
+	{"name": "Find bronze and coal", "how": "Seams lie in the rock, coal some 9 down and bronze 16. A miner of level 1 feels coal under their feet (bottom right), of level 2 bronze. Carry 3 bronze and a coal."},
 	{"name": "Make a bronze pick", "how": "Tab, then Bronze pick: 5 bronze, 2 coal, 2 wood."},
 	{"name": "Sell ore to the trader", "how": "The trader is the gold mark on the compass. Y, standing by them, opens the trade."},
 	{"name": "Be a miner of level 6", "how": "Every blow of the pick counts."},
@@ -3908,6 +3909,12 @@ func _knowing() -> void:
 				hud.learned_for = 5.0
 	skill_was = skills
 	hud.skills = skills
+	# A miner feels the seams under their feet: more of them the better a miner they are.
+	var felt := PackedStringArray()
+	if country:
+		for f: Array in terrain.prospect(pos.x, pos.z)["felt"]:
+			felt.append("%s %d m" % [f[0], int(round(f[1] - maxf(terrain.land_height(pos.x, pos.z) - pos.y, 0.0)))] if f[1] > terrain.land_height(pos.x, pos.z) - pos.y else "%s here" % f[0])
+	hud.under = ", ".join(felt)
 	_todo(kit)
 	var now: PackedInt32Array = kit["made"]
 	made_names = kit["things"]
@@ -4124,6 +4131,7 @@ func _moved(b: Dictionary, delta: float) -> void:
 	crouching = b["crouching"]
 	swimming = b["swimming"]
 	climbing = b["climbing"]
+	scaling = b.get("scaling", false)
 	climb_from = b.get("climb_from", climb_from)
 	climb_to = b.get("climb_to", climb_to)
 	climb_t = b.get("climb_t", 0.0)
@@ -4376,7 +4384,12 @@ func _show_others(now: Array) -> void:
 			figure.emote(told)
 		var facing: float = o["yaw"]
 		var went := gone / maxf(step, 0.001)
-		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet, false,
+		# (Going up a face: rising steadily, hardly moving over the ground, with the face before them.)
+		var rising := lerpf(float(who.get_meta("rising", 0.0)), gone.y / maxf(step, 0.001), 0.2)
+		who.set_meta("rising", rising)
+		var up_a_face: bool = under < 0.0 and not wet and rising > 0.7 and rising < 2.0 and speed < 1.2 \
+			and terrain.raycast(at + Vector3.UP * 1.1, Vector3(-sin(float(o["yaw"])), 0.0, -cos(float(o["yaw"]))), 1.0) >= 0.0
+		figure.pose(step, speed, o["crouching"], wet, under < 0.0 and not wet and not up_a_face, up_a_face,
 			-went.x * sin(facing) - went.z * cos(facing), went.x * cos(facing) - went.z * sin(facing))
 		who.position = at
 		who.rotation.y = o["yaw"]
@@ -4675,6 +4688,11 @@ func _wellbeing(delta: float) -> void:
 		hud.hint = "Pick: click digs, and fells trees."
 	else:
 		hud.hint = "%s: click inside the ring.   [ ] changes its size" % SLOTS[slot][0]
+	# Up against a face and getting nowhere: how it is gone up is said.
+	if on_ground and not scaling and not climbing and _keys() & 1 != 0 and Vector2(vel.x, vel.z).length() < 0.4 \
+			and terrain.raycast(pos + Vector3.UP * 1.1, Vector3(-sin(yaw), 0.0, -cos(yaw)), 0.9) >= 0.0 and dig_note_for <= 0.0:
+		dig_note = "Hold Space to climb"
+		dig_note_for = 1.5
 	hud.slot = slot
 	hud.slots.clear()
 	for k in SLOTS.size():
@@ -4771,7 +4789,7 @@ func _camera() -> void:
 	body.shadow_only(not third_person)
 	body.position = pos
 	body.rotation.y = yaw
-	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing, climbing,
+	body.pose(get_process_delta_time(), Vector2(vel.x, vel.z).length(), crouching, swimming, not on_ground and not swimming and not climbing and not scaling, climbing or scaling,
 		-vel.x * sin(yaw) - vel.z * cos(yaw), vel.x * cos(yaw) - vel.z * sin(yaw))
 	terrain.set_emote(body.emoting)
 	lamp.position = eye + look * 0.3 + Vector3.UP * 0.1
@@ -4954,7 +4972,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  1-8 take up a tool or something to build with (B puts it away): Left click uses it, Right or Option+click digs  / turn blocks  [ ] brush  Tab make things and see skills  Enter say something (joined)  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nJ boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump, held at a wall climb it  Ctrl crouch  1-8 take up a tool or something to build with (B puts it away): Left click uses it, Right or Option+click digs  / turn blocks  [ ] brush  Tab make things and see skills  Enter say something (joined)  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nJ boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",
