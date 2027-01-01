@@ -188,6 +188,42 @@ func _take_picture() -> void:
 	if err == OK:
 		print("picture kept: ", file)
 
+var glass_over: ColorRect         # the sun's flare and what settles on the glass out of the air
+var flare_now := 0.0
+var flare_clear := 0.0            # how much of the sun the ground lets through, eased
+var flare_look := 0.0
+var flecks_now := 0.0
+const FLARE := 0.6                # how strong the flare is at its strongest
+
+## The sun's flare when it is looked toward and nothing stands before it; ash on the glass in fallout.
+func _glass(delta: float) -> void:
+	var out := (1.0 - smoothstep(0.15, 0.5, inside)) * (0.0 if underwater else 1.0)
+	# The sun: by day, in front of us, on the screen (fading toward its edges), not behind cloud or a hill.
+	var want := 0.0
+	var at := Vector2(0.5, 0.3)
+	var from := camera.global_position
+	if sun_high > 0.02 and out > 0.0 and not camera.is_position_behind(from + sun_way * 1000.0):
+		var size := get_viewport().get_visible_rect().size
+		at = camera.unproject_position(from + sun_way * 1000.0) / size
+		var edge := minf(minf(at.x, 1.0 - at.x), minf(at.y, 1.0 - at.y))
+		flare_look -= delta
+		if flare_look <= 0.0:
+			flare_look = 0.1
+			flare_clear = 0.0 if terrain.raycast(from, sun_way, 300.0) >= 0.0 else 1.0
+		want = smoothstep(-0.08, 0.12, edge) * pow(1.0 - float(sky_now["cloud"]), 2.0) * (1.0 - float(sky_now["rain"])) * out * flare_clear * smoothstep(0.02, 0.2, sun_high) * FLARE
+	flare_now = lerpf(flare_now, want, 1.0 - exp(-delta * 7.0))
+	# Ash settles on the glass out of a fallout sky.
+	flecks_now = move_toward(flecks_now, float(sky_now["fallout"]) * out, delta * 0.1)
+	var on := flare_now > 0.004 or flecks_now > 0.01
+	glass_over.visible = on
+	if not on:
+		return
+	var laid := glass_over.material as ShaderMaterial
+	laid.set_shader_parameter("sun_at", at)
+	laid.set_shader_parameter("flare", flare_now)
+	laid.set_shader_parameter("flare_colour", sun_colour)
+	laid.set_shader_parameter("flecks", flecks_now)
+
 var toon: ColorRect               # the picture as a drawing, for fun: F3
 var toon_copy: BackBufferCopy
 var mist_low := 0.0               # how thick the mist lies in the hollows, for the renderer that has no volume to put it in
@@ -961,6 +997,15 @@ func _make_air() -> void:
 	lens.material = glass
 	lens.visible = false
 	layer.add_child(lens)
+	# And what else gets on the glass: the sun's flare, ash, snow (`_glass`).
+	glass_over = ColorRect.new()
+	glass_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glass_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var laid := ShaderMaterial.new()
+	laid.shader = load("res://scripts/terrain_glass.gdshader")
+	glass_over.material = laid
+	glass_over.visible = false
+	layer.add_child(glass_over)
 	if RenderingServer.get_current_rendering_method() == "mobile":
 		# The finish goes over the 3D view, drawn at its size, and not over every dot of the screen.
 		finish.visible = false
@@ -5174,6 +5219,7 @@ func _process(delta: float) -> void:
 	_water_finds_its_level(delta)
 	_tread(delta)
 	_lens(delta)
+	_glass(delta)
 	_weather(delta)
 	_light_air()
 	life.tend(delta, self)

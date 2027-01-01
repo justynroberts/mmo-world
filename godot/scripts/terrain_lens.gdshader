@@ -29,7 +29,7 @@ void fragment() {
 		vec3 now = hash3(cell + floor(turn) * 3.1 + float(layer) * 31.0);
 		float life = fract(turn);
 		float here = step(now.z, wet * (layer == 0 ? 0.22 : 0.4));
-		float size = mix(0.07, layer == 0 ? 0.2 : 0.13, now.x) * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life));
+		float size = mix(0.07, layer == 0 ? 0.15 : 0.11, now.x) * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life));
 		// It runs the way the glass has it run, slowly at first and quicker as it goes.
 		vec2 at = (now.xy - 0.5) * 0.45 + run * life * life * 0.3 * (0.5 + now.y);
 		vec2 from = fract(p) - 0.5 - at;
