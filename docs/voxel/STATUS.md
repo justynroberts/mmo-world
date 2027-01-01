@@ -292,7 +292,7 @@ pockets under the mountains). The thirteen steps of "Next" were played to the en
 the sense said to go (coal and bronze 36 units from home; diamonds 1,845 away and 50 down, which is a long
 walk with nothing on the way: something to do about).
 
-**What falls is seen falling** (2027-01-01; not shipped; the client alone, so it works against the server
+**What falls is seen falling** (2027-01-01; shipped in voxel-20270101.1925; the client alone, so it works against the server
 as deployed). `World::fall` notes each block of what it takes away (`take_fell`, at most `FELL_MOST`), and the
 game draws them coming down (`_rubble`): brick or timber blocks that tumble, knock on the ground (the terrain's
 own `distance` and `normal`, as boulders use), lie a breath and sink into the earth the fall left. 46 blocks in
@@ -300,7 +300,7 @@ the air from a castle wall cut at the foot. Jolt (Godot's built-in physics) was 
 it would need colliders made for the ground, which nothing else wants. Terrain3D is a heightmap (no caves);
 Voxel Tools does in Godot alone what `crates/terrain` does for the game and the server both.
 
-**Under ground** (2027-01-01; not shipped; the client alone but for the trade). Rock under cover that has
+**Under ground** (2027-01-01; shipped in voxel-20270101.1925; the client alone but for the trade). Rock under cover that has
 stood a while carries lichen (`terrain_pbr.gdshader`: grey-green crusts, small rust ones, a green film where
 water runs), and rock lately cut is bare: the game keeps the last eight places dug (`_cut_at`, its own digs
 and others'), tells the shader (`fresh`), and the lichen comes back over them in `LICHEN_SECS` (four
@@ -330,7 +330,7 @@ the face cuts a way that climbs; aimed at its foot, one that dives), 47 units to
 way: a heading that dives goes out through the bottom of the world and the body is put back on top.
 "Hold Space to climb" is no longer said to somebody with the pick at work.
 
-**Small life and the air under ground** (2027-01-01; not shipped; the client alone). Fireflies at dusk and by
+**Small life and the air under ground** (2027-01-01; shipped in voxel-20270101.1925; the client alone). Fireflies at dusk and by
 night in fair weather (`terrain_life.gd` `_night`, 56 of them, each with its own time of flashing:
 `terrain_firefly.gdshader`); moths round a lamp carried in the open after dark; dust on the air under ground
 seen in the lamp (`_cave_dust`: fine dust, flecks, a puff where the pick strikes, brown in earth and pale in
@@ -349,7 +349,7 @@ on foot to the trader; bronze and coal sold, two diamonds bought at 100 coin eac
 who looks up to dig their way up (the way a pick cuts follows the eye: down at the face it dives for ever).
 A window that loses the pointer lets the mouse button go, which is how three runs stopped digging.
 
-**Trees grow again** (2027-01-01; not shipped; the server's rule, and the client's alone). A tree down three
+**Trees grow again** (2027-01-01; shipped in voxel-20270101.1925; the server's rule, and the client's alone). A tree down three
 days of the world's clock (an hour) stands as it did, once nobody is within two columns of it (alone: 70 units)
 to see it come: `Server::regrow` every ten seconds (`regrow_ticks`, `regrow_clear`; told as `Felled(id, 0)`,
 which a client of the release before would draw as nothing), `terrain_trees.gd` `regrow`. When each fell is not
@@ -357,7 +357,7 @@ saved: a tree down before the server started is counted from its start. No sapli
 falling in is proposed and not made: only diggings nobody has been near for about a week, from the deep end,
 never near built blocks or where timber props stand, the seams coming back with the fill.
 
-**Old diggings fall in** (2027-01-01; not shipped; the server's rule, in a country kept by region). A region
+**Old diggings fall in** (2027-01-01; shipped in voxel-20270101.1925; the server's rule, in a country kept by region). A region
 nobody is near, in which nothing has been done for a week (`Server::cave_secs`, by the age of its file), has
 its chunks under the ground put back as the land made them, seams and all (`Server::cave_in`, a region a
 minute at most, each looked over once a day): but not a chunk with brick or timber in it nor any beside one
@@ -366,7 +366,7 @@ be 16 deep). Anybody who comes near later is sent each fallen chunk as made (`fa
 what it saw dug: the test has a player see a digging, go 3000 off, and come back after it fell to the server's ground (the test's player, not the game's own window). It is all at once and
 unseen, not little by little; playing alone nothing falls in. Test `old_diggings_fall_in_but_not_a_propped_one`.
 
-**Water finds its level** (2027-01-01; not shipped; the client alone). Ground dug away beside a lake or river,
+**Water finds its level** (2027-01-01; shipped in voxel-20270101.1925; the client alone). Ground dug away beside a lake or river,
 lower than its surface, is let in to (`terrain::flood`: from where the land made the water, square by square
 through whatever is open 0.3 under its level, 24 units at most), so a pit cut into a bank fills to the river's
 level instead of the sheet ending in the air over it. The game asks again for the water of the nine columns
@@ -379,6 +379,11 @@ that a body swims there in a joined world is written and not tried. Tests `water
 is a sheet, so it neither runs down a slope nor drains the lake, nor enters a tunnel whose mouth is wholly
 under the surface; the sea is one sheet at its level everywhere as before. Dragonflies over shallow water by
 day (`terrain_life.gd` `_over_water`, ten of them) are seen in a picture: at 6 units a fleck ten dots across, as a real one is; their wings were toned down after.
+
+**Shipped** (2027-01-01, 19:30): commit `4422dfa2` on `main`, the server on Coolify at it (image scanned: 422
+findings, none with a fix), release `voxel-20270101.1925` for the Mac (signed, notarised) and Windows. A
+client of this commit joined the live server as a guest and played (12 recipes, the diamond pick among the
+things to make). A client of the release before would draw a tree grown again as nothing: it needs this one.
 
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
