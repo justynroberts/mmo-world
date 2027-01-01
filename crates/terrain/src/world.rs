@@ -23,7 +23,13 @@ pub struct World {
     columns: HashMap<(i32, i32), i32>,
     /// Chunks of the country somebody has changed.
     edited: HashSet<Key>,
+    /// What has just come down of what was built, for whoever draws it falling: where each block of it was,
+    /// and what it was of. Taken with `take_fell`; no more than `FELL_MOST` are kept (a server never asks).
+    fell: Vec<(Vec3, u8)>,
 }
+
+/// The most fallen blocks kept for drawing.
+pub const FELL_MOST: usize = 120;
 
 /// A sample position split into its chunk and its place inside it.
 #[inline]
@@ -34,7 +40,18 @@ fn split(i: i32) -> (i32, usize) {
 impl World {
     pub fn new(voxel: f32) -> World {
         assert!(voxel > 0.0, "voxel size must be positive");
-        World { voxel, chunks: HashMap::new(), bedrock: None, land: None, columns: HashMap::new(), edited: HashSet::new() }
+        World { voxel, chunks: HashMap::new(), bedrock: None, land: None, columns: HashMap::new(), edited: HashSet::new(), fell: Vec::new() }
+    }
+
+    /// What has come down since this was last asked: see `fell`.
+    pub fn take_fell(&mut self) -> Vec<(Vec3, u8)> {
+        std::mem::take(&mut self.fell)
+    }
+
+    pub(crate) fn note_fell(&mut self, at: Vec3, material: u8) {
+        if self.fell.len() < FELL_MOST {
+            self.fell.push((at, material));
+        }
     }
 
     /// Makes every unfilled chunk below `level` (in whole chunks, up) solid ground of `material`.
@@ -320,7 +337,7 @@ impl World {
     /// A copy of only these chunks, for work on another thread.
     pub fn only(&self, keys: &[Key]) -> World {
         let chunks = keys.iter().filter_map(|k| Some((*k, self.chunks.get(k)?.clone()))).collect();
-        World { voxel: self.voxel, chunks, bedrock: self.bedrock, land: self.land.clone(), columns: self.columns.clone(), edited: HashSet::new() }
+        World { voxel: self.voxel, chunks, bedrock: self.bedrock, land: self.land.clone(), columns: self.columns.clone(), edited: HashSet::new(), fell: Vec::new() }
     }
 
     /// A chunk as it stands, whether or not anything has been written there.

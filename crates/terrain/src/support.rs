@@ -165,6 +165,12 @@ impl World {
                 let Some(&lowest) = gone.first() else { continue };
                 for &z in &gone {
                     what[at(x, y, z)] = 0;
+                    // One to draw falling for each block of it (a block is two samples each way).
+                    let (wx, wy, wz) = (cx - r + x as i32, cy - r + y as i32, z0 + z as i32);
+                    if wx & 1 == 0 && wy & 1 == 0 && wz & 1 == 0 {
+                        let m = self.sample(wx, wy, wz).1;
+                        self.note_fell([wx as f32 * v, wy as f32 * v, wz as f32 * v], m);
+                    }
                     put(self, x, y, z, AIR, 0);
                 }
                 // Down to what it lands on; through the bottom of the box it is lost.
@@ -225,6 +231,10 @@ mod tests {
         assert!(solid(&w, [12.0, 6.5, 5.0]), "it hangs until it is looked at");
         let changed = w.fall(middle, super::REACH);
         assert!(!changed.is_empty());
+        // Each block of it that came down is told of once, as brick, from where it was.
+        let fell = w.take_fell();
+        assert!(fell.len() >= 6 && fell.iter().all(|f| f.1 == BRICK && f.0[2] > 3.0), "{fell:?}");
+        assert!(w.take_fell().is_empty());
         assert!(!solid(&w, [12.0, 6.5, 5.0]) && !solid(&w, [10.5, 6.5, 4.6]) && !solid(&w, [14.2, 6.5, 5.5]), "none of it is left in the air");
         // And it lies where it fell, as earth, and stays there.
         assert!(solid(&w, [12.0, 6.5, 2.6]));

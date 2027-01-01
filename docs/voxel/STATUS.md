@@ -292,6 +292,14 @@ pockets under the mountains). The thirteen steps of "Next" were played to the en
 the sense said to go (coal and bronze 36 units from home; diamonds 1,845 away and 50 down, which is a long
 walk with nothing on the way: something to do about).
 
+**What falls is seen falling** (2027-01-01; not shipped; the client alone, so it works against the server
+as deployed). `World::fall` notes each block of what it takes away (`take_fell`, at most `FELL_MOST`), and the
+game draws them coming down (`_rubble`): brick or timber blocks that tumble, knock on the ground (the terrain's
+own `distance` and `normal`, as boulders use), lie a breath and sink into the earth the fall left. 46 blocks in
+the air from a castle wall cut at the foot. Jolt (Godot's built-in physics) was looked at for this and left:
+it would need colliders made for the ground, which nothing else wants. Terrain3D is a heightmap (no caves);
+Voxel Tools does in Godot alone what `crates/terrain` does for the game and the server both.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

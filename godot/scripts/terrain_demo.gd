@@ -4092,6 +4092,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var t := Time.get_ticks_usec()
 	_boulders(delta)
+	_rubble(delta)
 	t = _took("boulders", t)
 	_settle()
 	t = _took("slumping", t)
@@ -4493,6 +4494,89 @@ func throw_boulder(at: Vector3, speed: Vector3, r: float) -> Dictionary:
 	var b := {"pos": at, "vel": speed, "r": r, "node": node, "still": false}
 	boulders.append(b)
 	return b
+
+# What was built and has lost its footing comes down as blocks: tumbling, knocking on what they land on, lying
+# a moment and going into the earth that `World::fall` leaves there. Only to be seen: the ground itself has
+# already changed, alike for everybody. They ask the terrain where it is, as boulders do.
+var rubble: Array = []
+var rubble_mesh: BoxMesh
+var rubble_look: Array = [null, null]
+
+func _rubble(delta: float) -> void:
+	var fresh: Array = terrain.take_fell()
+	if not fresh.is_empty():
+		if rubble_mesh == null:
+			rubble_mesh = BoxMesh.new()
+			rubble_mesh.size = Vector3(0.9, 0.45, 0.45)
+			for k in 2:
+				var look := StandardMaterial3D.new()
+				look.albedo_color = Color(0.85, 0.84, 0.82) if k == 0 else Color(0.9, 0.9, 0.9)
+				look.roughness = 0.95
+				var named: String = ["brick", "timber"][k]
+				look.albedo_texture = load("res://textures/terrain/%s_colour.jpg" % named)
+				look.normal_enabled = true
+				look.normal_texture = load("res://textures/terrain/%s_normal.jpg" % named)
+				look.uv1_triplanar = true
+				look.uv1_scale = Vector3(0.6, 0.6, 0.6)
+				rubble_look[k] = look
+		var loud := 0
+		for f: Array in fresh:
+			var at: Vector3 = f[0]
+			if at.distance_squared_to(pos) > 90.0 * 90.0 or rubble.size() >= 160:
+				continue
+			var piece := MeshInstance3D.new()
+			piece.mesh = rubble_mesh
+			piece.material_override = rubble_look[1 if int(f[1]) == 11 else 0]
+			piece.position = at
+			piece.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+			add_child(piece)
+			rubble.append({"node": piece, "vel": Vector3(randf_range(-1.2, 1.2), randf_range(-0.5, 1.0), randf_range(-1.2, 1.2)),
+				"spin": Vector3(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0), randf_range(-5.0, 5.0)), "wait": randf() * 0.25, "lain": 0.0})
+			loud += 1
+		if loud > 0:
+			_play(dig_sound, clampf(-14.0 + loud * 0.25, -14.0, -3.0), randf_range(0.45, 0.55))
+			if loud > 8 and (fresh[0][0] as Vector3).distance_to(pos) < 14.0:
+				dip_vel = minf(dip_vel, -0.5) # felt through the feet
+	var i := 0
+	while i < rubble.size():
+		var b: Dictionary = rubble[i]
+		var piece: MeshInstance3D = b["node"]
+		i += 1
+		if b["wait"] > 0.0:
+			b["wait"] -= delta # not all at the one instant
+			continue
+		var v: Vector3 = b["vel"]
+		var p := piece.position
+		if b["lain"] <= 0.0:
+			v.y -= GRAVITY * delta
+			p += v * delta
+			var d: float = terrain.distance(p)
+			if d < 0.3:
+				var out: Vector3 = terrain.normal(p)
+				p += out * (0.3 - d)
+				var into := v.dot(out)
+				if into < 0.0:
+					if into < -4.0 and randf() < 0.3:
+						_play(dig_sound, clampf(-24.0 - into, -24.0, -10.0), randf_range(0.6, 0.8))
+					v -= out * into * 1.25
+					v *= 0.6
+					b["spin"] *= 0.5
+				if v.length() < 0.8 and out.y > 0.5:
+					b["lain"] = 0.001
+			piece.position = p
+			piece.rotation += b["spin"] * delta
+			b["vel"] = v
+			if p.y < pos.y - 60.0:
+				b["lain"] = 9.0
+		else:
+			# Lying: a breath, and then down into the earth it has become.
+			b["lain"] += delta
+			if b["lain"] > 1.2:
+				piece.position.y -= delta * 0.35
+		if b["lain"] > 2.8:
+			piece.queue_free()
+			i -= 1
+			rubble.remove_at(i)
 
 func _boulders(delta: float) -> void:
 	for b in boulders:

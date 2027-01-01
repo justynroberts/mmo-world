@@ -270,6 +270,19 @@ impl TerrainWorld {
         self.w.land().map_or(Vector3::ZERO, |l| to_godot(l.start()))
     }
 
+    /// What has just come down of what was built, to be drawn falling: [where it was, what it was of] each.
+    #[func]
+    fn take_fell(&mut self) -> VarArray {
+        let mut all = VarArray::new();
+        for (at, m) in self.w.take_fell() {
+            let mut e = VarArray::new();
+            e.push(&to_godot(at).to_variant());
+            e.push(&(m as i64).to_variant());
+            all.push(&e.to_variant());
+        }
+        all
+    }
+
     /// What a miner of this kit feels under a place in the country: each seam they are practised enough to
     /// sense (`terrain::craft::SENSED_AT`), as [its name, how far down]. And `unfelt`: how many lie there that
     /// they are not yet miner enough to feel.
