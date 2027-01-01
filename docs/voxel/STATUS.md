@@ -357,6 +357,15 @@ saved: a tree down before the server started is counted from its start. No sapli
 falling in is proposed and not made: only diggings nobody has been near for about a week, from the deep end,
 never near built blocks or where timber props stand, the seams coming back with the fill.
 
+**Old diggings fall in** (2027-01-01; not shipped; the server's rule, in a country kept by region). A region
+nobody is near, in which nothing has been done for a week (`Server::cave_secs`, by the age of its file), has
+its chunks under the ground put back as the land made them, seams and all (`Server::cave_in`, a region a
+minute at most, each looked over once a day): but not a chunk with brick or timber in it nor any beside one
+(a prop holds a working open), nor one within 2 units of the surface (a shaft's mouth stays a pit, which may
+be 16 deep). Anybody who comes near later is sent each fallen chunk as made (`fallen`), for a client keeps
+what it saw dug: that path is written and not tried, the test's player coming fresh. It is all at once and
+unseen, not little by little; playing alone nothing falls in. Test `old_diggings_fall_in_but_not_a_propped_one`.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

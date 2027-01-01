@@ -58,6 +58,11 @@ fn region_file(file: &Path, r: Region) -> PathBuf {
     region_dir(file).join(format!("{}_{}", r.0, r.1))
 }
 
+/// How long since a region of a save was last written, which is how long since anything was done in it.
+pub fn region_age(file: &Path, r: Region) -> Option<std::time::Duration> {
+    std::fs::metadata(region_file(file, r)).ok()?.modified().ok()?.elapsed().ok()
+}
+
 /// What a save holds.
 pub struct Saved {
     pub felled: Vec<Down>,

@@ -1266,3 +1266,67 @@ fn a_country_is_kept() {
     assert!(other.keep_in(&file).is_err());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Old diggings fall in: what was dug under the ground of a country and left is as the land made it again, but
+/// not the pit at the surface, and not a working with timber set in it.
+#[test]
+fn old_diggings_fall_in_but_not_a_propped_one() {
+    let dir = std::env::temp_dir().join(format!("voxel-cavein-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("country.world");
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(s.keep_in(&file), Ok(false));
+    let land = terrain::land::Land::new(7);
+    let post = s.post().unwrap();
+    let key_of = |at: [f32; 3]| ((at[0] / 16.0).floor() as i32, (at[1] / 16.0).floor() as i32, (at[2] / 16.0).floor() as i32);
+    // The middle of a chunk well under the ground, so a small hole is in that chunk alone.
+    let deep_at = |x: f32, y: f32| {
+        let (x, y) = ((x / 16.0).floor() * 16.0 + 8.0, (y / 16.0).floor() * 16.0 + 8.0);
+        [x, y, ((land.height(x, y) - 40.0) / 16.0).floor() * 16.0 + 8.0]
+    };
+    let left = deep_at(post[0] + 40.0, post[1]);
+    let propped = deep_at(post[0] - 90.0, post[1]);
+    let pit = [post[0] + 40.0, post[1] + 60.0, land.height(post[0] + 40.0, post[1] + 60.0)];
+    for at in [left, propped, pit] {
+        assert!(s.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, at, 2.5, 0, 1.0)), "nothing dug at {at:?}");
+    }
+    assert!(s.change(voxel_net::msg::Op::block([propped[0], propped[1], propped[2] - 1.5], terrain::castle::BLOCK, terrain::demo::TIMBER, false)));
+    s.save_now().unwrap();
+    let before = s.changed();
+    assert!(before.contains(&key_of(left)) && before.contains(&key_of(propped)) && before.contains(&key_of(pit)), "{before:?}");
+    drop(s);
+
+    // A week is not up: nothing falls.
+    let mut back = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(back.keep_in(&file), Ok(true));
+    for _ in 0..4 {
+        back.cave_in();
+    }
+    back.wake_all();
+    assert_eq!(back.changed(), before, "it fell in at once");
+    drop(back);
+
+    // It is: the one left has fallen in, the propped one and the pit have not, and it is so on disk.
+    let mut back = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(back.keep_in(&file), Ok(true));
+    back.cave_secs = 0;
+    for _ in 0..8 {
+        back.cave_in();
+    }
+    back.wake_all();
+    let after = back.changed();
+    assert!(!after.contains(&key_of(left)), "the old digging is still open");
+    assert!(after.contains(&key_of(propped)), "the propped working fell in");
+    assert!(after.contains(&key_of(pit)), "the pit at the surface was filled");
+    back.save_now().unwrap();
+    // Whoever comes has the ground the server has.
+    let mut one = vec![Settler::new(&back, 31, 0.0)];
+    rest(&mut back, &mut one);
+    assert_eq!(one[0].wrong(&back), 0, "they have other ground than the server");
+    drop(back);
+    let mut again = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    assert_eq!(again.keep_in(&file), Ok(true));
+    again.wake_all();
+    assert_eq!(again.changed(), after, "what fell in was not kept so");
+    std::fs::remove_dir_all(&dir).ok();
+}

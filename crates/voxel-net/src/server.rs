@@ -221,6 +221,12 @@ pub struct Server {
     pub regrow_ticks: u32,
     /// And how many columns off anybody must be for it to come up unseen.
     pub regrow_clear: i32,
+    /// Diggings nobody has worked for this long fall in (`cave_in`): a week, unless a test says otherwise.
+    pub cave_secs: u64,
+    /// Chunks that have fallen in since the server started, by column: whoever comes near is told each is as
+    /// the land made it, for they may hold it as it was dug. And when each region was last looked over.
+    fallen: HashMap<Col, Vec<Key>>,
+    looked_over: HashMap<keep::Region, u32>,
     trees: HashMap<Col, Arc<Vec<Tree>>>,
     made: u32,
     players: BTreeMap<u32, Player>,
@@ -288,6 +294,9 @@ impl Server {
             felled_at: HashMap::new(),
             regrow_ticks: 3 * 1200 * 60,
             regrow_clear: 2,
+            cave_secs: 7 * 24 * 3600,
+            fallen: HashMap::new(),
+            looked_over: HashMap::new(),
             trees: HashMap::new(),
             made: 0,
             players: BTreeMap::new(),
@@ -654,6 +663,63 @@ impl Server {
         }
     }
 
+    /// Old diggings fall in. A region of the country that nobody is near, and in which nothing has been done
+    /// for `cave_secs`, has its chunks under the ground put back as the land made them, seams and all: but not
+    /// a chunk with anything built in it (a prop of timber holds a working open, and a cellar is a cellar), nor
+    /// any chunk beside one, nor any that reaches the surface (the mouth of a shaft stays a pit). One region a
+    /// time, and each looked over once a day at most.
+    pub fn cave_in(&mut self) {
+        let Some((file, _)) = self.file.clone() else { return };
+        let Some(land) = self.country.clone() else { return };
+        let (tick, day) = (self.tick, 24 * 3600 * HZ);
+        let secs = self.cave_secs;
+        let Some(r) = self.asleep.iter().copied().find(|r| {
+            !self.broken.contains(r)
+                && self.looked_over.get(r).map_or(true, |at| tick.wrapping_sub(*at) >= day)
+                && keep::region_age(&file, *r).map_or(false, |age| age.as_secs() >= secs)
+        }) else { return };
+        self.looked_over.insert(r, tick);
+        self.wake(r);
+        if self.broken.contains(&r) {
+            return;
+        }
+        let edge = keep::REGION;
+        let mut keys: Vec<Key> = Vec::new();
+        for x in r.0 * edge..(r.0 + 1) * edge {
+            keys.extend(self.changed.range((x, r.1 * edge, i32::MIN)..(x, (r.1 + 1) * edge, i32::MIN)).copied());
+        }
+        let built: HashSet<Key> = keys.iter().copied().filter(|k| self.world.chunk(*k).map_or(false, |c| match c {
+            terrain::chunk::Chunk::Uniform { material, .. } => terrain::demo::built(*material),
+            terrain::chunk::Chunk::Dense { mat, .. } => mat.iter().any(|m| terrain::demo::built(*m)),
+        })).collect();
+        let side = CHUNK as f32 * self.land.voxel;
+        let mut fell = 0;
+        for k in keys {
+            let held = (-1..=1).any(|x| (-1..=1).any(|y| (-1..=1).any(|z| built.contains(&(k.0 + x, k.1 + y, k.2 + z)))));
+            let (x, y, top) = (k.0 as f32 * side, k.1 as f32 * side, (k.2 + 1) as f32 * side);
+            let ground = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5)].iter().map(|(a, b)| land.height(x + a * side, y + b * side)).fold(f32::MAX, f32::min);
+            if held || top > ground - 2.0 {
+                continue;
+            }
+            self.world.reset(k);
+            self.changed.remove(&k);
+            self.sent_as.remove(&k);
+            if let Some(col) = self.by_col.get_mut(&(k.0, k.1)) {
+                col.remove(&k);
+                if col.is_empty() {
+                    self.by_col.remove(&(k.0, k.1));
+                }
+            }
+            self.fallen.entry((k.0, k.1)).or_default().push(k);
+            fell += 1;
+        }
+        if fell > 0 {
+            self.unsaved.insert(r);
+            self.made += 1;
+            self.news.push(format!("old diggings fall in: {fell} chunks of region {r:?}"));
+        }
+    }
+
     /// Trees grow again: one down for `REGROW_TICKS` stands as it did, once nobody is near enough to see it
     /// come (a tree cannot well spring up in front of somebody). Those who hold its column are told.
     fn regrow(&mut self) {
@@ -695,6 +761,9 @@ impl Server {
         self.slump();
         if self.tick % 600 == 0 {
             self.regrow();
+        }
+        if self.tick % 3600 == 1800 {
+            self.cave_in();
         }
         // What was said goes to everybody who is in, whoever said it among them.
         for (id, words) in std::mem::take(&mut self.said) {
@@ -821,6 +890,12 @@ impl Server {
             }
             for id in self.felled_in.get(col).into_iter().flatten() {
                 frames.push(Frame::Felled(*id, self.felled[id].1));
+            }
+            // What has fallen in here, and not been dug again: as the land made it, whatever they hold.
+            for k in self.fallen.get(col).into_iter().flatten() {
+                if !self.changed.contains(k) {
+                    keys.push(*k);
+                }
             }
         }
         for key in keys {
