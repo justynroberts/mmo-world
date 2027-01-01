@@ -3388,7 +3388,7 @@ const TODO := [
 	{"name": "Make a bronze pick", "how": "Tab, then Bronze pick: 5 bronze, 2 coal, 2 wood."},
 	{"name": "Sell ore to the trader", "how": "The trader is the gold mark on the compass. Y, standing by them, opens the trade."},
 	{"name": "Be a miner of level 6", "how": "Every blow of the pick counts."},
-	{"name": "Make a diamond pick", "how": "Diamonds lie in pockets 40 and more down, under the mountains only (a miner of level 6 feels them); or the trader has them for 150 coin. 2 diamond, 4 bronze, 2 coal, 2 wood."},
+	{"name": "Make a diamond pick", "how": "Diamonds lie in pockets 40 and more down, under the mountains only (a miner of level 6 feels them); or the trader has them for 100 coin. 2 diamond, 4 bronze, 2 coal, 2 wood."},
 ]
 var todo_was := -1
 
@@ -4098,6 +4098,7 @@ func _physics_process(delta: float) -> void:
 	_boulders(delta)
 	_rubble(delta)
 	_underground(delta)
+	_cave_dust(delta)
 	t = _took("boulders", t)
 	_settle()
 	t = _took("slumping", t)
@@ -4513,7 +4514,106 @@ var drips: Array = []
 var drip_mesh: SphereMesh
 var drip_find := 0.0
 
+# Dust on the air under ground, seen in the lamp: fine dust everywhere, slow and many; flecks, fewer, larger and
+# sinking; and a puff off the face where the pick strikes. Its colour is the ground's it is in.
+var cave_dust: Array = []      # the two that hang in the air
+var dust_look: ShaderMaterial
+var dust_puffs: Array = []
+var dust_puff := 0
+var dust_tint := Vector3(1.0, 0.86, 0.68)
+
+func _make_cave_dust() -> void:
+	dust_look = ShaderMaterial.new()
+	dust_look.shader = load("res://scripts/terrain_cave_dust.gdshader")
+	var fade := Curve.new()
+	fade.add_point(Vector2(0.0, 0.0))
+	fade.add_point(Vector2(0.2, 1.0))
+	fade.add_point(Vector2(0.8, 1.0))
+	fade.add_point(Vector2(1.0, 0.0))
+	var fading := CurveTexture.new()
+	fading.curve = fade
+	# [how many, how long each lasts, least and most size, how fast it sinks, how much the air stirs it]
+	for kind: Array in [[900, 14.0, 0.009, 0.022, -0.004, 0.10], [110, 9.0, 0.025, 0.05, -0.05, 0.04]]:
+		var dust := GPUParticles3D.new()
+		dust.amount = kind[0]
+		dust.lifetime = kind[1]
+		dust.preprocess = kind[1]
+		dust.randomness = 1.0
+		dust.visibility_aabb = AABB(Vector3.ONE * -12.0, Vector3.ONE * 24.0)
+		dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var how := ParticleProcessMaterial.new()
+		how.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		how.emission_box_extents = Vector3(7.0, 3.0, 7.0)
+		how.direction = Vector3(0.3, 0.1, 0.2)
+		how.spread = 180.0
+		how.initial_velocity_min = 0.005
+		how.initial_velocity_max = 0.05
+		how.gravity = Vector3(0.0, kind[4], 0.0)
+		how.scale_min = kind[2]
+		how.scale_max = kind[3]
+		how.turbulence_enabled = true
+		how.turbulence_noise_strength = 0.25
+		how.turbulence_noise_scale = 2.0
+		how.turbulence_influence_min = kind[5] * 0.3
+		how.turbulence_influence_max = kind[5]
+		how.alpha_curve = fading
+		dust.process_material = how
+		dust.draw_pass_1 = QuadMesh.new()
+		dust.material_override = dust_look
+		dust.visible = false
+		add_child(dust)
+		cave_dust.append(dust)
+	for k in 4:
+		var puff := CPUParticles3D.new()
+		puff.mesh = QuadMesh.new()
+		puff.material_override = dust_look
+		puff.emitting = false
+		puff.one_shot = true
+		puff.amount = 40
+		puff.lifetime = 2.6
+		puff.explosiveness = 0.95
+		puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		puff.emission_sphere_radius = 0.35
+		puff.spread = 180.0
+		puff.initial_velocity_min = 0.1
+		puff.initial_velocity_max = 0.9
+		puff.damping_min = 1.2
+		puff.damping_max = 2.0
+		puff.gravity = Vector3(0.0, -0.12, 0.0)
+		puff.scale_amount_min = 0.01
+		puff.scale_amount_max = 0.035
+		var thin := Gradient.new()
+		thin.set_color(0, Color(1, 1, 1, 1))
+		thin.set_color(1, Color(1, 1, 1, 0))
+		puff.color_ramp = thin
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(puff)
+		dust_puffs.append(puff)
+
+func _cave_dust(delta: float) -> void:
+	var under := inside > 0.4 and not underwater
+	if not under and cave_dust.is_empty():
+		return
+	if cave_dust.is_empty():
+		_make_cave_dust()
+	for dust: GPUParticles3D in cave_dust:
+		dust.visible = under
+		dust.position = camera.position
+	# Earth's dust is brown and a rock's pale; it is the lamp's colour that shows it.
+	var ground: int = terrain.material_under(pos + Vector3.UP * 0.3, 2.0)
+	var want := Vector3(0.95, 0.74, 0.5) if ground == 1 or ground == 0 else (Vector3(1.0, 0.9, 0.7) if ground == 3 else Vector3(0.92, 0.9, 0.86))
+	dust_tint = dust_tint.lerp(want, 1.0 - exp(-delta * 0.8))
+	dust_look.set_shader_parameter("tint", dust_tint * Vector3(lamp.light_color.r, lamp.light_color.g, lamp.light_color.b))
+	dust_look.set_shader_parameter("lamp_at", lamp.global_position)
+	dust_look.set_shader_parameter("strength", (3.6 if lamp.visible else 0.0) * smoothstep(0.4, 0.8, inside))
+
 func _cut_at(at: Vector3) -> void:
+	if inside > 0.4 and not dust_puffs.is_empty():
+		# A blow under ground: dust off the face, hanging a moment in the lamp.
+		var puff: CPUParticles3D = dust_puffs[dust_puff % dust_puffs.size()]
+		dust_puff += 1
+		puff.position = at
+		puff.restart()
 	var now := Time.get_ticks_msec() / 1000.0
 	for c: Array in cuts:
 		if (c[0] as Vector3).distance_to(at) < 2.0:
