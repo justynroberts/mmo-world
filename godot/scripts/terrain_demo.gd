@@ -19,7 +19,7 @@ extends Node3D
 ##   1-4       material (grass, soil, rock, sand)                    [ ]  brush size
 ##   B         throw a boulder                   L      lamp
 ##   , .       earlier and later in the day      G      bounce light (SDFGI)      F  fog
-##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help   F2  credits   F3  as a drawing
+##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help   F2  credits   F3  as a drawing   F4 or F12  keep a picture
 ##   C         the cinematic finish on the picture
 ##   R         automatic resolution, which holds the frame rate (on to begin with)
 
@@ -164,6 +164,18 @@ func _lens(delta: float) -> void:
 		lens_copy.visible = on
 	if on:
 		(lens.material as ShaderMaterial).set_shader_parameter("wet", lens_wet)
+
+## The picture as it is on the screen, kept in Pictures/mmo-world: F4 or F12.
+func _take_picture() -> void:
+	var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("mmo-world")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var file := dir.path_join("mmo-world %s.png" % Time.get_datetime_string_from_system().replace(":", ".").replace("T", " "))
+	await RenderingServer.frame_post_draw
+	var err := get_viewport().get_texture().get_image().save_png(file)
+	dig_note = "Picture kept in Pictures/mmo-world" if err == OK else "The picture could not be kept"
+	dig_note_for = 3.0
+	if err == OK:
+		print("picture kept: ", file)
 
 var toon: ColorRect               # the picture as a drawing, for fun: F3
 var toon_copy: BackBufferCopy
@@ -3465,6 +3477,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				toon_copy.visible = toon.visible
 				dig_note = "Drawn: F3 for the world as it is" if toon.visible else "As it is"
 				dig_note_for = 2.5
+			KEY_F12, KEY_F4:
+				_take_picture()
 			KEY_F1:
 				help.visible = not help.visible
 			KEY_F2:
