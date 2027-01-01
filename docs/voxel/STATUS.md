@@ -340,6 +340,15 @@ measured. Not yet looked at: the moths and the glow-worms in a picture. Thought 
 over water by day, fish rising on still water, bats at a cave's mouth at dusk, frogs by night (a recording
 is wanted), shooting stars, mist lying in hollows at dawn, embers and smoke from a fire, footprints.
 
+**The whole of "Next" by hand** (2027-01-01). All thirteen steps were played in the country by the keys and
+the mouse, to "Made a diamond pick" (`hand.gd` in the scratchpad; its only help is being told where bronze is
+felt, as "Below" tells a player, and being stood by the first tree): ten shafts sunk on the seam with the
+pick, each 19 down and left in 13 s by Space and W at its wall, to Mining 6 with ore worth 225 coin; 79 units
+on foot to the trader; bronze and coal sold, two diamonds bought at 100 coin each (key 0), and the pick made
+(=). What it took to get there: slumped earth walkable, banks scrambled, the trader's diamonds, and a player
+who looks up to dig their way up (the way a pick cuts follows the eye: down at the face it dives for ever).
+A window that loses the pointer lets the mouse button go, which is how three runs stopped digging.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,
