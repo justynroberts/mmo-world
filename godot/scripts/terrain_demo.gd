@@ -3930,7 +3930,10 @@ func _block_ghost() -> void:
 	# click, or it is a button that does nothing.
 	var off: Vector3 = pos + Vector3.UP * _height() * 0.5 - b["at"]
 	var wide: float = b["half"] * (1.42 if turned else 1.0) + 0.5
-	if absf(off.x) < wide and absf(off.z) < wide and absf(off.y) < b["half"] + _height() * 0.5:
+	var close_on: bool = absf(off.x) < wide and absf(off.z) < wide and absf(off.y) < b["half"] + _height() * 0.5
+	# (Its edges only then: the eye is as good as inside it, and its faint body would be the whole screen.)
+	(block_ghost.get_child(0) as MeshInstance3D).visible = not close_on
+	if close_on:
 		have = false
 		if _lay_pressed():
 			dig_note = "Too close: it would shut you in. Step back, or look further off"
