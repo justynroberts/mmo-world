@@ -1328,5 +1328,26 @@ fn old_diggings_fall_in_but_not_a_propped_one() {
     assert_eq!(again.keep_in(&file), Ok(true));
     again.wake_all();
     assert_eq!(again.changed(), after, "what fell in was not kept so");
+
+    // Somebody who saw a digging open, went away and came back after it fell in has it as the server has.
+    assert!(again.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, left, 2.5, 0, 1.0)));
+    again.save_now().unwrap();
+    let mut one = vec![Settler::new(&again, 32, 0.0)];
+    rest(&mut again, &mut one);
+    assert!(again.knows(one[0].client.id, (key_of(left).0, key_of(left).1)), "they were never near it");
+    assert_eq!(one[0].wrong(&again), 0);
+    let home = one[0].client.body.pos;
+    again.put(one[0].client.id, [home[0] + 3000.0, home[1], land.height(home[0] + 3000.0, home[1]) + 2.0]);
+    live(&mut again, &mut one, 400);
+    rest(&mut again, &mut one);
+    again.cave_secs = 0;
+    for _ in 0..8 {
+        again.cave_in();
+    }
+    again.put(one[0].client.id, home);
+    live(&mut again, &mut one, 400);
+    rest(&mut again, &mut one);
+    assert!(!again.changed().contains(&key_of(left)), "it did not fall in while they were away");
+    assert_eq!(one[0].wrong(&again), 0, "they still have the digging that fell in");
     std::fs::remove_dir_all(&dir).ok();
 }

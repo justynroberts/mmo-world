@@ -363,7 +363,7 @@ its chunks under the ground put back as the land made them, seams and all (`Serv
 minute at most, each looked over once a day): but not a chunk with brick or timber in it nor any beside one
 (a prop holds a working open), nor one within 2 units of the surface (a shaft's mouth stays a pit, which may
 be 16 deep). Anybody who comes near later is sent each fallen chunk as made (`fallen`), for a client keeps
-what it saw dug: that path is written and not tried, the test's player coming fresh. It is all at once and
+what it saw dug: the test has a player see a digging, go 3000 off, and come back after it fell to the server's ground (the test's player, not the game's own window). It is all at once and
 unseen, not little by little; playing alone nothing falls in. Test `old_diggings_fall_in_but_not_a_propped_one`.
 
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
