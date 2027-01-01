@@ -143,6 +143,10 @@ var finish_3d: MeshInstance3D     # the same, over the 3D view, where that is ch
 var mist_on := true               # the mist's volume may be drawn (F): it is, whenever there is any to see
 var lite := false                 # drawn by Godot's Mobile renderer: no volume for the mist, two thirds of the frame's time
 var air_lit := 0.0                # how much of the mist's volume there would be, lighting the air, were there one
+const HOLLOW_MIST := 2.2         # how much thicker the mist is down in the low ground than the air over it
+var hollow_at := -1.0e9           # the level the mist lies under, following the low ground near
+var hollow_to := 0.0
+var hollow_in := 0.0
 var mist_low := 0.0               # how thick the mist lies in the hollows, for the renderer that has no volume to put it in
 var air_clear := 0.0              # how far the mist's volume has given way to plain haze, 1 when it can be put away
 var sun_high := 0.0               # how high the sun stands, 1 overhead, below 0 at night
@@ -772,6 +776,27 @@ func _air() -> void:
 		# bright toward the sun.
 		env.fog_density += mist_low * LOW_MIST + FAR_HAZE
 		env.fog_sun_scatter = 0.25 + minf(mist_low * 30.0, 0.5)
+	# Mist lies in the low ground about at dawn, and a little at dusk: thick under the level of the lowest ground
+	# near, thinning upward, so a rise stands out of it and a hollow is full.
+	if country and not underwater and terrain != null:
+		hollow_in -= get_process_delta_time()
+		if hollow_in <= 0.0:
+			hollow_in = 1.5
+			var low := pos.y
+			for k in 12:
+				var a := k * TAU / 12.0
+				var far := 35.0 if k % 2 == 0 else 80.0
+				low = minf(low, maxf(terrain.land_height(pos.x + cos(a) * far, pos.z + sin(a) * far), terrain.water_level(pos.x + cos(a) * far, pos.z + sin(a) * far)))
+			hollow_to = low + 0.9
+			if hollow_at < -1.0e8:
+				hollow_at = hollow_to
+		hollow_at = lerpf(hollow_at, hollow_to, 1.0 - exp(-get_process_delta_time() * 0.25))
+		var morning := 1.0 if day < 0.5 else 0.35
+		var lies := mist_low * morning * (1.0 - float(sky_now["rain"])) * (1.0 - smoothstep(0.3, 0.7, float(sky_now["wind"]))) * (1.0 - inside)
+		env.fog_height = hollow_at
+		env.fog_height_density = lies * HOLLOW_MIST
+	else:
+		env.fog_height_density = 0.0
 
 func _grade() -> GradientTexture1D:
 	# What each tone becomes, dark to light: shadows leaned cool, lights warm, and a little more between them.
