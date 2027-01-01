@@ -270,6 +270,16 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**What is built must be held up** (2027-01-01; not on the server yet, and protocol 8). `terrain::support`:
+after a dig that touches anything built, what is built within 12 units is gone through sample by sample. A
+built sample on or against natural ground is held, what is over a held one is held, each step sideways or
+down costs one of `SPAN` (6: three units of overhang, a floor six across), and what nothing reaches comes down
+as half as much loose soil where it lands (`World::fall`; `Op::fall`, `FALL`, from the server's `tool` and the
+game's own dig). The sides and bottom of the box count as holding, so a long wall comes down stretch by
+stretch as it is cut. Natural ground is not asked the same. The castle's keep is seven across now, its roof
+within the span. Tested (`support::tests`) and seen: a castle's wall cut along its foot lost that stretch and
+kept the rest. A dig beside a castle takes 15 to 20 ms, which is felt; to be made cheaper.
+
 **Laying bricks in one step, and the castle from the server** (2026-12-31, late). The owner was playing joined
 to the server all along, where the castle was refused and nobody had a mould. Now: E (Lay) takes bricks in
 hand; laying with none left presses soil into more as it goes (`EARTH_BRICKS`, alone and through the server);

@@ -23,7 +23,7 @@ use terrain::demo;
 use terrain::World;
 
 /// Changes whenever the messages or the rules of moving do: both sides must have the same.
-const VERSION: u64 = 7;
+const VERSION: u64 = 8;
 
 /// Steps a second, for bodies and the ground.
 pub const HZ: u32 = 60;

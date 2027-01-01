@@ -838,9 +838,18 @@ impl TerrainWorld {
         let reach = e.radius * if e.kind == terrain::Kind::Block { 1.75 } else { 1.0 };
         self.w.realise(e.center, reach);
         let before = self.w.tally(e.center, reach);
-        let keys = self.w.apply(&e);
+        let mut keys = self.w.apply(&e);
         if e.kind == terrain::Kind::Dig && !keys.is_empty() {
             self.kit.struck();
+            // What was built there and is no longer held up comes down (`terrain::support`).
+            if self.w.built_near(e.center, e.radius + 1.5) {
+                self.w.realise(e.center, terrain::support::REACH);
+                for k in self.w.fall(e.center, terrain::support::REACH) {
+                    if !keys.contains(&k) {
+                        keys.push(k);
+                    }
+                }
+            }
         }
         terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, reach));
         Self::changed(keys)

@@ -1263,6 +1263,10 @@ impl Server {
         if changed && loose {
             self.disturb(op.at, brush + 5.0);
         }
+        // What was built on ground that is dug away, or on blocks that are, comes down if nothing else holds it.
+        if changed && i.has(key::DIG) && self.world.built_near(op.at, op.radius + 1.5) && self.change(Op::fall(op.at)) {
+            self.disturb(op.at, 12.0);
+        }
         // A tree whose roots are dug out comes down, roots and all.
         if let (true, true, Some(land)) = (changed, i.has(key::DIG), self.country.clone()) {
             for tree in land.trees_rooted(op.at, op.radius) {

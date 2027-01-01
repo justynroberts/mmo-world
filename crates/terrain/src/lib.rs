@@ -32,6 +32,7 @@ pub mod hydro;
 pub mod land;
 pub mod mesh;
 pub mod settle;
+pub mod support;
 pub mod weather;
 pub mod world;
 

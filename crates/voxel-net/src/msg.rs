@@ -141,6 +141,8 @@ pub const SLUMP: u8 = 5;
 pub const FELL: u8 = 6;
 /// A block is laid: `at` its middle, `radius` from there to each face.
 pub const BLOCK: u8 = 7;
+/// What is built and no longer held up comes down (`terrain::support`): looked for `radius` to each side of `at`.
+pub const FALL: u8 = 8;
 const KINDS: [Kind; 5] = [Kind::Dig, Kind::Fill, Kind::Paint, Kind::Smooth, Kind::Flatten];
 pub const OP_BYTES: usize = 19;
 
@@ -151,6 +153,9 @@ impl Op {
     }
     pub fn fell(foot: Vec3, way: f32, roots: bool) -> Op {
         Op { what: FELL, at: foot, radius: 1.0 + way.rem_euclid(TAU), material: roots as u8, much: 0 }
+    }
+    pub fn fall(at: Vec3) -> Op {
+        Op { what: FALL, at, radius: terrain::support::REACH, material: 0, much: 0 }
     }
     pub fn block(at: Vec3, half: f32, material: u8, turned: bool) -> Op {
         Op { what: BLOCK, at, radius: half, material, much: if turned { 128 } else { 255 } }
@@ -170,6 +175,9 @@ impl Op {
             return Vec::new();
         }
         w.realise(self.at, self.reach());
+        if self.what == FALL {
+            return w.fall(self.at, self.radius);
+        }
         if self.what == BLOCK {
             return w.apply(&Edit::block(self.at, self.radius, self.material, self.much == 128));
         }
@@ -187,7 +195,7 @@ impl Op {
     }
     fn read(r: &mut Reader) -> Option<Op> {
         let op = Op { what: r.u8()?, at: vec_of(r)?, radius: f32_of(r)?, material: r.u8()?, much: r.u8()? };
-        (op.what <= BLOCK && op.radius > 0.0 && op.radius < 32.0 && op.at.iter().all(|v| v.abs() < 1e6)).then_some(op)
+        (op.what <= FALL && op.radius > 0.0 && op.radius < 32.0 && op.at.iter().all(|v| v.abs() < 1e6)).then_some(op)
     }
 }
 

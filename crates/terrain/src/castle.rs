@@ -65,15 +65,16 @@ pub fn plan(gate: [f32; 2], ground: f32, ahead: [i32; 2]) -> Vec<Vec3> {
         }
     }
     // The keep, with a door towards the gate, slits to see from and a roof.
-    for du in -4..=4i32 {
-        for dv in -4..=4i32 {
+    // (No wider inside than a roof of blocks will span: `support::SPAN`.)
+    for du in -3..=3i32 {
+        for dv in -3..=3i32 {
             let (u, v) = (3 + du, dv);
-            if du.abs().max(dv.abs()) < 4 {
+            if du.abs().max(dv.abs()) < 3 {
                 on.insert((11, u, v));
                 continue;
             }
             for k in -6..12 {
-                let door = du == -4 && dv.abs() <= 1 && (0..=2).contains(&k);
+                let door = du == -3 && dv == 0 && (0..=2).contains(&k);
                 let slit = matches!(k, 5 | 6 | 8 | 9) && (dv == 0 || du == 0);
                 if !door && !slit {
                     on.insert((k, u, v));
