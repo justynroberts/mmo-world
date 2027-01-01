@@ -752,7 +752,10 @@ impl TerrainWorld {
             emote: self.emote,
         };
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
-        let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1]));
+        let sea = self.w.land().and_then(|l| l.pool_at(c.body.pos[0], c.body.pos[1])).or_else(|| {
+            let level = *self.flooded.get(&(c.body.pos[0].floor() as i32, c.body.pos[1].floor() as i32))?;
+            Some(Pool { at: [c.body.pos[0], c.body.pos[1], level], shore: vec![1e9; terrain::body::SPOKES] })
+        });
         let mut news = c.step(&mut self.w, sea.as_ref().or(self.pool.as_ref()), &rocks, self.top, input);
         if self.w.land().is_some() {
             // What is far off is meshed when its column comes to be held.

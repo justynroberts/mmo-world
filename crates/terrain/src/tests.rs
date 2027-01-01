@@ -1060,3 +1060,57 @@ fn picture_of_the_country() {
     let highest = high.chunks(2).map(|c| c[0]).fold(0.0f32, f32::max);
     eprintln!("land {:.0} sq km ({:.0}% of the sheet), lakes {:.1} sq km, highest {:.0} over the sea, start {:?}", land as f32 * step * step / 1e6, land as f32 * 100.0 / (n * n) as f32, lake as f32 * step * step / 1e6, highest - SEA, l.start());
 }
+
+/// Water is let in to ground dug away beside it, at its own level, and to none that is not.
+#[test]
+fn water_is_let_in_to_what_is_dug_beside_it() {
+    let l = crate::land::Land::new(7);
+    let from = l.start();
+    // The nearest water the land made, and the first dry ground on the way back from it.
+    let mut found = None;
+    'look: for r in (10..600).step_by(4) {
+        for k in 0..32 {
+            let a = k as f32 * std::f32::consts::TAU / 32.0;
+            let (x, y) = (from[0] + a.cos() * r as f32, from[1] + a.sin() * r as f32);
+            if let Some((level, _)) = l.water_by(x, y).filter(|w| w.0 > crate::land::SEA + 0.01) {
+                for back in 1..40 {
+                    let (bx, by) = (x - a.cos() * back as f32, y - a.sin() * back as f32);
+                    if l.water_by(bx, by).is_none() {
+                        found = Some(([bx, by], [-a.cos(), -a.sin()], level));
+                        break 'look;
+                    }
+                }
+            }
+        }
+    }
+    let (bank, out, level) = found.expect("no water within 600 of the start");
+    let edge = CHUNK as f32 * 0.5;
+    let col = |p: [f32; 2]| ((p[0] / edge).floor() as i32, (p[1] / edge).floor() as i32);
+    let mid = col(bank);
+    let mut w = World::of(l.clone());
+    for cy in mid.1 - 2..=mid.1 + 2 {
+        for cx in mid.0 - 2..=mid.0 + 2 {
+            w.load_column(cx, cy);
+        }
+    }
+    // Four units back from the edge, in the dry.
+    let pit = [bank[0] + out[0] * 4.0, bank[1] + out[1] * 4.0];
+    let wet_in = |w: &World| crate::flood::let_in(&l, w, col(pit).0, col(pit).1).get(&(pit[0].floor() as i32, pit[1].floor() as i32)).copied();
+    assert!(crate::flood::any_near(&l, mid.0, mid.1));
+    assert_eq!(wet_in(&w), None, "water in ground nobody dug");
+    // A pit there, under the water's level but with the bank left standing between: still dry.
+    let alone = Edit::dig([pit[0], pit[1], level - 0.5], 1.2);
+    w.realise(alone.center, alone.radius);
+    w.apply(&alone);
+    assert_eq!(wet_in(&w), None, "water came through the bank");
+    // The bank cut through: it comes in, at the level it has in the river.
+    for step in 0..6 {
+        let cut = Edit::dig([bank[0] + out[0] * (step as f32 - 1.0), bank[1] + out[1] * (step as f32 - 1.0), level - 0.5], 1.4);
+        w.realise(cut.center, cut.radius);
+        w.apply(&cut);
+    }
+    assert_eq!(wet_in(&w), Some(level), "the pit cut through to the water is dry");
+    // And the sheet over that column has squares there it had not.
+    let sheet = |w: Option<&World>| crate::flood::sheet(&l, &crate::flood::corners(&l, w, col(pit).0, col(pit).1), col(pit).0, col(pit).1).len();
+    assert!(sheet(Some(&w)) > sheet(None));
+}

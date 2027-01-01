@@ -227,6 +227,10 @@ pub struct Server {
     /// the land made it, for they may hold it as it was dug. And when each region was last looked over.
     fallen: HashMap<Col, Vec<Key>>,
     looked_over: HashMap<keep::Region, u32>,
+    /// Water let in to diggings, by column: when worked out, where, and whether nothing near has changed since.
+    /// And the columns with no water near enough to come.
+    wet: HashMap<Col, (u32, Arc<HashMap<(i32, i32), f32>>, bool)>,
+    dry: HashSet<Col>,
     trees: HashMap<Col, Arc<Vec<Tree>>>,
     made: u32,
     players: BTreeMap<u32, Player>,
@@ -296,6 +300,8 @@ impl Server {
             regrow_clear: 2,
             cave_secs: 7 * 24 * 3600,
             fallen: HashMap::new(),
+            wet: HashMap::new(),
+            dry: HashSet::new(),
             looked_over: HashMap::new(),
             trees: HashMap::new(),
             made: 0,
@@ -572,6 +578,14 @@ impl Server {
         // when it is sent, so a chunk only looked at costs a look.
         let touched: Vec<Key> = if self.country.is_some() { dirty.into_iter().filter(|k| self.world.is_edited(*k)).collect() } else { dirty };
         for k in &touched {
+            // Water by it may have somewhere new to go, or have lost it.
+            if !self.wet.is_empty() {
+                for (dx, dy) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
+                    if let Some(w) = self.wet.get_mut(&(k.0 + dx, k.1 + dy)) {
+                        w.2 = false;
+                    }
+                }
+            }
             self.awake.insert(keep::region_of(*k));
             self.unsaved.insert(keep::region_of(*k));
             self.changed.insert(*k);
@@ -1188,7 +1202,38 @@ impl Server {
                 terrain::land::trunks(&trees, pos, |id| self.felled.get(&id).map_or(0, |f| f.1), &mut rocks);
             }
         }
-        (rocks, land.pool_at(pos[0], pos[1]))
+        let pool = land.pool_at(pos[0], pos[1]).or_else(|| {
+            // Water let in to a digging by a lake or river (`terrain::flood`), as the game draws it.
+            let level = *self.let_in(c)?.get(&(pos[0].floor() as i32, pos[1].floor() as i32))?;
+            Some(Pool { at: [pos[0], pos[1], level], shore: vec![1e9; terrain::body::SPOKES] })
+        });
+        (rocks, pool)
+    }
+
+    /// Where water has been let in to a column somebody is in: worked out when ground near it has changed, and
+    /// no oftener than twice a second; never for a column with no water near it.
+    fn let_in(&mut self, c: Col) -> Option<Arc<HashMap<(i32, i32), f32>>> {
+        if self.dry.contains(&c) {
+            return None;
+        }
+        let land = self.country.clone()?;
+        if let Some((at, cells, fresh)) = self.wet.get(&c) {
+            if *fresh || self.tick.wrapping_sub(*at) < HZ / 2 {
+                return Some(cells.clone());
+            }
+        } else if !terrain::flood::any_near(&land, c.0, c.1) {
+            if self.dry.len() > 65536 {
+                self.dry.clear();
+            }
+            self.dry.insert(c);
+            return None;
+        }
+        if self.wet.len() > 1024 {
+            self.wet.clear();
+        }
+        let cells = Arc::new(terrain::flood::let_in(&land, &self.world, c.0, c.1));
+        self.wet.insert(c, (self.tick, cells.clone(), true));
+        Some(cells)
     }
 
     fn move_player(&mut self, sid: u32) {

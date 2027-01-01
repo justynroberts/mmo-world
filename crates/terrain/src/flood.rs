@@ -102,3 +102,26 @@ pub fn sheet(land: &Land, at: &[Option<Wet>], cx: i32, cy: i32) -> Vec<f32> {
     }
     out
 }
+
+/// The unit squares of a column that water has been let in to, and its level in each: none where the land made
+/// no water near enough to come.
+pub fn let_in(land: &Land, world: &World, cx: i32, cy: i32) -> std::collections::HashMap<(i32, i32), f32> {
+    let n = (CHUNK as f32 * land.voxel) as i32;
+    let at = corners(land, Some(world), cx, cy);
+    let mut out = std::collections::HashMap::new();
+    for j in 0..n {
+        for i in 0..n {
+            if let Some((level, _, false)) = at[(j * (n + 1) + i) as usize] {
+                out.insert((cx * n + i, cy * n + j), level);
+            }
+        }
+    }
+    out
+}
+
+/// Whether the land made any water near enough a column to be let in to it.
+pub fn any_near(land: &Land, cx: i32, cy: i32) -> bool {
+    let n = (CHUNK as f32 * land.voxel) as i32;
+    // (Every other square: a river is wider than two.)
+    (-REACH..n + 1 + REACH).step_by(2).any(|j| (-REACH..n + 1 + REACH).step_by(2).any(|i| land.water_by((cx * n + i) as f32, (cy * n + j) as f32).is_some_and(|w| w.0 > SEA + 0.01)))
+}
