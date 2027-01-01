@@ -1817,6 +1817,7 @@ func _stream(delta: float) -> void:
 		_sort_queue()
 	for one: Dictionary in d["waters"]:
 		_water_sheet(one)
+		water_due[one["column"]] = 1.5 # and let in to whatever was dug by it before we came
 	for one: Dictionary in d["trees"]:
 		trees.add(one)
 	var gone := {}
@@ -1954,6 +1955,55 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		if terrain != null and what == NOTIFICATION_WM_CLOSE_REQUEST:
 			_keep_now()
+
+var water_due := {}   # column (Vector2i) -> seconds until its water is looked at again: ground by it was dug
+var water_turn := 0.0
+
+## Ground was dug or laid at a place: the water of the columns about it may now have somewhere to go.
+func _water_stirred(at: Vector3) -> void:
+	if not country:
+		return
+	var side: float = terrain.chunk_size()
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var c := Vector2i(floori(at.x / side) + dx, floori(at.z / side) + dz)
+			# Soon, and once more when loose ground has come to rest.
+			water_due[c] = minf(water_due.get(c, 0.35), 0.35)
+
+func _water_finds_its_level(delta: float) -> void:
+	if water_due.is_empty():
+		return
+	for c: Vector2i in water_due.keys():
+		water_due[c] -= delta
+	water_turn -= delta
+	if water_turn > 0.0:
+		return
+	# One column at a time, the nearest due first.
+	var best := Vector2i.ZERO
+	var found := false
+	var side: float = terrain.chunk_size()
+	for c: Vector2i in water_due:
+		if water_due[c] <= 0.0 and (not found or Vector2(c).distance_squared_to(Vector2(pos.x, pos.z) / side) < Vector2(best).distance_squared_to(Vector2(pos.x, pos.z) / side)):
+			best = c
+			found = true
+	if not found:
+		return
+	water_turn = 0.05
+	var again: int = water_again.get(best, 0)
+	if again < 1:
+		water_again[best] = again + 1
+		water_due[best] = 2.5 # once more, when what slumps has slumped
+	else:
+		water_again.erase(best)
+		water_due.erase(best)
+	var one: Dictionary = terrain.water_again(best.x, best.y)
+	if (one.get("vertices", PackedVector3Array()) as PackedVector3Array).is_empty():
+		if waters.has(best):
+			waters[best].queue_free()
+			waters.erase(best)
+		return
+	_water_sheet(one)
+var water_again := {}
 
 func _water_sheet(one: Dictionary) -> void:
 	# The lakes and rivers over one column: a sheet at each one's own level, running the way the river runs.
@@ -4610,6 +4660,7 @@ func _cave_dust(delta: float) -> void:
 	dust_look.set_shader_parameter("strength", (3.6 if lamp.visible else 0.0) * smoothstep(0.4, 0.8, inside))
 
 func _cut_at(at: Vector3) -> void:
+	_water_stirred(at)
 	if inside > 0.4 and not dust_puffs.is_empty():
 		# A blow under ground: dust off the face, hanging a moment in the lamp.
 		var puff: CPUParticles3D = dust_puffs[dust_puff % dust_puffs.size()]
@@ -4941,6 +4992,7 @@ func _process(delta: float) -> void:
 	_tend_shore(delta)
 	_tend_stones(delta)
 	t = _took("plants", t)
+	_water_finds_its_level(delta)
 	_weather(delta)
 	_light_air()
 	life.tend(delta, self)

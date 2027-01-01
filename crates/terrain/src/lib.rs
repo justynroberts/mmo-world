@@ -28,6 +28,7 @@ pub mod chunk;
 pub mod craft;
 pub mod demo;
 pub mod edit;
+pub mod flood;
 pub mod hydro;
 pub mod land;
 pub mod mesh;

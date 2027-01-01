@@ -18,6 +18,8 @@ use voxel_net::msg::{pack_pitch, pack_yaw, Input};
 struct TerrainWorld {
     base: Base<RefCounted>,
     w: World,
+    /// Unit squares that water has been let in to, and its level there (`water_again`).
+    flooded: std::collections::HashMap<(i32, i32), f32>,
     /// The demo's pond, and how high its land goes.
     pool: Option<Pool>,
     top: f32,
@@ -51,32 +53,8 @@ struct Stream {
 /// each square with water in it, where it is (x, up, z) and which way the water runs (2). The sea is not in it:
 /// that is one sheet everywhere.
 fn water_of(land: &terrain::land::Land, cx: i32, cy: i32) -> Vec<f32> {
-    let edge = terrain::CHUNK as f32 * land.voxel;
-    let n = edge as usize;
-    let (x0, y0) = (cx as f32 * edge, cy as f32 * edge);
-    let at: Vec<Option<(f32, [f32; 2])>> = (0..(n + 1) * (n + 1))
-        .map(|k| land.water_by(x0 + (k % (n + 1)) as f32, y0 + (k / (n + 1)) as f32).filter(|w| w.0 > terrain::land::SEA + 0.01))
-        .collect();
-    let mut out = Vec::new();
-    for j in 0..n {
-        for i in 0..n {
-            let corners = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)];
-            let wet: Vec<(f32, [f32; 2])> = corners.iter().filter_map(|c| at[c.1 * (n + 1) + c.0]).collect();
-            if wet.is_empty() {
-                continue;
-            }
-            // A dry corner dips under the level of the wet ones, so the sheet runs down into the bank and its edge
-            // is where the ground itself comes up through it, not the square's.
-            let level = wet.iter().map(|w| w.0).sum::<f32>() / wet.len() as f32;
-            let way = wet[0].1;
-            for k in [0, 1, 2, 1, 3, 2] {
-                let c = corners[k];
-                let own = at[c.1 * (n + 1) + c.0];
-                out.extend([x0 + c.0 as f32, own.map_or(level - 0.7, |w| w.0), y0 + c.1 as f32, own.map_or(way, |w| w.1)[0], own.map_or(way, |w| w.1)[1]]);
-            }
-        }
-    }
-    out
+    let at = terrain::flood::corners(land, None, cx, cy);
+    terrain::flood::sheet(land, &at, cx, cy).chunks(5).flat_map(|v| [v[0], v[2], v[1], v[3], v[4]]).collect()
 }
 
 /// A map asked for: which it is, the square of the country it is of and how many dots each way.
@@ -173,11 +151,16 @@ fn key_to_engine(k: Vector3i) -> Key {
 #[godot_api]
 impl IRefCounted for TerrainWorld {
     fn init(base: Base<RefCounted>) -> Self {
-        Self { base, w: World::new(0.5), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, news_owned: 0, emote: 0, stream: None, charter: None }
+        Self { base, w: World::new(0.5), flooded: Default::default(), pool: None, top: 64.0, body: Body::default(), net: None, bag: terrain::bag::starting(), kit: Default::default(), make_next: None, trade_next: None, news_known: 0, news_owned: 0, emote: 0, stream: None, charter: None }
     }
 }
 
 impl TerrainWorld {
+    /// The level of water let in to a digging at (x, z), if any has been.
+    fn let_in(&self, x: f32, z: f32) -> Option<f32> {
+        self.flooded.get(&(x.floor() as i32, z.floor() as i32)).copied()
+    }
+
     /// Whether somebody standing at `at` is by the trader.
     fn by_trader(&self, at: Vector3) -> bool {
         let post = self.post();
@@ -463,7 +446,32 @@ impl TerrainWorld {
     /// one; far below the ground where it does not. `water_way` is which way it runs, if it does.
     #[func]
     fn water_level(&self, x: f64, z: f64) -> f64 {
-        self.w.land().and_then(|l| l.water_by(x as f32, z as f32)).map_or(-1.0e9, |w| w.0 as f64)
+        self.w.land().and_then(|l| l.water_by(x as f32, z as f32)).map(|w| w.0).or(self.let_in(x as f32, z as f32)).map_or(-1.0e9, |l| l as f64)
+    }
+
+    /// The water over a column again, now that ground by it has been dug or has come to rest: let in to what
+    /// lies open under its level (`terrain::flood`). As `waters` gives it; no vertices if there is none.
+    #[func]
+    fn water_again(&mut self, cx: i64, cy: i64) -> VarDictionary {
+        let (cx, cy) = (cx as i32, cy as i32);
+        let mut one = VarDictionary::new();
+        one.set("column", Vector2i::new(cx, cy));
+        let Some(land) = self.w.land() else { return one };
+        let at = terrain::flood::corners(land, Some(&self.w), cx, cy);
+        let wet = terrain::flood::sheet(land, &at, cx, cy);
+        let n = (terrain::CHUNK as f32 * land.voxel) as i32;
+        // What was let in is kept, for the body to swim in and the eye to be under.
+        self.flooded.retain(|k, _| (k.0.div_euclid(n), k.1.div_euclid(n)) != (cx, cy));
+        for j in 0..n {
+            for i in 0..n {
+                if let Some((level, _, false)) = at[(j * (n + 1) + i) as usize] {
+                    self.flooded.insert((cx * n + i, cy * n + j), level);
+                }
+            }
+        }
+        one.set("vertices", &PackedVector3Array::from_iter(wet.chunks(5).map(|v| Vector3::new(v[0], v[2], v[1]))));
+        one.set("ways", &PackedVector2Array::from_iter(wet.chunks(5).map(|v| Vector2::new(v[3], v[4]))));
+        one
     }
     #[func]
     fn water_way(&self, x: f64, z: f64) -> Vector2 {
@@ -597,7 +605,7 @@ impl TerrainWorld {
         let rocks: Vec<[f32; 4]> = rocks.as_slice().iter().map(|r| [r.x, r.z, r.y, r.w]).collect();
         let wish = Wish { yaw: yaw as f32, pitch: pitch as f32, ..Input { keys: keys as u16, ..Default::default() }.wish() };
         // In a country the sea is wherever the land as it was made lies under it: not in a mine dug below it.
-        let sea = self.w.land().and_then(|l| l.water_by(self.body.pos[0], self.body.pos[1])).map(|(level, _)| Pool {
+        let sea = self.w.land().and_then(|l| l.water_by(self.body.pos[0], self.body.pos[1])).map(|w| w.0).or(self.let_in(self.body.pos[0], self.body.pos[1])).map(|level| Pool {
             at: [self.body.pos[0], self.body.pos[1], level],
             shore: vec![1e9; terrain::body::SPOKES],
         });

@@ -14,6 +14,13 @@ var glow_home := PackedVector3Array()
 var glow_out := 0.0
 var moths: MultiMeshInstance3D      # round a lamp carried at night
 var moths_out := 0.0
+const DRAGONFLIES := 10
+var darts: MultiMeshInstance3D      # dragonflies: by day over still or slow water
+var dart_at := PackedVector3Array()
+var dart_to := PackedVector3Array()
+var dart_wait := PackedFloat32Array()
+var dart_face := PackedVector3Array()
+var darts_out := 0.0
 var flock: MultiMeshInstance3D
 var at := PackedVector3Array()      # where each butterfly is
 var going := PackedVector3Array()   # and which way it goes
@@ -38,6 +45,12 @@ func _ready() -> void:
 	moths = _many(_wings(0.03, 0.026), "res://scripts/terrain_butterfly.gdshader", MOTHS)
 	for i in MOTHS:
 		moths.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf() * 0.39)) # pale ones
+	darts = _many(_wings(0.075, 0.07), "res://scripts/terrain_dragonfly.gdshader", DRAGONFLIES)
+	dart_at.resize(DRAGONFLIES); dart_to.resize(DRAGONFLIES); dart_wait.resize(DRAGONFLIES); dart_face.resize(DRAGONFLIES)
+	for i in DRAGONFLIES:
+		dart_at[i] = Vector3(INF, 0.0, 0.0)
+		dart_face[i] = Vector3.FORWARD
+		darts.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
 	at.resize(BUTTERFLIES)
 	going.resize(BUTTERFLIES)
 	ground.resize(BUTTERFLIES)
@@ -143,6 +156,57 @@ func _night(delta: float, demo: Node3D) -> void:
 			var ahead := Vector3(-sin(a), 0.0, cos(a)) * (1.0 if i % 2 == 0 else -1.0)
 			moths.multimesh.set_instance_transform(i, Transform3D(Basis.looking_at(ahead, Vector3.UP), p - me))
 
+# Dragonflies: each hangs over the water, darts to another place over it, and hangs again.
+func _over_water(delta: float, demo: Node3D, fair: float) -> void:
+	darts_out = move_toward(darts_out, fair, delta * 0.2)
+	darts.visible = darts_out > 0.01
+	if not darts.visible:
+		return
+	var me: Vector3 = demo.pos
+	var looked := 0
+	for i in DRAGONFLIES:
+		var p := dart_at[i]
+		if not is_finite(p.x) or Vector2(p.x - me.x, p.z - me.z).length() > 46.0:
+			dart_at[i] = Vector3(INF, 0.0, 0.0)
+			darts.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			if looked >= 2:
+				continue
+			looked += 1
+			p = _water_near(demo, me, 40.0)
+			if not is_finite(p.x):
+				continue
+			dart_at[i] = p
+			dart_to[i] = p
+			dart_wait[i] = rng.randf_range(0.5, 2.5)
+		var to := dart_to[i]
+		if p.distance_to(to) < 0.05:
+			dart_wait[i] -= delta
+			if dart_wait[i] <= 0.0:
+				# Off to another place over the water, not far; if there is none that way, it stays.
+				var next := _water_near(demo, p, 7.0)
+				if is_finite(next.x):
+					dart_to[i] = next
+				dart_wait[i] = rng.randf_range(0.6, 3.0)
+		else:
+			var way := to - p
+			dart_face[i] = Vector3(way.x, 0.0, way.z).normalized() if Vector2(way.x, way.z).length() > 0.01 else dart_face[i]
+			p = p.move_toward(to, 6.5 * delta)
+		dart_at[i] = p
+		var hang := Vector3(0.0, sin(Time.get_ticks_msec() * 0.006 + i * 2.1) * 0.03, 0.0)
+		darts.multimesh.set_instance_transform(i, Transform3D(Basis.looking_at(dart_face[i], Vector3.UP), p + hang - me))
+
+## A place just over water within `far` of a point, or none found this time.
+func _water_near(demo: Node3D, from: Vector3, far: float) -> Vector3:
+	var a := rng.randf() * TAU
+	var r := rng.randf_range(2.0, far)
+	var x := from.x + cos(a) * r
+	var z := from.z + sin(a) * r
+	var h: float = demo.terrain.land_height(x, z)
+	var deep: float = demo.water_over(Vector3(x, h, z))
+	if deep < 0.15 or deep > 6.0:
+		return Vector3(INF, 0.0, 0.0) # dry, or far out over deep water: they keep to the margins
+	return Vector3(x, h + deep + rng.randf_range(0.25, 0.9), z)
+
 func tend(delta: float, demo: Node3D) -> void:
 	position = demo.pos
 	_night(delta, demo)
@@ -153,6 +217,7 @@ func tend(delta: float, demo: Node3D) -> void:
 	if demo.underwater or demo.inside > 0.3 or not demo.country:
 		fair = 0.0
 	out = move_toward(out, fair, delta * 0.2)
+	_over_water(delta, demo, fair)
 	flutter.visible = out > 0.01
 	flock.visible = out > 0.01
 	if out <= 0.01:

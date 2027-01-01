@@ -366,6 +366,18 @@ be 16 deep). Anybody who comes near later is sent each fallen chunk as made (`fa
 what it saw dug: the test has a player see a digging, go 3000 off, and come back after it fell to the server's ground (the test's player, not the game's own window). It is all at once and
 unseen, not little by little; playing alone nothing falls in. Test `old_diggings_fall_in_but_not_a_propped_one`.
 
+**Water finds its level** (2027-01-01; not shipped; the client alone). Ground dug away beside a lake or river,
+lower than its surface, is let in to (`terrain::flood`: from where the land made the water, square by square
+through whatever is open 0.3 under its level, 24 units at most), so a pit cut into a bank fills to the river's
+level instead of the sheet ending in the air over it. The game asks again for the water of the nine columns
+about each dig, a third of a second after and once more 2.5 s on when loose ground has slumped, and for each
+watery column as it comes (`_water_finds_its_level`, `TerrainWorld.water_again`: 3.9 ms a column, one a
+twentieth of a second at most). Alone, the body swims in it and the eye is under it (`flooded`). Not done: the
+server does not know of it, so in a joined world the water is seen in a pit and walked through, not swum; it
+is a sheet, so it neither runs down a slope nor drains the lake, nor enters a tunnel whose mouth is wholly
+under the surface; the sea is one sheet at its level everywhere as before. Dragonflies over shallow water by
+day (`terrain_life.gd` `_over_water`, ten of them) are written and placed but not yet seen in a picture.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,
