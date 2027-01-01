@@ -184,6 +184,20 @@ var brush := 1.5
 var building := false
 enum {DIG, LAY, FLATTEN, SMOOTH}
 var using := DIG
+## What is along the bottom in build mode, one of them in hand: a tool, or something to build with. A number
+## takes one up, and the left button uses it; the right button always digs, so what is laid wrong is taken out.
+## Each: its name, the tool, what is laid (or -1), and the texture it is shown by.
+const SLOTS := [["Pick", DIG, -1, ""], ["Brick", LAY, 10, "brick"], ["Timber", LAY, 11, "timber"], ["Soil", LAY, 1, "soil"],
+	["Rock", LAY, 2, "rock"], ["Sand", LAY, 3, "sand"], ["Flatten", FLATTEN, -1, ""], ["Smooth", SMOOTH, -1, ""]]
+var slot := 0
+
+func _take(which: int) -> void:
+	if which < 0 or which >= SLOTS.size():
+		return
+	slot = which
+	using = SLOTS[which][1]
+	if SLOTS[which][2] >= 0:
+		fill_with = SLOTS[which][2]
 var fill_with := 1
 var act_wait := 0.0
 var dig_at := Vector3.INF # the spot being worked at, and how much of the work on it is done
@@ -1510,6 +1524,9 @@ func _make_help() -> void:
 	credits.add_child(page)
 	layer.add_child(credits)
 	hud = TerrainHud.new()
+	if textured:
+		for kind in ["brick", "timber", "soil", "rock", "sand"]:
+			hud.pictures[kind] = load("%s%s_colour.jpg" % [TEXTURES, kind])
 	layer.add_child(hud)
 	if terrain.is_country():
 		# What kind of ground the country is where, for the shaders: heath on the moor.
@@ -3232,15 +3249,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open:
 				_make(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				fill_with = event.physical_keycode - KEY_1
+				building = true
+				_take(event.physical_keycode - KEY_1)
 			KEY_SLASH:
 				turned = not turned
 				dig_note = "Blocks laid across the grid" if turned else "Blocks laid along the grid"
 				dig_note_for = 2.0
 			KEY_0:
-				fill_with = 10 # brick
+				building = true
+				_take(1) # brick
 			KEY_MINUS:
-				fill_with = 11 # timber
+				building = true
+				_take(2) # timber
 			KEY_BRACKETLEFT:
 				brush = maxf(brush - 0.25, 0.5)
 			KEY_BRACKETRIGHT:
@@ -3310,7 +3330,7 @@ var turned := false              # blocks are laid an eighth of a turn round (/)
 func _block_ghost() -> void:
 	# With brick or timber in hand, the edges of the block that a click would lay: building is exact work.
 	var t := -1.0
-	if fill_with >= 10 and building:
+	if fill_with >= 10 and building and using == LAY:
 		t = terrain.raycast(_eye(), _look(), REACH)
 	if t < 0.0:
 		if block_ghost != null:
@@ -3334,20 +3354,31 @@ func _block_ghost() -> void:
 		block_ghost.material_override = look
 		block_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(block_ghost)
+		# And the block itself, faintly: edges alone are lost against pale ground.
+		var body_of := MeshInstance3D.new()
+		body_of.mesh = BoxMesh.new()
+		var glass := StandardMaterial3D.new()
+		glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+		body_of.material_override = glass
+		body_of.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		block_ghost.add_child(body_of)
 	var b: Dictionary = terrain.block_where(_eye() + _look() * t, _look(), brush, turned)
 	var size: float = b["half"] * 2.0 + 0.04
 	block_ghost.transform = Transform3D(Basis(Vector3.UP, PI * 0.25 if turned else 0.0) * Basis.from_scale(Vector3(size, size, size)), b["at"])
 	# Pale when there is some to lay, red when the bag has none.
 	var have: bool = online or terrain.bag()[fill_with] >= 0.5 or (fill_with == 10 and terrain.bag()[1] >= 4.0)
-	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.96, 0.86, 0.85) if have else Color(0.9, 0.25, 0.2, 0.85)
+	var tint := Color(1.0, 0.9, 0.62) if have else Color(0.95, 0.25, 0.2)
+	(block_ghost.material_override as StandardMaterial3D).albedo_color = Color(tint, 0.95)
+	((block_ghost.get_child(0) as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color(tint, 0.3)
 	block_ghost.visible = true
 
 ## Whether the player is asking to lay what is in hand. The right button, or E, or a click with Option (Alt)
 ## held: a trackpad's two-finger click does not always come through as the right button while the game has the
 ## pointer, and a Mac has no other.
 func _lay_pressed() -> bool:
-	return building and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
-		or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and (using == LAY or Input.is_physical_key_pressed(KEY_ALT))))
+	return building and using == LAY and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_physical_key_pressed(KEY_ALT)
 
 ## A button along the bottom, or its key: the mode, or a tool taken up (and put down for the pick if it was in use).
 func _hud_button(what: String) -> void:
@@ -3357,15 +3388,15 @@ func _hud_button(what: String) -> void:
 		"build":
 			building = true
 		"dig":
-			using = DIG
+			_take(0)
 		"lay":
-			using = DIG if using == LAY else LAY
-			if using == LAY:
-				fill_with = 10 # bricks, unless another is then taken in hand (a number)
+			_take(0 if using == LAY else 1)
 		"flatten":
-			using = DIG if using == FLATTEN else FLATTEN
+			_take(0 if using == FLATTEN else 6)
 		"smooth":
-			using = DIG if using == SMOOTH else SMOOTH
+			_take(0 if using == SMOOTH else 7)
+		_ when what.begins_with("slot:"):
+			_take(int(what.trim_prefix("slot:")))
 		"castle":
 			_castle()
 	if what != "normal":
@@ -3377,6 +3408,9 @@ func _hud_button(what: String) -> void:
 func _doing() -> int:
 	if not building:
 		return 0
+	# The right button digs whatever is in hand (Option and a click, on a trackpad): what is laid wrong comes out.
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.is_physical_key_pressed(KEY_ALT)):
+		return 128
 	if _lay_pressed():
 		return 256
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
@@ -3482,6 +3516,10 @@ func _tools(delta: float) -> void:
 	if doing == 256 and fill_with == 10 and terrain.bag()[10] < 3.0 and terrain.bag()[1] >= 4.0 and Time.get_ticks_msec() > press_next:
 		press_next = Time.get_ticks_msec() + 400
 		terrain.make(EARTH_BRICKS)
+	# And timber is sawn from wood the same way.
+	if doing == 256 and fill_with == 11 and terrain.bag()[11] < 3.0 and terrain.bag()[9] >= 2.0 and Time.get_ticks_msec() > press_next:
+		press_next = Time.get_ticks_msec() + 400
+		terrain.make(0)
 	var fill := doing == 256
 	var dig := doing == 128
 	var smooth := doing == 512
@@ -3512,8 +3550,9 @@ func _tools(delta: float) -> void:
 	if dig:
 		# A blow takes as long as what it strikes is hard: earth is quick, rock is work, metal more.
 		# Hard ground takes several: each rings and jars, and only the last brings it away.
-		var need: float = terrain.effort(hit, brush)
-		if hit.distance_to(dig_at) > brush:
+		var bite := 0.8 if using == LAY else brush
+		var need: float = terrain.effort(hit, bite)
+		if hit.distance_to(dig_at) > bite:
 			dig_at = hit
 			dig_done = 0.0
 		act_wait = minf(need, 0.5)
@@ -3521,13 +3560,13 @@ func _tools(delta: float) -> void:
 		body.act(TerrainFigure.DIG)
 		if dig_done < need - 0.01:
 			_play(dig_sound, -15.0, (1.25 + (under - 2) * 0.06) * randf_range(1.05, 1.2))
-			dig_note = "Hard going: %d%%" % int(dig_done / need * 100.0)
-			dig_note_for = 0.8
+			hud.work = dig_done / need
+			hud.work_for = 0.6
 			return
 		dig_done = 0.0
 		dig_at = Vector3.INF
-		_edited(terrain.dig(hit, brush))
-		_disturb(hit, brush + 5.0)
+		_edited(terrain.dig(hit, bite))
+		_disturb(hit, bite + 5.0)
 		if trees != null:
 			# A tree with the ground gone from under it does not stand.
 			for tree: Dictionary in trees.rooted(hit, brush):
@@ -4023,7 +4062,9 @@ func _together() -> void:
 			_back_to_start()
 		return
 	_chop_along()
-	net = terrain.net_step(_keys(), yaw, pitch, brush, fill_with, _rocks_near() if country else PackedVector4Array())
+	# (Taking a block out with a material in hand is a block's work: the server is told the smaller reach.)
+	var held_now := _keys()
+	net = terrain.net_step(held_now, yaw, pitch, 0.8 if using == LAY and held_now & 128 != 0 else brush, fill_with, _rocks_near() if country else PackedVector4Array())
 	if net.has("health"):
 		# Health is the server's: it knows of hard landings and of drowning, and puts the fallen where they wake.
 		var now := float(net["health"])
@@ -4456,23 +4497,40 @@ func _wellbeing(delta: float) -> void:
 	var worth := 0.0
 	hud.building = building
 	if not building:
-		hud.hint = "B: build mode, to dig and lay blocks"
+		hud.hint = ""
 	elif using == LAY:
-		hud.hint = "Click to lay %s where the outline is%s.   0 brick, - timber, 2 soil   / turns blocks   E: back to the pick" % [MATERIALS[fill_with], " (pressed from your soil as you go)" if fill_with == 10 else ""]
+		hud.hint = "%s: click lays a block where the outline is, right click takes one out.   / turns blocks" % SLOTS[slot][0]
 	elif using == DIG:
-		hud.hint = "Click to dig.   E: lay bricks   Q: flatten   Z: smooth"
+		hud.hint = "Pick: click digs, and fells trees."
 	else:
-		hud.hint = "Click to %s inside the ring.   [ ] changes its size" % ("flatten to the level of your feet" if using == FLATTEN else "smooth")
+		hud.hint = "%s: click inside the ring.   [ ] changes its size" % SLOTS[slot][0]
+	hud.slot = slot
+	hud.slots.clear()
+	for k in SLOTS.size():
+		var m: int = SLOTS[k][2]
+		var have := -1
+		if m >= 0:
+			# (Bricks and timber: with what could be made of the soil and wood carried.)
+			have = int(carried[m]) + (int(carried[1] / 4.0) * 8 if m == 10 else (int(carried[9] / 2.0) * 6 if m == 11 else 0))
+		hud.slots.append([SLOTS[k][0], have, SLOTS[k][3], SLOTS[k][1]])
+	# What a click would strike: said by the crosshair.
+	hud.aimed_at = ""
+	if building and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var off: float = terrain.raycast(_eye(), _look(), REACH)
+		if off >= 0.0:
+			var struck: int = terrain.material_under(_eye() + _look() * (off + 0.15), 1.0)
+			if struck >= 0 and struck < MATERIALS.size():
+				hud.aimed_at = MATERIALS[struck]
 	hud.alone = not online
 	hud.using = using
 	hud.reach = brush
 	hud.bag.clear()
 	for k in carried.size():
 		worth += carried[k] * WORTH[k]
-		if carried[k] >= 0.5 or k == fill_with:
+		if carried[k] >= 0.5 and not (building and k in [1, 2, 3, 10, 11]):
 			hud.bag.append({"name": ("%s %s" % [MATERIAL_KEYS[k], MATERIALS[k]]).strip_edges(), "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
 	for k in made.size():
-		if made[k] > 0:
+		if made[k] > 0 and made_names[k] != "brick mould": # everybody has one, always
 			hud.bag.append({"name": "%s %%" % made_names[k], "count": ceili(minf(made[k] * 100.0 / made_lasts[k], 100.0)), "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
 	hud.worth = int(worth)
 	know_wait -= delta

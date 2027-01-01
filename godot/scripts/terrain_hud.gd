@@ -49,43 +49,93 @@ func button_at(at: Vector2) -> String:
 			return b[1]
 	return ""
 
+const GOLD := Color(0.85, 0.72, 0.36)
+const PANEL := Color(0.05, 0.06, 0.07, 0.78)
+const SLOT := 58.0
+var slot := 0
+var slots: Array = []       # the hotbar in build mode: [name, how many (-1: a tool), texture's name, the tool]
+var pictures := {}          # texture's name -> Texture2D, for the slots
+var aimed_at := ""          # what a click would strike
+var work := 0.0             # how far through a hard piece of digging, 0 to 1
+var work_for := 0.0
+
 func _button(at: Vector2, name: String, key: String, what: String, on: bool) -> float:
 	var wide := words.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (words.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0 if key != "" else 0.0) + 22.0
 	var r := Rect2(at, Vector2(wide, 28.0))
-	# (Dark enough to be read over pale sand, which the rest of this is not asked to be.)
 	draw_rect(r, Color(0.05, 0.06, 0.07, 0.92 if on else 0.72))
 	if on:
-		draw_rect(r, Color(0.85, 0.72, 0.36), false, 1.0)
+		draw_rect(r, GOLD, false, 1.0)
 	_text(at + Vector2(11.0, 19.0), name, 13, INK if on else Color(INK, 0.78))
 	if key != "":
 		_text(at + Vector2(0.0, 19.0), key, 11, Color(INK, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, wide - 10.0)
 	buttons.append([r, what])
 	return wide + 6.0
 
+func _tool_picture(r: Rect2, tool: int, ink: Color) -> void:
+	# The tools are drawn, a few strokes each: a pick, a level with the ground pressed to it, a rise eased.
+	var c := r.get_center()
+	match tool:
+		0:
+			draw_line(c + Vector2(-11.0, 13.0), c + Vector2(8.0, -8.0), ink, 3.0, true)
+			draw_arc(c + Vector2(2.0, 0.0), 13.0, -PI * 0.92, -PI * 0.12, 12, ink, 3.0, true)
+		2:
+			draw_line(c + Vector2(-15.0, 8.0), c + Vector2(15.0, 8.0), ink, 3.0, true)
+			for x: float in [-8.0, 8.0]:
+				draw_line(c + Vector2(x, -12.0), c + Vector2(x, 2.0), ink, 2.0, true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(x - 5.0, -2.0), c + Vector2(x + 5.0, -2.0), c + Vector2(x, 5.0)]), ink)
+		_:
+			var line := PackedVector2Array()
+			for i in 17:
+				var t := i / 16.0
+				line.append(c + Vector2(lerpf(-15.0, 15.0, t), sin(t * TAU) * 7.0 * (1.0 - t * 0.6)))
+			draw_polyline(line, ink, 3.0, true)
+
 func _modes(s: Vector2) -> void:
-	# The mode, and in build mode the tools: over what is carried, in the middle.
 	buttons.clear()
-	var all := [["Normal", "", "normal", not building], ["Build", "B", "build", building]]
-	if building:
-		all.append_array([["Pick", "", "dig", using == 0], ["Lay", "E", "lay", using == 1], ["Flatten", "Q", "flatten", using == 2], ["Smooth", "Z", "smooth", using == 3]])
-		all.append(["Castle", "F9", "castle", false])
-	# (Laid out once to find how wide, then drawn.)
-	var wide := 0.0
-	for b: Array in all:
-		wide += words.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + (words.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0 if b[1] != "" else 0.0) + 28.0
-	wide += 14.0 if building else 0.0
+	if not building:
+		# Going about: one button, to take up the tools.
+		_button(Vector2(s.x * 0.5 - 36.0, s.y - 44.0 - (40.0 if not bag.is_empty() else 0.0)), "Build", "B", "build", false)
+		return
+	# Building: what can be taken in hand, along the bottom. The one in hand is lit and named.
+	var n := slots.size()
+	var wide := n * (SLOT + 6.0) - 6.0
+	var at := Vector2(s.x * 0.5 - wide * 0.5, s.y - SLOT - 18.0)
+	draw_rect(Rect2(at - Vector2(8.0, 8.0), Vector2(wide + 16.0, SLOT + 16.0)), PANEL)
+	for k in n:
+		var e: Array = slots[k]
+		var r := Rect2(at + Vector2(k * (SLOT + 6.0), 0.0), Vector2(SLOT, SLOT))
+		var on := k == slot
+		var none: bool = e[1] == 0
+		draw_rect(r, Color(0.13, 0.14, 0.15, 1.0))
+		if pictures.has(e[2]):
+			draw_texture_rect_region(pictures[e[2]], r.grow(-3.0), Rect2(0.0, 0.0, 300.0, 300.0), Color(1.0, 1.0, 1.0, 0.35 if none else 1.0))
+		else:
+			_tool_picture(r, e[3], GOLD if on else INK)
+		draw_rect(r, GOLD if on else Color(INK, 0.16), false, 2.0 if on else 1.0)
+		# Its key, and how many there are of it.
+		draw_rect(Rect2(r.position, Vector2(16.0, 16.0)), Color(0.05, 0.06, 0.07, 0.85))
+		draw_string(words, r.position + Vector2(0.0, 12.0), str(k + 1), HORIZONTAL_ALIGNMENT_CENTER, 16.0, 11, INK)
+		if e[1] >= 0:
+			var many := str(e[1])
+			var w := words.get_string_size(many, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 8.0
+			draw_rect(Rect2(r.end - Vector2(w, 18.0), Vector2(w, 18.0)), Color(0.05, 0.06, 0.07, 0.85))
+			draw_string(words, r.end - Vector2(w - 4.0, 4.0), many, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.35, 0.3) if none else INK)
+		buttons.append([r, "slot:%d" % k])
+	# Over it: what is in hand and what a click does. To its sides: out of build mode, and a castle.
 	if hint != "":
 		var long := words.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0
-		draw_rect(Rect2(s.x * 0.5 - long * 0.5, s.y - 130.0, long, 26.0), Color(0.05, 0.06, 0.07, 0.72))
-		_text(Vector2(0.0, s.y - 112.0), hint, 13, INK, HORIZONTAL_ALIGNMENT_CENTER, s.x)
-	var at := Vector2(s.x * 0.5 - wide * 0.5, s.y - 98.0)
-	for i in all.size():
-		if i == 2:
-			at.x += 14.0
-		at.x += _button(at, all[i][0], all[i][1], all[i][2], all[i][3])
-	if building:
-		draw_rect(Rect2(at, Vector2(96.0, 28.0)), Color(0.05, 0.06, 0.07, 0.72))
-		_text(at + Vector2(10.0, 19.0), "reach %.1f   [ ]" % reach, 11, Color(INK, 0.78))
+		draw_rect(Rect2(s.x * 0.5 - long * 0.5, at.y - 42.0, long, 26.0), PANEL)
+		_text(Vector2(0.0, at.y - 24.0), hint, 13, INK, HORIZONTAL_ALIGNMENT_CENTER, s.x)
+	_button(Vector2(at.x - 96.0, at.y + SLOT - 28.0), "Done", "B", "normal", false)
+	_button(Vector2(at.x + wide + 16.0, at.y + SLOT - 28.0), "Castle", "F9", "castle", false)
+	_text(Vector2(at.x + wide + 18.0, at.y + 14.0), "reach %.1f   [ ]" % reach, 11, Color(INK, 0.7))
+	# By the crosshair: what would be struck, and how far through hard ground the pick is.
+	var c := s * 0.5
+	if aimed_at != "":
+		_text(c + Vector2(18.0, 5.0), aimed_at, 12, Color(INK, 0.8))
+	if work_for > 0.0:
+		draw_arc(c, 15.0, 0.0, TAU, 40, Color(0.05, 0.06, 0.07, 0.6), 4.0, true)
+		draw_arc(c, 15.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(work, 0.0, 1.0), 40, GOLD, 3.0, true)
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -94,6 +144,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	learned_for = maxf(learned_for - delta, 0.0)
+	work_for = maxf(work_for - delta, 0.0)
 	queue_redraw()
 
 func _text(at: Vector2, what: String, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
@@ -129,10 +180,12 @@ func _draw() -> void:
 	# What is carried: along the bottom.
 	if not bag.is_empty():
 		var each := 74.0
-		var x := s.x * 0.5 - each * bag.size() * 0.5
+		# (In build mode the middle is the tools': what else is carried goes to the left, over how they are.)
+		var x := s.x * 0.5 - each * bag.size() * 0.5 if not building else 18.0
+		var y := s.y - 46.0 if not building else s.y - 112.0
 		for i in bag.size():
 			var b: Dictionary = bag[i]
-			var r := Rect2(x + i * each, s.y - 46.0, each - 6.0, 34.0)
+			var r := Rect2(x + i * each, y, each - 6.0, 34.0)
 			draw_rect(r, BACK)
 			if b.get("held", false):
 				draw_rect(r, INK, false, 1.0)
@@ -140,7 +193,7 @@ func _draw() -> void:
 			_text(r.position + Vector2(22.0, 14.0), b["name"], 11, DIM)
 			_text(r.position + Vector2(22.0, 29.0), str(b["count"]), 14, INK)
 		if worth > 0:
-			_text(Vector2(x, s.y - 52.0), "worth %d" % worth, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, each * bag.size() - 6.0)
+			_text(Vector2(x, y - 6.0), "worth %d" % worth, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, each * bag.size() - 6.0)
 	_modes(s)
 	if making_open:
 		_making(s)

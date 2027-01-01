@@ -270,6 +270,16 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**The build bar** (2027-01-01). Build mode is one bar of pictured slots along the bottom (`SLOTS`,
+`TerrainHud._modes`): 1 pick, 2 brick, 3 timber, 4 soil, 5 rock, 6 sand (each shown by its own texture, with
+how many there are, counting what the soil and wood carried would make), 7 flatten, 8 smooth. A number or a
+click on one (mouse let go) takes it in hand, and takes up build mode; the left button uses it, the right
+button (Option and a click) always digs, a block's worth with a material in hand, so what is laid wrong is
+taken out. Timber is sawn from wood as it is laid, as bricks are pressed. The block to be laid is shown as
+a faint solid block as well as its edges. By the crosshair: what would be struck, and a ring filling as hard
+ground is worked (in place of "Hard going"). Out of build mode there is one button, Build. Q, Z, E, 0 and -
+still work. Driven in a window by keys and buttons and seen in pictures.
+
 **What is built must be held up** (2027-01-01; not on the server yet, and protocol 8). `terrain::support`:
 after a dig that touches anything built, what is built within 12 units is gone through sample by sample. A
 built sample on or against natural ground is held, what is over a held one is held, each step sideways or
