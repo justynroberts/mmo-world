@@ -330,6 +330,16 @@ the face cuts a way that climbs; aimed at its foot, one that dives), 47 units to
 way: a heading that dives goes out through the bottom of the world and the body is put back on top.
 "Hold Space to climb" is no longer said to somebody with the pick at work.
 
+**Small life and the air under ground** (2027-01-01; not shipped; the client alone). Fireflies at dusk and by
+night in fair weather (`terrain_life.gd` `_night`, 56 of them, each with its own time of flashing:
+`terrain_firefly.gdshader`); moths round a lamp carried in the open after dark; dust on the air under ground
+seen in the lamp (`_cave_dust`: fine dust, flecks, a puff where the pick strikes, brown in earth and pale in
+rock); glow-worms on the roofs of caves long undisturbed (in `terrain_pbr.gdshader` with the lichen). A frame
+at night in the country, sync off: 8.97 ms with the fireflies and 9.01 without, so nothing that can be
+measured. Not yet looked at: the moths and the glow-worms in a picture. Thought of and not made: dragonflies
+over water by day, fish rising on still water, bats at a cave's mouth at dusk, frogs by night (a recording
+is wanted), shooting stars, mist lying in hollows at dawn, embers and smoke from a fire, footprints.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

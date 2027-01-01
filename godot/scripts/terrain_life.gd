@@ -6,7 +6,14 @@ const BUTTERFLIES := 16
 const BIRDS := 7
 const NEAR := 34.0 # a butterfly further off than this is let go and another found nearer
 
+const FIREFLIES := 56
+const MOTHS := 6
 var flutter: MultiMeshInstance3D
+var glow: MultiMeshInstance3D       # fireflies: out at dusk and by night over dry ground, in fair weather
+var glow_home := PackedVector3Array()
+var glow_out := 0.0
+var moths: MultiMeshInstance3D      # round a lamp carried at night
+var moths_out := 0.0
 var flock: MultiMeshInstance3D
 var at := PackedVector3Array()      # where each butterfly is
 var going := PackedVector3Array()   # and which way it goes
@@ -21,6 +28,16 @@ func _ready() -> void:
 	rng.seed = 77
 	flutter = _many(_wings(0.042, 0.038), "res://scripts/terrain_butterfly.gdshader", BUTTERFLIES)
 	flock = _many(_wings(0.8, 0.24), "res://scripts/terrain_bird.gdshader", BIRDS)
+	var spot := QuadMesh.new()
+	spot.size = Vector2(0.5, 0.5)
+	glow = _many(spot, "res://scripts/terrain_firefly.gdshader", FIREFLIES)
+	glow_home.resize(FIREFLIES)
+	for i in FIREFLIES:
+		glow_home[i] = Vector3(INF, 0.0, 0.0)
+		glow.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
+	moths = _many(_wings(0.03, 0.026), "res://scripts/terrain_butterfly.gdshader", MOTHS)
+	for i in MOTHS:
+		moths.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf() * 0.39)) # pale ones
 	at.resize(BUTTERFLIES)
 	going.resize(BUTTERFLIES)
 	ground.resize(BUTTERFLIES)
@@ -73,7 +90,62 @@ func _wings(half: float, deep: float) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return m
 
+# The night's own: fireflies over the grass, and moths come to a lamp.
+func _night(delta: float, demo: Node3D) -> void:
+	var sky: Dictionary = demo.sky_now
+	var dark := 1.0 - smoothstep(-0.1, 0.04, demo.sun_high)
+	var fair := (1.0 - smoothstep(0.02, 0.2, float(sky["rain"]))) * (1.0 - smoothstep(0.45, 0.75, float(sky["wind"])))
+	fair *= 1.0 - smoothstep(0.05, 0.3, float(sky["fallout"]) + float(sky["ether"]))
+	if demo.underwater or demo.inside > 0.3 or not demo.country:
+		fair = 0.0
+	glow_out = move_toward(glow_out, dark * fair, delta * 0.15)
+	glow.visible = glow_out > 0.01
+	var me: Vector3 = demo.pos
+	if glow.visible:
+		(glow.multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("out_now", glow_out)
+		var now := Time.get_ticks_msec() * 0.001
+		var looked := 0
+		for i in FIREFLIES:
+			var h := glow_home[i]
+			if (not is_finite(h.x) or Vector2(h.x - me.x, h.z - me.z).length() > 42.0) and looked < 3:
+				# Another, somewhere round about: over dry ground, and low over it. (A few looked for a frame.)
+				looked += 1
+				var a := rng.randf() * TAU
+				var far := rng.randf_range(5.0, 38.0)
+				h = Vector3(me.x + cos(a) * far, 0.0, me.z + sin(a) * far)
+				h.y = demo.terrain.land_height(h.x, h.z)
+				if demo.water_over(h) > 0.0 or absf(h.y - me.y) > 12.0:
+					h = Vector3(INF, 0.0, 0.0)
+				else:
+					h.y += rng.randf_range(0.3, 1.9)
+				glow_home[i] = h
+			if not is_finite(h.x):
+				glow.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+				continue
+			# A slow wandering about where it lives.
+			var p := h + Vector3(sin(now * 0.31 + i * 1.7) * 1.6 + sin(now * 0.83 + i) * 0.5, sin(now * 0.47 + i * 2.3) * 0.35, cos(now * 0.27 + i * 0.9) * 1.6 + cos(now * 0.71 + i * 3.1) * 0.5)
+			glow.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, p - me))
+	# Moths: to a lamp lit in the open after dark.
+	var lamp: OmniLight3D = demo.lamp
+	moths_out = move_toward(moths_out, dark * fair if lamp.visible else 0.0, delta * 0.25)
+	moths.visible = moths_out > 0.01
+	if moths.visible:
+		var now := Time.get_ticks_msec() * 0.001
+		var show := int(ceilf(MOTHS * moths_out))
+		for i in MOTHS:
+			if i >= show:
+				moths.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+				continue
+			# Round and round it, in and out, never still.
+			var a := now * (2.1 + i * 0.37) * (1.0 if i % 2 == 0 else -1.0) + i * 1.1
+			var ring := 0.45 + 0.3 * sin(now * 1.3 + i * 2.0)
+			var p := lamp.global_position + Vector3(cos(a) * ring, 0.1 + 0.25 * sin(now * 2.7 + i * 1.9), sin(a) * ring)
+			var ahead := Vector3(-sin(a), 0.0, cos(a)) * (1.0 if i % 2 == 0 else -1.0)
+			moths.multimesh.set_instance_transform(i, Transform3D(Basis.looking_at(ahead, Vector3.UP), p - me))
+
 func tend(delta: float, demo: Node3D) -> void:
+	position = demo.pos
+	_night(delta, demo)
 	# They are out on a fair day: not by night, in rain, in much wind, under ground or under water.
 	var sky: Dictionary = demo.sky_now
 	var fair := smoothstep(0.1, 0.25, demo.sun_high) * (1.0 - smoothstep(0.02, 0.2, float(sky["rain"]))) * (1.0 - smoothstep(0.5, 0.8, float(sky["wind"])))

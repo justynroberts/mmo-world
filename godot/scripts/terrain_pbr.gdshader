@@ -177,6 +177,7 @@ void both(sampler2D colour, sampler2D normal, sampler2D orh, float span, vec3 p,
 }
 
 void fragment() {
+	float worms = 0.0; // glow-worms on a cave's roof: worked out with the rock, lit at the end
 	vec3 n = normalize(world_normal);
 	vec3 side = abs(n);
 	side = pow(side, vec3(6.0));
@@ -321,6 +322,10 @@ void fragment() {
 				old *= mix(fresh[i].w, 1.0, smoothstep(2.0, 5.0, distance(world_pos, fresh[i].xyz) + (fine - 0.5)));
 			}
 			float grown = cover * lichen * old;
+			// Glow-worms: blue-green points in clusters on the undersides, where it is damp and long undisturbed.
+			vec3 cell = floor(world_pos * 14.0);
+			float point = step(0.988, fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+			worms = point * smoothstep(0.62, 0.74, noise3(world_pos * 0.22 + 91.0)) * smoothstep(-0.2, -0.7, n.y) * grown;
 			float big = noise3(world_pos * 0.35 + 31.0);
 			float small = noise3(world_pos * 2.3 + 7.0);
 			float speck = noise3(world_pos * 9.0 + 3.0);
@@ -425,6 +430,7 @@ void fragment() {
 
 	ALBEDO = colour * mix(1.0, 0.72 + m * 0.56, grain);
 	EMISSION = strange_glow(world_pos, (1.0 - cover) * smoothstep(0.1, 0.7, n.y));
+	EMISSION += vec3(0.25, 0.9, 0.75) * worms * (0.5 + 0.3 * sin(TIME * 0.8 + world_pos.x * 3.0 + world_pos.z * 2.0));
 	// What is mined. A seam is not a painted stripe: coal lies in beds parted by stone, the metals run through
 	// the rock in veins and blebs, and diamonds are single crystals in a dark, bluish ground.
 	float metal = 0.0;
