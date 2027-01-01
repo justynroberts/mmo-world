@@ -270,8 +270,8 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
-**Out of a deep hole, and what lies under one's feet** (2027-01-01; in the body's rules, so the server must
-have it too: not there yet). A face too high to reach the top of is gone up hand over hand: Space held, walking
+**Out of a deep hole, and what lies under one's feet** (2027-01-01; in the body's rules, which the server has
+too: shipped at `39347ffc`, release `voxel-20270101.0857`). A face too high to reach the top of is gone up hand over hand: Space held, walking
 into it (`Body::faced`, `SCALE` 1.3 units a second, `Felt::scaling`), until there is a top within reach, and
 then onto that as onto any ledge. Let go and they come down. No state is kept for it, so the server and the
 game running ahead of it agree from the keys alone. The figure plays `climb-wall` (for others, told by how
