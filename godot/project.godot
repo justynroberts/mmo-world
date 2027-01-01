@@ -83,6 +83,10 @@ trodden_at={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+snow_line={
+"type": "float",
+"value": 190.0
+}
 stone_map={
 "type": "sampler2D",
 "value": ""

@@ -5,6 +5,7 @@ shader_type spatial;
 // with nothing of its slopes): the same haze worked out here, of the same colour, but never quite all of it.
 render_mode cull_back;
 
+global uniform float snow_line; // how high the ground must be for snow to lie: it comes down in a cold snap
 uniform vec3 centre = vec3(0.0);   // the player
 uniform float hole = 150.0;        // nothing of this is drawn nearer than that: the real ground is there
 uniform float sea = 48.0;
@@ -89,6 +90,9 @@ void fragment() {
 	float glance = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * smoothstep(hole * 1.2, hole * 6.0, away);
 	// By the water the ground is wet and dark: a sandbank out in a lake was a pale slab lying on it.
 	colour *= mix(1.0, 0.5, smoothstep(0.02, 0.3, wet));
+	// Snow on the heights, as the near ground has it.
+	float lying = smoothstep(snow_line - 14.0, snow_line + 14.0, world_pos.y + sin(world_pos.x * 0.031) * 7.0 + sin(world_pos.z * 0.043) * 7.0) * smoothstep(0.62, 0.82, normalize(lie).y);
+	colour = mix(colour, vec3(0.60, 0.63, 0.69), lying);
 	ALBEDO = mix(colour, vec3(0.008, 0.028, 0.045), water) * under_cloud;
 	ROUGHNESS = mix(0.95, mix(0.5, 0.08, glance), water);
 	SPECULAR = mix(0.1, mix(0.0, 0.8, glance), water);

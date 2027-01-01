@@ -10,6 +10,7 @@ shader_type spatial;
 // the walls and little of the sky's light arrives.
 // terrain_demo.gdshader is the fallback when the pictures are not in the project.
 
+global uniform float snow_line; // how high the ground must be for snow to lie: it comes down in a cold snap
 uniform sampler2D grass_colour : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_orh : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -503,6 +504,7 @@ void fragment() {
 	wet *= share.z;
 	ROUGHNESS = mix(mix(max(o.g, 0.7), 0.5, damp), 0.4, wet);
 	ROUGHNESS = mix(mix(ROUGHNESS, mix(0.30, 0.62, share.x), soak), 0.03, pool);
+	ROUGHNESS = mix(ROUGHNESS, 0.55, smoothstep(snow_line, snow_line + 14.0, world_pos.y) * smoothstep(0.7, 0.82, n.y) * (1.0 - cover));
 	if (shine >= 0.0) {
 		ROUGHNESS = min(ROUGHNESS, shine);
 	}
@@ -512,6 +514,10 @@ void fragment() {
 	float stone_shade = smoothstep(0.0, 0.75, by_stone(world_pos.xz));
 	AO *= mix(1.0, 0.35, stone_shade);
 	ALBEDO *= mix(1.0, 0.62, stone_shade) * under_cloud;
+	// Snow lies on the high ground (190 up: `terrain_demo.gd` SNOW_LINE), ragged at its foot, on what is flat
+	// enough to hold it and open to the sky.
+	float lying = smoothstep(snow_line - 14.0, snow_line + 14.0, world_pos.y + (m - 0.5) * 22.0 + (fine - 0.5) * 6.0) * smoothstep(0.62, 0.82, n.y + (fine - 0.5) * 0.12) * (1.0 - cover);
+	ALBEDO = mix(ALBEDO, vec3(0.60, 0.63, 0.69) * (0.9 + 0.1 * fine) * under_cloud, lying);
 	AO_LIGHT_AFFECT = 0.4;
 	// Turf is all small shadows, and does not shine however low the sun.
 	// Under a roof there is no sky to shine back off the rock, wet or dry.

@@ -709,7 +709,7 @@ fn the_weather_is_mostly_fair_with_rain_and_the_odd_storm_and_the_same_for_all()
     let hours = 24;
     for s in 0..hours * 3600 {
         let sky = at(7, s as f64);
-        for v in [sky.cloud, sky.rain, sky.wind, sky.mist, sky.fallout, sky.ether] {
+        for v in [sky.cloud, sky.rain, sky.wind, sky.mist, sky.fallout, sky.ether, sky.cold] {
             let _ = (fallouts, ethers);
             assert!((0.0..=1.0).contains(&v), "{sky:?} at {s}");
         }

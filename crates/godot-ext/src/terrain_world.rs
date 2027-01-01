@@ -1402,6 +1402,7 @@ impl TerrainWorld {
         d.set("mist", sky.mist as f64);
         d.set("fallout", sky.fallout as f64);
         d.set("ether", sky.ether as f64);
+        d.set("cold", sky.cold as f64);
         d.set("storm", terrain::weather::storm(seed as u32, secs));
         d
     }
@@ -1436,7 +1437,11 @@ impl TerrainWorld {
             2 => s.rain > 0.5 && !storm,
             3 => storm && s.rain > 0.9,
             4 => s.fallout > 0.9,
-            _ => s.ether > 0.9,
+            5 => s.ether > 0.9,
+            6 => s.mist > 0.92 && s.rain == 0.0 && s.fallout == 0.0 && s.ether == 0.0,
+            7 => s.wind > 0.95 && s.rain == 0.0 && s.fallout == 0.0 && s.ether == 0.0,
+            8 => s.rain > 0.5 && s.cold > 0.4 && s.cold < 0.6,
+            _ => s.rain > 0.5 && s.cold > 0.95,
         })
         .unwrap_or(-1.0)
     }

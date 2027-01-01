@@ -5,6 +5,7 @@ render_mode cull_disabled, world_vertex_coords;
 // COLOR: r a number of the tuft's own, g how dry it is, b how lush, a a number of the blade's own; a blade over
 // 0.99 is a seed stalk, which only some tufts put up.
 
+global uniform float snow_line; // how high the ground must be for snow to lie: it comes down in a cold snap
 uniform vec3 root_colour : source_color = vec3(0.20, 0.24, 0.08);
 uniform vec3 mid_colour : source_color = vec3(0.27, 0.36, 0.11);
 uniform vec3 tip_colour : source_color = vec3(0.36, 0.46, 0.15);
@@ -36,6 +37,7 @@ varying vec4 kind;
 varying float heath;
 varying float shaded;
 varying float by_rock;
+varying float snowed; // how far up the snow the blade stands: only its tips show through
 
 void vertex() {
 	under_cloud = cloud_lit(MODEL_MATRIX[3].xz + VERTEX.xz);
@@ -53,6 +55,7 @@ void vertex() {
 	kind.b = clamp(kind.b + (0.5 - stretch) * 1.1, 0.0, 1.0);
 	vec3 across = normalize((MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 0.0)).xyz);
 	far = distance(root, CAMERA_POSITION_WORLD);
+	snowed = smoothstep(snow_line - 12.0, snow_line + 14.0, root.y);
 	float shrink = 1.0 - smoothstep(fade_from, fade_to, far + COLOR.r * 6.0);
 	if (stalk && (COLOR.r < 0.72 || far > 30.0)) {
 		shrink = 0.0;
@@ -133,6 +136,8 @@ void fragment() {
 	ROUGHNESS = mix(0.85, 0.5, weather_wet);
 	SPECULAR = mix(0.04, 0.3, weather_wet); // dry blades under a high sun do not shine white
 	ALBEDO *= (1.0 - weather_wet * 0.12) * under_cloud;
+	// In the snow a blade is buried to near its tip, and frosted above.
+	ALBEDO = mix(ALBEDO, vec3(0.60, 0.63, 0.69) * under_cloud, snowed * mix(0.95, 0.55, smoothstep(0.55, 0.95, up)));
 	// Dew on the tips of some blades, near enough to see.
 	float dew = step(0.86, fract(kind.a * 13.7 + kind.r * 5.1)) * smoothstep(0.62, 0.72, up) * (1.0 - smoothstep(0.80, 0.92, up)) * (1.0 - smoothstep(7.0, 14.0, far));
 	ROUGHNESS = mix(ROUGHNESS, 0.22, dew);

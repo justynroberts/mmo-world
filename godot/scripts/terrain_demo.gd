@@ -79,7 +79,8 @@ const FILL_INSIDE := 0.2  # and how much of that is left deep in a cave
 const MIST_FILL := 0.3    # how much of it the mist takes
 const SHADE_COOL := 0.8   # how bright the cool shade of a low sun is, against the warm bounce of a high one
 const BOUNCE_SHARE := 0.4 # how much of it is the sun's colour off the ground and not the sky's
-const WEATHER_KINDS := ["clear", "overcast", "rain", "storm", "fallout", "ethereal"]
+const WEATHER_KINDS := ["clear", "overcast", "rain", "storm", "fallout", "ethereal", "fog", "gale", "sleet", "snow"]
+var weather_pick := -1
 const DAY_SECS := 1200.0  # a day, as `terrain::weather::DAY` has it
 const DAY_BEGAN := 0.722  # the hour the clock starts at: the evening the game opens on
 const SOAK_SECS := 25.0   # seconds of hard rain to soak the ground
@@ -449,7 +450,7 @@ var lamp_by_hand := false         # L was pressed where they now stand: it is th
 var lamp_in := false              # whether they were under ground when last looked at
 var clock := 0.0                  # seconds on the weather's clock: our own alone, the server's in its world
 var water_rough := 0.3
-var sky_now := {"cloud": 0.0, "rain": 0.0, "wind": 0.3, "mist": 0.0, "fallout": 0.0, "ether": 0.0} # the air as it is shown, easing to what it is
+var sky_now := {"cloud": 0.0, "rain": 0.0, "wind": 0.3, "mist": 0.0, "fallout": 0.0, "ether": 0.0, "cold": 0.0} # the air as it is shown, easing to what it is
 var sky_set: Array = []           # what the sky's picture was last made with
 var sky_day := -1.0               # and the hour it was last made for
 var day_runs := true              # the hours go by of themselves (K stops them)
@@ -470,6 +471,10 @@ var sun_energy := 0.0             # the sun's light and colour for the hour, bef
 var sun_colour := Color.WHITE
 var day_light := 1.0
 var rain: GPUParticles3D
+var blown: GPUParticles3D         # leaves and grass carried on a gale
+var snow_look := 0.0
+var snow_lies := 0.0              # how much snow has fallen down here these last minutes
+var snow_line_now := 190.0        # how high the ground must be for snow to lie, now
 var snow: GPUParticles3D          # what rain is above the snow line
 const SNOW_LINE := 190.0          # how high the ground must be for it
 var cold := 0.0
@@ -857,7 +862,11 @@ func _air() -> void:
 		haze_out = env.fog_light_color
 		env.fog_light_color *= lerpf(1.0, HAZE_UNDER, inside)
 		env.fog_aerial_perspective = LOW_SUN_SKY * (1.0 - smoothstep(0.15, 0.4, sun_high)) * smoothstep(-0.1, 0.0, sun_high)
-	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002
+	env.fog_density = 0.14 if underwater else (0.00022 if country else 0.0008) + float(sky_now["rain"]) * 0.0035 + float(sky_now["mist"]) * 0.002 + smoothstep(0.6, 1.0, float(sky_now["mist"])) * 0.05 + snowing * 0.006
+	# Fog (and thick snow) takes the sky too, and is grey, not the blue of distance.
+	var fogged := 0.0 if underwater else maxf(smoothstep(0.6, 1.0, float(sky_now["mist"])), snowing * 0.5)
+	env.fog_sky_affect = fogged * 0.92
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.62, 0.64, 0.66) * clampf(day_light, 0.04, 1.0), fogged * 0.85)
 	env.volumetric_fog_density = 0.0005 + float(sky_now["rain"]) * 0.004 + float(sky_now["mist"]) * 0.003 + float(sky_now["fallout"]) * 0.006 + float(sky_now["ether"]) * 0.0015
 	if not underwater:
 		env.fog_density += env.volumetric_fog_density * air_clear * 0.3
@@ -1141,6 +1150,42 @@ func _make_weather() -> void:
 	add_child(rain)
 	rain.sub_emitter = rain.get_path_to(splashes)
 
+	# What a gale carries: leaves and grass, low and fast, the way the wind goes.
+	blown = GPUParticles3D.new()
+	blown.amount = 260
+	blown.lifetime = 1.8
+	blown.randomness = 1.0
+	blown.amount_ratio = 0.0
+	blown.emitting = false
+	blown.visible = false
+	blown.visibility_aabb = AABB(Vector3(-10.0, -12.0, -10.0), Vector3(60.0, 24.0, 60.0))
+	blown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var carried := ParticleProcessMaterial.new()
+	carried.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	carried.emission_box_extents = Vector3(3.0, 3.5, 16.0)
+	carried.direction = Vector3(0.8, 0.04, 0.6).normalized()
+	carried.spread = 9.0
+	carried.initial_velocity_min = 13.0
+	carried.initial_velocity_max = 21.0
+	carried.gravity = Vector3(0.0, -1.2, 0.0)
+	carried.angular_velocity_min = -540.0
+	carried.angular_velocity_max = 540.0
+	carried.turbulence_enabled = true
+	carried.turbulence_noise_strength = 1.4
+	carried.turbulence_noise_scale = 2.5
+	carried.scale_min = 0.6
+	carried.scale_max = 1.6
+	blown.process_material = carried
+	var scrap := QuadMesh.new()
+	scrap.size = Vector2(0.07, 0.035)
+	blown.draw_pass_1 = scrap
+	var scrap_look := StandardMaterial3D.new()
+	scrap_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	scrap_look.albedo_color = Color(0.36, 0.33, 0.16)
+	scrap_look.roughness = 0.9
+	blown.material_override = scrap_look
+	add_child(blown)
+
 	# Snow: what rain is on high ground. Slow, snow_soft, going where the wind takes it.
 	snow = GPUParticles3D.new()
 	snow.amount = 3200
@@ -1252,7 +1297,10 @@ func weather_next() -> String:
 	# On to the next weather of another kind than this: clear, overcast, rain, storm, the two strange ones, and
 	# round again.
 	var now := 5 if sky_now["ether"] > 0.5 else (4 if sky_now["fallout"] > 0.5 else (3 if storming else (2 if sky_now["rain"] > 0.3 else (1 if sky_now["cloud"] > 0.6 else 0))))
-	return weather_to((now + 1) % WEATHER_KINDS.size())
+	if weather_pick < 0:
+		weather_pick = now
+	weather_pick = (weather_pick + 1) % WEATHER_KINDS.size()
+	return weather_to(weather_pick)
 
 func weather_to(kind: int) -> String:
 	# The clock put on to when that kind of weather next comes, so it goes on from there as it would have.
@@ -1342,7 +1390,31 @@ func _weather(delta: float) -> void:
 		# the player is under a roof.
 		rain.amount_ratio *= 1.0 - smoothstep(0.3, 0.8, inside)
 	# On high ground it falls as snow: above the snow line, with a band below it where the two are mixed.
-	cold = smoothstep(SNOW_LINE - 25.0, SNOW_LINE + 15.0, eye.y) if country else 0.0
+	# and in a cold snap lower, down to the sea: sleet as it turns, then snow.
+	var snap := smoothstep(0.3, 0.75, float(sky_now["cold"]))
+	cold = maxf(smoothstep(SNOW_LINE - 25.0, SNOW_LINE + 15.0, eye.y) if country else 0.0, snap)
+	# Snow that has been falling lies, lower the longer it has; and goes again after: by the weather of the last
+	# few minutes, which is the same for everyone.
+	snow_look -= delta
+	if snow_look <= 0.0:
+		snow_look = 2.0
+		var fell := 0.0
+		for back in 6:
+			var then: Dictionary = terrain.weather(SEED, clock - back * 40.0)
+			fell += float(then["rain"]) * smoothstep(0.45, 0.75, float(then["cold"])) / 6.0
+		snow_lies = fell
+	snow_line_now = lerpf(snow_line_now, SNOW_LINE - smoothstep(0.05, 0.6, snow_lies) * 260.0, 1.0 - exp(-delta * 0.25))
+	RenderingServer.global_shader_parameter_set("snow_line", snow_line_now)
+	# Sleet comes down faster than snow does.
+	var settling := snow.process_material as ParticleProcessMaterial
+	settling.initial_velocity_min = lerpf(7.0, 1.4, smoothstep(0.5, 0.95, cold))
+	settling.initial_velocity_max = lerpf(10.0, 2.6, smoothstep(0.5, 0.95, cold))
+	# A gale carries leaves and bits of grass across on it.
+	var gale := smoothstep(0.8, 0.97, float(sky_now["wind"])) * (1.0 - smoothstep(0.3, 0.8, inside)) * (0.0 if underwater else 1.0)
+	blown.emitting = gale > 0.02
+	blown.visible = gale > 0.01
+	blown.amount_ratio = gale
+	blown.global_position = eye + ahead * 0.5 - Vector3(0.8, 0.0, 0.6).normalized() * 14.0 + Vector3.UP * 1.5
 	snowing = raining * cold
 	rain.amount_ratio *= 1.0 - cold
 	snow.emitting = snowing > 0.01 and not underwater
@@ -5442,9 +5514,17 @@ func weather_words() -> String:
 	if sky_now["fallout"] > 0.3:
 		return "fallout"
 	var said := "storm" if storming and raining > 0.5 else ("heavy rain" if raining > 0.6 else ("rain" if raining > 0.2 else ("drizzle" if raining > 0.02 else ("overcast" if cloud > 0.75 else ("cloudy" if cloud > 0.35 else "fair")))))
-	if sky_now["mist"] > 0.45 and raining < 0.02:
+	if raining > 0.02 and cold > 0.75:
+		said = "blizzard" if (storming or sky_now["wind"] > 0.75) and raining > 0.5 else ("heavy snow" if raining > 0.6 else ("snow" if raining > 0.2 else "a few flakes"))
+	elif raining > 0.02 and cold > 0.25:
+		said = "sleet"
+	if sky_now["mist"] > 0.8 and raining < 0.02:
+		said = "fog"
+	elif sky_now["mist"] > 0.45 and raining < 0.02:
 		said += ", misty"
-	if sky_now["wind"] > 0.65:
+	if sky_now["wind"] > 0.9:
+		said += ", a gale"
+	elif sky_now["wind"] > 0.65:
 		said += ", windy"
 	if sky_now["ether"] > 0.3:
 		said = "ethereal, " + said

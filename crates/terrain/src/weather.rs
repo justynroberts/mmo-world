@@ -23,6 +23,9 @@ pub struct Sky {
     pub fallout: f32,
     /// And the ethereal: lights in the sky, the air and the ground alight, motes rising.
     pub ether: f32,
+    /// How cold it is: a snap that comes now and then. Past a third what falls is sleet, past two thirds snow,
+    /// down to the sea (on the heights it is snow whatever this says).
+    pub cold: f32,
 }
 
 /// How long a day is, in seconds, and how many days the moon takes to go from new to new.
@@ -91,12 +94,16 @@ pub fn at(seed: u32, secs: f64) -> Sky {
     let gusts = noise(secs / 47.0, seed ^ 0x53);
     // Mist after rain, when the front has gone over and the air is still: by what it was doing two minutes ago.
     let before = smooth(RAIN_FROM, 0.92, front(seed, secs - 120.0));
-    let wind = (0.12 + gusts * 0.33 + smooth(0.45, 0.95, f) * 0.55).clamp(0.0, 1.0);
+    // A gale: wind of its own, rain or none. Fog: a still, thick air on a dry day, which a wind clears.
+    let gale = smooth(0.78, 0.92, noise(secs / 430.0, seed ^ 0x56));
+    let wind = (0.12 + gusts * 0.33 + smooth(0.45, 0.95, f) * 0.55).clamp(0.0, 1.0).max(gale);
+    let fog = smooth(0.78, 0.92, noise(secs / 640.0, seed ^ 0x55)) * (1.0 - rain) * (1.0 - smooth(0.45, 0.8, wind));
     Sky {
         cloud: smooth(0.18, 0.66, f),
         rain,
         wind,
-        mist: ((before - rain).max(0.0) * 1.2 + noise(secs / 610.0, seed ^ 0x54) * 0.25).clamp(0.0, 1.0) * (1.0 - wind * 0.6),
+        mist: (((before - rain).max(0.0) * 1.2 + noise(secs / 610.0, seed ^ 0x54) * 0.25).clamp(0.0, 1.0) * (1.0 - wind * 0.6)).max(fog),
+        cold: smooth(0.6, 0.9, noise(secs / 900.0, seed ^ 0x57)),
         fallout: strange(seed, secs).0,
         ether: strange(seed, secs).1,
     }
