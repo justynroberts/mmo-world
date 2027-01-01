@@ -325,6 +325,7 @@ void fragment() {
 			// Glow-worms: blue-green points in clusters on the undersides, where it is damp and long undisturbed.
 			vec3 cell = floor(world_pos * 14.0);
 			float point = step(0.988, fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
+			point *= smoothstep(0.42, 0.12, length(fract(world_pos * 14.0) - 0.5)); // a round soft point, not its cell
 			worms = point * smoothstep(0.62, 0.74, noise3(world_pos * 0.22 + 91.0)) * smoothstep(-0.2, -0.7, n.y) * grown;
 			float big = noise3(world_pos * 0.35 + 31.0);
 			float small = noise3(world_pos * 2.3 + 7.0);
