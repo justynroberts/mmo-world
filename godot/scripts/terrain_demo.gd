@@ -155,7 +155,7 @@ const LENS_MOST := 0.8           # just a little: how wet the glass gets in the 
 
 ## Out in the rain the glass gets drops on it, a few; under a roof or under ground it dries in a few seconds.
 func _lens(delta: float) -> void:
-	var out_in_it := float(sky_now["rain"]) * (1.0 - smoothstep(0.15, 0.5, inside)) * (0.0 if underwater else 1.0)
+	var out_in_it := float(sky_now["rain"]) * (1.0 - cold) * (1.0 - smoothstep(0.15, 0.5, inside)) * (0.0 if underwater else 1.0)
 	# Looking up into it wets it quicker than looking at one's feet.
 	out_in_it *= clampf(0.75 + pitch * 0.5, 0.4, 1.3)
 	lens_wet = move_toward(lens_wet, minf(out_in_it, 1.0) * LENS_MOST, delta * (0.2 if out_in_it * LENS_MOST > lens_wet else 0.07))
@@ -193,6 +193,7 @@ var flare_now := 0.0
 var flare_clear := 0.0            # how much of the sun the ground lets through, eased
 var flare_look := 0.0
 var flecks_now := 0.0
+var flecks_snow := false
 const FLARE := 0.6                # how strong the flare is at its strongest
 
 ## The sun's flare when it is looked toward and nothing stands before it; ash on the glass in fallout.
@@ -213,7 +214,11 @@ func _glass(delta: float) -> void:
 		want = smoothstep(-0.08, 0.12, edge) * pow(1.0 - float(sky_now["cloud"]), 2.0) * (1.0 - float(sky_now["rain"])) * out * flare_clear * smoothstep(0.02, 0.2, sun_high) * FLARE
 	flare_now = lerpf(flare_now, want, 1.0 - exp(-delta * 7.0))
 	# Ash settles on the glass out of a fallout sky.
-	flecks_now = move_toward(flecks_now, float(sky_now["fallout"]) * out, delta * 0.1)
+	# or flakes out of a snowy one, soft and white, melting.
+	var ash := float(sky_now["fallout"]) * out
+	var flaked := snowing * out * 0.8
+	flecks_snow = flaked > ash if absf(flaked - ash) > 0.02 else flecks_snow
+	flecks_now = move_toward(flecks_now, maxf(ash, flaked), delta * 0.1)
 	var on := flare_now > 0.004 or flecks_now > 0.01
 	glass_over.visible = on
 	if not on:
@@ -223,6 +228,9 @@ func _glass(delta: float) -> void:
 	laid.set_shader_parameter("flare", flare_now)
 	laid.set_shader_parameter("flare_colour", sun_colour)
 	laid.set_shader_parameter("flecks", flecks_now)
+	laid.set_shader_parameter("fleck_colour", Color(0.88, 0.91, 0.96) if flecks_snow else Color(0.1, 0.11, 0.09))
+	laid.set_shader_parameter("fleck_soft", 0.85 if flecks_snow else 0.25)
+	laid.set_shader_parameter("fleck_size", 1.5 if flecks_snow else 1.0)
 
 var toon: ColorRect               # the picture as a drawing, for fun: F3
 var toon_copy: BackBufferCopy
@@ -462,6 +470,10 @@ var sun_energy := 0.0             # the sun's light and colour for the hour, bef
 var sun_colour := Color.WHITE
 var day_light := 1.0
 var rain: GPUParticles3D
+var snow: GPUParticles3D          # what rain is above the snow line
+const SNOW_LINE := 190.0          # how high the ground must be for it
+var cold := 0.0
+var snowing := 0.0
 var splashes: GPUParticles3D
 var rain_roof: GPUParticlesCollisionHeightField3D
 var rain_sound: AudioStreamPlayer
@@ -1129,6 +1141,54 @@ func _make_weather() -> void:
 	add_child(rain)
 	rain.sub_emitter = rain.get_path_to(splashes)
 
+	# Snow: what rain is on high ground. Slow, snow_soft, going where the wind takes it.
+	snow = GPUParticles3D.new()
+	snow.amount = 3200
+	snow.lifetime = 7.0
+	snow.preprocess = 7.0
+	snow.randomness = 1.0
+	snow.amount_ratio = 0.0
+	snow.emitting = false
+	snow.visible = false
+	snow.visibility_aabb = AABB(Vector3(-30.0, -30.0, -30.0), Vector3(60.0, 50.0, 60.0))
+	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	snow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var snow_settle := ParticleProcessMaterial.new()
+	snow_settle.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	snow_settle.emission_box_extents = Vector3(18.0, 6.0, 18.0)
+	snow_settle.direction = Vector3.DOWN
+	snow_settle.spread = 18.0
+	snow_settle.initial_velocity_min = 1.4
+	snow_settle.initial_velocity_max = 2.6
+	snow_settle.gravity = Vector3.ZERO
+	snow_settle.turbulence_enabled = true
+	snow_settle.turbulence_noise_strength = 0.6
+	snow_settle.turbulence_noise_scale = 3.0
+	snow_settle.scale_min = 0.6
+	snow_settle.scale_max = 1.5
+	snow.process_material = snow_settle
+	var snow_flake := QuadMesh.new()
+	snow_flake.size = Vector2(0.035, 0.035)
+	snow.draw_pass_1 = snow_flake
+	var snow_white := StandardMaterial3D.new()
+	snow_white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	snow_white.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	snow_white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	snow_white.albedo_color = Color(0.93, 0.95, 1.0, 0.85)
+	var snow_round := GradientTexture2D.new()
+	snow_round.fill = GradientTexture2D.FILL_RADIAL
+	snow_round.fill_from = Vector2(0.5, 0.5)
+	snow_round.fill_to = Vector2(0.5, 0.0)
+	snow_round.width = 32
+	snow_round.height = 32
+	var snow_soft := Gradient.new()
+	snow_soft.set_color(0, Color(1, 1, 1, 1))
+	snow_soft.set_color(1, Color(1, 1, 1, 0))
+	snow_round.gradient = snow_soft
+	snow_white.albedo_texture = snow_round
+	snow.material_override = snow_white
+	add_child(snow)
+
 	flakes = GPUParticles3D.new()
 	flakes.amount = 2400
 	flakes.lifetime = 9.0
@@ -1281,6 +1341,16 @@ func _weather(delta: float) -> void:
 		# Drawn by the Mobile renderer the drops are not stopped by the ground over a cave: none fall while
 		# the player is under a roof.
 		rain.amount_ratio *= 1.0 - smoothstep(0.3, 0.8, inside)
+	# On high ground it falls as snow: above the snow line, with a band below it where the two are mixed.
+	cold = smoothstep(SNOW_LINE - 25.0, SNOW_LINE + 15.0, eye.y) if country else 0.0
+	snowing = raining * cold
+	rain.amount_ratio *= 1.0 - cold
+	snow.emitting = snowing > 0.01 and not underwater
+	snow.visible = snowing > 0.005
+	snow.amount_ratio = clampf(snowing * (1.0 - smoothstep(0.3, 0.8, inside)), 0.0, 1.0)
+	snow.global_position = eye + ahead * 0.6 + Vector3.UP * 9.0
+	var drift: float = float(sky_now["wind"])
+	(snow.process_material as ParticleProcessMaterial).direction = Vector3(0.9 * drift, -1.0, 0.7 * drift).normalized()
 	rain.global_position = eye + ahead + Vector3.UP * 13.0
 	var slant: float = sky_now["wind"] * 0.38
 	(rain.process_material as ParticleProcessMaterial).direction = Vector3(0.8 * slant, -1.0, 0.6 * slant).normalized()
