@@ -270,6 +270,23 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**Skills, more to make, and a making window worth the name** (2027-01-01; protocol 8, not on the server
+yet). `terrain::craft`: four skills, each so much done (`Kit::skill`, kept and sent with the kit, 29 bytes now;
+older kits read by their length) and so a level (`level_of`: 40 done for the first, 8,400 for the twentieth and
+last). Mining rises with every blow of the pick and digs 2.5% quicker a level; woodcutting with every blow at a
+tree, 2% fewer blows a level; building with every block laid, each block taking 2% less a level (`spares`,
+given back by the server's `tool` and the game's `carried`); crafting with everything made, 5% more of it a
+level (`yields`). Some recipes want a level (`Recipe::skill`, `Why::Skill`). Seven things are made now (a stone
+pick, a quarter quicker; a diamond pick, three times as quick, wanting Mining 6; a saw) and twelve recipes
+(sawn timber, 14 from two wood with a saw and Woodcutting 2; dressed stone, 10 bricks from four rock at
+Crafting 3). The making window (Tab, which lets the mouse go) has a row for each with its picture, pressed
+with the mouse or by its key (1 to 9, 0, -, =), and beside it the skills with their levels and bars and what
+is known. A skill being worked at shows over the clock for a few seconds, and a level made is said large.
+Tested (`skills_come_by_doing_and_make_the_work_lighter`; on the server with two players,
+`who_digs_is_the_better_at_it_and_what_is_built_falls_when_it_is_cut_from_under`) and played in a window
+(dug, laid, opened the window, clicked earth bricks: 8 more bricks). Not done: every tool's row shows a pick;
+skills do nothing for ore found or for health.
+
 **The build bar** (2027-01-01). Build mode is one bar of pictured slots along the bottom (`SLOTS`,
 `TerrainHud._modes`): 1 pick, 2 brick, 3 timber, 4 soil, 5 rock, 6 sand (each shown by its own texture, with
 how many there are, counting what the soil and wood carried would make), 7 flatten, 8 smooth. A number or a
@@ -281,14 +298,15 @@ ground is worked (in place of "Hard going"). Out of build mode there is one butt
 still work. Driven in a window by keys and buttons and seen in pictures.
 
 **What is built must be held up** (2027-01-01; not on the server yet, and protocol 8). `terrain::support`:
-after a dig that touches anything built, what is built within 12 units is gone through sample by sample. A
+after a dig that touches anything built, what is built within 8 units is gone through sample by sample. A
 built sample on or against natural ground is held, what is over a held one is held, each step sideways or
 down costs one of `SPAN` (6: three units of overhang, a floor six across), and what nothing reaches comes down
 as half as much loose soil where it lands (`World::fall`; `Op::fall`, `FALL`, from the server's `tool` and the
 game's own dig). The sides and bottom of the box count as holding, so a long wall comes down stretch by
 stretch as it is cut. Natural ground is not asked the same. The castle's keep is seven across now, its roof
 within the span. Tested (`support::tests`) and seen: a castle's wall cut along its foot lost that stretch and
-kept the rest. A dig beside a castle takes 15 to 20 ms, which is felt; to be made cheaper.
+kept the rest. The look is 8 units to each side, 4 under and 12 over the dig, read a chunk at a time: 0.09 ms
+in the test (it was 15 ms a dig when it asked for every sample by itself).
 
 **Laying bricks in one step, and the castle from the server** (2026-12-31, late). The owner was playing joined
 to the server all along, where the castle was refused and nobody had a mould. Now: E (Lay) takes bricks in

@@ -843,7 +843,8 @@ impl TerrainWorld {
             self.kit.struck();
             // What was built there and is no longer held up comes down (`terrain::support`).
             if self.w.built_near(e.center, e.radius + 1.5) {
-                self.w.realise(e.center, terrain::support::REACH);
+                let (up, down) = (terrain::support::UP, terrain::support::DOWN);
+                self.w.realise([e.center[0], e.center[1], e.center[2] + (up - down) * 0.5], terrain::support::REACH.max((up + down) * 0.5));
                 for k in self.w.fall(e.center, terrain::support::REACH) {
                     if !keys.contains(&k) {
                         keys.push(k);
@@ -851,7 +852,14 @@ impl TerrainWorld {
                 }
             }
         }
+        let had = self.bag;
         terrain::bag::carry(&mut self.bag, &before, &self.w.tally(e.center, reach));
+        // A block laid makes a builder, and a builder wastes less of each.
+        if e.kind == terrain::Kind::Block && !keys.is_empty() {
+            let m = e.material as usize;
+            self.bag[m] += (had[m] - self.bag[m]).max(0.0) * self.kit.spares();
+            self.kit.laid();
+        }
         Self::changed(keys)
     }
 
@@ -903,7 +911,7 @@ impl TerrainWorld {
     /// it takes as text, knows: the knowledge it wants, known, can: whether it can be made now, why: why not}.
     #[func]
     fn kit(&self) -> VarDictionary {
-        use terrain::craft::{Why, KNOWN_HOW, KNOWN_NAMES, RECIPES, THING_NAMES};
+        use terrain::craft::{Why, KNOWN_HOW, KNOWN_NAMES, RECIPES, SKILL_BY, SKILL_GIVES, SKILL_NAMES, THING_NAMES};
         let kit = self.kit_now();
         let bag: terrain::bag::Bag = match &self.net {
             Some(c) => c.bag.map(|n| n as f32),
@@ -922,15 +930,31 @@ impl TerrainWorld {
             known.push(&e.to_variant());
         }
         d.set("known", &known);
+        // `skills`, each {name, level, share: how far to the next level (0 to 1), by: how it is come by, gives}.
+        let mut skills = VarArray::new();
+        for (k, name) in SKILL_NAMES.iter().enumerate() {
+            let level = kit.level(k);
+            let (from, to) = (terrain::craft::done_for(level) as f32, terrain::craft::done_for(level + 1) as f32);
+            let mut e = VarDictionary::new();
+            e.set("name", *name);
+            e.set("level", level as i64);
+            e.set("share", if level >= terrain::craft::LEVEL_MOST { 1.0 } else { ((kit.skill[k] as f32 - from) / (to - from)).clamp(0.0, 1.0) as f64 });
+            e.set("by", SKILL_BY[k]);
+            e.set("gives", SKILL_GIVES[k]);
+            skills.push(&e.to_variant());
+        }
+        d.set("skills", &skills);
         let mut recipes = VarArray::new();
         for (k, r) in RECIPES.iter().enumerate() {
             let mut e = VarDictionary::new();
             let needs: Vec<String> = r.needs.iter().map(|(m, n)| format!("{} {}", *n as i32, terrain::demo::NAMES[*m as usize])).collect();
             let can = kit.can(&bag, k);
             e.set("makes", r.name);
-            e.set("count", match r.makes {
-                terrain::craft::Makes::Stuff(_, n) => n as i64,
-                terrain::craft::Makes::Tool(_) => 1,
+            e.set("count", kit.yields(k) as i64);
+            // (What it makes, for its picture: a material's place, or -1 for a tool.)
+            e.set("material", match r.makes {
+                terrain::craft::Makes::Stuff(m, _) => m as i64,
+                terrain::craft::Makes::Tool(_) => -1,
             });
             e.set("what", r.what);
             e.set("needs", needs.join(", ").as_str());
@@ -943,6 +967,7 @@ impl TerrainWorld {
                 Err(Why::Lacks(m)) => format!("needs more {}", terrain::demo::NAMES[m as usize]),
                 Err(Why::HasOne) => "one is enough".to_string(),
                 Err(Why::Wants(t)) => format!("wants a {}: make one", THING_NAMES[t]),
+                Err(Why::Skill(skill, level)) => format!("wants {} {}: {}", SKILL_NAMES[skill], level, SKILL_BY[skill]),
                 Err(Why::NoSuchThing) | Err(Why::NotSo) => "no such thing".to_string(),
             }.as_str());
             recipes.push(&e.to_variant());

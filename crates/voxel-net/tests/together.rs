@@ -312,6 +312,56 @@ fn what_is_dug_is_carried() {
     assert_eq!(all[0].client.bag, dug.map(|n| n as u16));
 }
 
+/// Digging makes a miner, and the player is told how far they have come. What is built and dug from under does
+/// not hang there: it comes down, for the server and for whoever is watching alike.
+#[test]
+fn who_digs_is_the_better_at_it_and_what_is_built_falls_when_it_is_cut_from_under() {
+    use terrain::craft::MINING;
+    use terrain::demo::BRICK;
+    let mut s = server();
+    let mut all = vec![Person::new(&s, 5, 1, 0, 0.0), Person::new(&s, 6, 1, 0, 0.0)];
+    wait_to_play(&mut s, &mut all);
+    let id = all[0].client.id;
+    assert_eq!(s.kit_of(id).unwrap().level(MINING), 0);
+    // A pillar of four blocks, where the first is looking: its foot is what their pick will strike.
+    let pitch = pack_pitch(-0.33);
+    let dir = terrain::body::look(voxel_net::msg::yaw_of(0), voxel_net::msg::pitch_of(pitch));
+    let eye = all[0].client.body.eye();
+    let far = all[0].world.raycast(eye, dir, 8.0).expect("ground ahead");
+    let flat = (dir[0] * dir[0] + dir[1] * dir[1]).sqrt();
+    let ground = eye[2] + dir[2] * far;
+    let snap = |v: f32| (v / 0.5).round() * 0.5;
+    let foot = [snap(eye[0] + dir[0] * far - dir[0] / flat), snap(eye[1] + dir[1] * far - dir[1] / flat), snap(ground) + 0.5];
+    for k in 0..4 {
+        assert!(s.change(voxel_net::msg::Op::block([foot[0], foot[1], foot[2] + k as f32], 0.5, BRICK, false)));
+    }
+    go(&mut s, &mut all, 60);
+    let top = [foot[0], foot[1], foot[2] + 3.0];
+    for p in &all {
+        assert!(p.world.built_near(top, 0.4), "the pillar is not there for {}", p.client.id);
+    }
+    // Its foot dug out: the rest is not left in the air, for either of them.
+    all[0].input = voxel_net::msg::Input { keys: key::DIG, yaw: 0, pitch, brush: 6, material: 1, emote: 0 };
+    go(&mut s, &mut all, 900);
+    all[0].input.keys = 0;
+    go(&mut s, &mut all, 200);
+    for p in &all {
+        assert!(!p.world.built_near(top, 0.8), "the top of the pillar hangs there for {}", p.client.id);
+    }
+    let (cx, cy, cz) = ((foot[0] / 0.5) as i32, (foot[1] / 0.5) as i32, (foot[2] / 0.5) as i32);
+    for z in cz - 8..cz + 14 {
+        for y in cy - 10..=cy + 10 {
+            for x in cx - 10..=cx + 10 {
+                assert_eq!(all[0].world.sample(x, y, z), all[1].world.sample(x, y, z), "they do not see the same ground at {x} {y} {z}");
+            }
+        }
+    }
+    // And the digger is a miner of some sort, and knows it.
+    let kit = s.kit_of(id).unwrap();
+    assert!(kit.skill[MINING] >= 2 && all[0].client.kit == kit, "{kit:?} and told {:?}", all[0].client.kit);
+    assert_eq!(s.kit_of(all[1].client.id).unwrap().skill[MINING], 0);
+}
+
 /// What is carried shows how a thing is made, the server makes it out of the bag, and whoever stands by has
 /// learned how by watching.
 #[test]
@@ -349,7 +399,7 @@ fn what_is_made_is_known_and_taught() {
     assert_eq!(all[0].client.bag[WOOD as usize], 2);
     // The one beside them made nothing and carries nothing, and knows all three for having watched.
     let theirs = s.kit_of(b).unwrap();
-    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0, 0, 0, terrain::craft::LASTS[terrain::craft::BRICK_MOULD]], "{theirs:?}");
+    assert!(theirs.knows(WOODWORK) && theirs.knows(STONECUT) && theirs.knows(TOOLS) && theirs.made == [0, 0, 0, terrain::craft::LASTS[terrain::craft::BRICK_MOULD], 0, 0, 0], "{theirs:?}");
     assert_eq!(all[1].client.kit, theirs);
 
     // Bricks are laid as a block on the grid, out of the bag, and it is brick that then stands there: for both.

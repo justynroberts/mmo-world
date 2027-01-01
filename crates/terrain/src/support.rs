@@ -6,6 +6,7 @@
 //! against natural ground is held outright, what is over a held sample is held as well as it is, and each
 //! step sideways or down from one costs one of `SPAN`. What is reached by none of it falls. The sides and the
 //! bottom of the box count as holding (what is built out there is not looked at), the top does not.
+//! The box is `REACH` to each side of the dig, `DOWN` under it and `UP` over it.
 
 use crate::chunk::{Key, AIR, CHUNK, SOLID};
 use crate::demo::{built, SOIL};
@@ -16,9 +17,9 @@ use std::collections::BTreeSet;
 /// How many samples out from what holds it a built sample may be: three units of wall, a floor six across.
 pub const SPAN: u8 = 6;
 /// How far out a fall is looked for from a dig (`World::fall`'s `radius`), and how far up and down.
-pub const REACH: f32 = 12.0;
-const UP: f32 = 26.0;
-const DOWN: f32 = 5.0;
+pub const REACH: f32 = 8.0;
+pub const UP: f32 = 12.0;
+pub const DOWN: f32 = 4.0;
 
 impl World {
     /// Whether anything built is within `radius` of `center`: only then is a dig followed by `fall`.
@@ -51,10 +52,27 @@ impl World {
         // 0 air, 1 natural ground, 2 built.
         let mut what = vec![0u8; n * n * nz];
         let mut any = false;
+        // (Read a chunk at a time: the chunk is looked up once for each run of a column inside it.)
+        let part = |i: i32| (i.div_euclid(CHUNK), i.rem_euclid(CHUNK) as usize);
         for y in 0..n {
+            let (ky, ly) = part(cy - r + y as i32);
             for x in 0..n {
+                let (kx, lx) = part(cx - r + x as i32);
+                let mut held: Option<(i32, Option<&crate::Chunk>)> = None;
                 for z in 0..nz {
-                    let (d, m) = self.sample(cx - r + x as i32, cy - r + y as i32, z0 + z as i32);
+                    let (kz, lz) = part(z0 + z as i32);
+                    let chunk = match held {
+                        Some((k, c)) if k == kz => c,
+                        _ => {
+                            let c = self.chunk((kx, ky, kz));
+                            held = Some((kz, c));
+                            c
+                        }
+                    };
+                    let (d, m) = match chunk {
+                        Some(c) => c.get(crate::chunk::index(lx, ly, lz)),
+                        None => self.sample(cx - r + x as i32, cy - r + y as i32, z0 + z as i32),
+                    };
                     if d < 0 {
                         what[at(x, y, z)] = if built(m) { 2 } else { 1 };
                         any |= built(m);
@@ -195,22 +213,28 @@ mod tests {
         let middle = [12.0, 6.5, 4.0];
         assert!(w.built_near(middle, 2.0) && !w.built_near([3.0, 3.0, 8.0], 2.0));
         // As built it stands.
-        assert!(w.fall(middle, 12.0).is_empty());
+        assert!(w.fall(middle, super::REACH).is_empty());
         // A way cut through the foot of it, a block wide: what is over it is held from both sides.
         w.apply(&Edit::dig([12.0, 6.5, 2.6], 0.7));
-        assert!(w.fall(middle, 12.0).is_empty());
+        assert!(w.fall(middle, super::REACH).is_empty());
         assert!(solid(&w, [12.0, 6.5, 5.0]));
         // The whole bottom course cut away: it does not hang there.
         for x in 16..33 {
             w.apply(&Edit::dig([x as f32 * 0.5, 6.5, 3.0], 1.0));
         }
         assert!(solid(&w, [12.0, 6.5, 5.0]), "it hangs until it is looked at");
-        let changed = w.fall(middle, 12.0);
+        let changed = w.fall(middle, super::REACH);
         assert!(!changed.is_empty());
         assert!(!solid(&w, [12.0, 6.5, 5.0]) && !solid(&w, [10.5, 6.5, 4.6]) && !solid(&w, [14.2, 6.5, 5.5]), "none of it is left in the air");
         // And it lies where it fell, as earth, and stays there.
         assert!(solid(&w, [12.0, 6.5, 2.6]));
         assert_eq!(w.material_under([12.0, 6.5, 2.6], 1.0), Some(crate::demo::SOIL));
-        assert!(w.fall(middle, 12.0).is_empty());
+        assert!(w.fall(middle, super::REACH).is_empty());
+        // Looking costs little: it is done after every blow of a pick near anything built.
+        let t = std::time::Instant::now();
+        for _ in 0..50 {
+            w.fall(middle, super::REACH);
+        }
+        println!("a look for what should fall: {:.2} ms", t.elapsed().as_secs_f64() * 1000.0 / 50.0);
     }
 }

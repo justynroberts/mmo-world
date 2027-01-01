@@ -32,6 +32,10 @@ var making_title := "Making" # or what the trader offers, in the same rows
 var making_close := "Tab closes"
 var making: Array = []      # its rows: {name, needs, what, why, can, known}
 var knows: Array = []       # what there is to know: {name, known, how}
+var skills: Array = []      # what one is good at: {name, level, share, gives}
+var learned_head := "Learned"
+var gained := {}            # the skill just worked at: {name, level, share}, shown for a while
+var gained_for := 0.0
 var learned := ""           # what has just come to be known, said large for a while
 var learned_for := 0.0
 var words: Font
@@ -122,7 +126,7 @@ func _modes(s: Vector2) -> void:
 			draw_string(words, r.end - Vector2(w - 4.0, 4.0), many, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.35, 0.3) if none else INK)
 		buttons.append([r, "slot:%d" % k])
 	# Over it: what is in hand and what a click does. To its sides: out of build mode, and a castle.
-	if hint != "":
+	if hint != "" and not making_open:
 		var long := words.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24.0
 		draw_rect(Rect2(s.x * 0.5 - long * 0.5, at.y - 42.0, long, 26.0), PANEL)
 		_text(Vector2(0.0, at.y - 24.0), hint, 13, INK, HORIZONTAL_ALIGNMENT_CENTER, s.x)
@@ -145,6 +149,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	learned_for = maxf(learned_for - delta, 0.0)
 	work_for = maxf(work_for - delta, 0.0)
+	gained_for = maxf(gained_for - delta, 0.0)
 	queue_redraw()
 
 func _text(at: Vector2, what: String, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
@@ -177,6 +182,14 @@ func _draw() -> void:
 	_text(Vector2(s.x - 318.0, s.y - 44.0), hour, 15, INK, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
 	_text(Vector2(s.x - 318.0, s.y - 26.0), sky, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
 	_text(Vector2(s.x - 318.0, s.y - 10.0), where, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
+	# The skill being worked at, over the clock: its level, and how far to the next.
+	if gained_for > 0.0 and not gained.is_empty():
+		var fade := clampf(gained_for, 0.0, 1.0)
+		var g := Vector2(s.x - 198.0, s.y - 86.0)
+		_text(g, gained["name"], 12, Color(INK, fade))
+		_text(g, "level %d" % gained["level"], 12, Color(GOLD, fade), HORIZONTAL_ALIGNMENT_RIGHT, 180.0)
+		draw_rect(Rect2(g + Vector2(0.0, 6.0), Vector2(180.0, 4.0)), Color(0.05, 0.06, 0.07, 0.6 * fade))
+		draw_rect(Rect2(g + Vector2(0.0, 6.0), Vector2(180.0 * float(gained["share"]), 4.0)), Color(GOLD, fade))
 	# What is carried: along the bottom.
 	if not bag.is_empty():
 		var each := 74.0
@@ -199,43 +212,79 @@ func _draw() -> void:
 		_making(s)
 	if learned_for > 0.0:
 		var fade := clampf(learned_for, 0.0, 1.0)
-		_text(Vector2(0.0, 118.0), "Learned", 12, Color(DIM, DIM.a * fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
+		_text(Vector2(0.0, 118.0), learned_head, 12, Color(DIM, DIM.a * fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 		_text(Vector2(0.0, 144.0), learned, 22, Color(INK, fade), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if warning != "":
 		_text(Vector2(0.0, 74.0), warning, 15, Color(1.0, 0.82, 0.45), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0.0, 0.0, 0.0, clampf(dark, 0.0, 1.0)))
 
+const ROW_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
+
 func _making(s: Vector2) -> void:
-	# What can be made, down the left: a row for each thing, its number the key that makes it.
-	var wide := 372.0
-	var row := 44.0
-	var tall := 34.0 + row * making.size() + (38.0 if not knows.is_empty() else 8.0)
-	for k: Dictionary in knows:
-		tall += 22.0 if k["known"] else 36.0
-	var at := Vector2(18.0, maxf((s.y - tall) * 0.5, 96.0))
-	draw_rect(Rect2(at, Vector2(wide, tall)), Color(BACK, 0.82))
-	_text(at + Vector2(12.0, 21.0), making_title, 14, INK)
-	_text(at + Vector2(12.0, 21.0), making_close, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
-	var y := at.y + 34.0
+	# What can be made, down the left: a row for each thing, pressed with the mouse or by its key. Beside it,
+	# what one is good at and what is known.
+	var wide := 408.0
+	var row := 40.0
+	var tall := 38.0 + row * making.size() + 6.0
+	var at := Vector2(18.0, maxf((s.y - tall) * 0.5 - 10.0, 84.0))
+	draw_rect(Rect2(at, Vector2(wide, tall)), PANEL)
+	_text(at + Vector2(12.0, 23.0), making_title, 15, INK)
+	_text(at + Vector2(12.0, 23.0), making_close, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 24.0)
+	draw_line(at + Vector2(0.0, 33.0), at + Vector2(wide, 33.0), Color(INK, 0.12), 1.0)
+	var y := at.y + 38.0
+	var over := get_local_mouse_position()
 	for i in making.size():
 		var m: Dictionary = making[i]
-		var ink := INK if m["can"] else DIM
-		draw_rect(Rect2(at.x + 12.0, y + 2.0, 20.0, 20.0), Color(INK, 0.9 if m["can"] else 0.12))
-		draw_string(words, Vector2(at.x + 12.0, y + 17.0), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 20.0, 13, Color(0.05, 0.06, 0.07) if m["can"] else DIM)
-		_text(Vector2(at.x + 42.0, y + 15.0), m["name"], 14, ink)
-		_text(Vector2(at.x + 42.0, y + 15.0), m["needs"], 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, wide - 54.0)
-		_text(Vector2(at.x + 42.0, y + 32.0), m["why"] if m["why"] != "" else m["what"], 11, Color(1.0, 0.82, 0.45, 0.8) if m["why"] != "" and m["known"] else DIM)
+		var can: bool = m["can"]
+		var r := Rect2(at.x + 4.0, y, wide - 8.0, row - 1.0)
+		if can and r.has_point(over) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			draw_rect(r, Color(INK, 0.08))
+		var ink := INK if can else DIM
+		# Its key, then its picture.
+		var chip := Rect2(at.x + 10.0, y + 10.0, 18.0, 18.0)
+		draw_rect(chip, GOLD if can else Color(INK, 0.1))
+		draw_string(words, chip.position + Vector2(0.0, 13.0), ROW_KEYS[i] if i < ROW_KEYS.size() else "", HORIZONTAL_ALIGNMENT_CENTER, 18.0, 12, Color(0.05, 0.06, 0.07) if can else DIM)
+		var x := at.x + 38.0
+		var shown: String = m.get("picture", "")
+		if shown != "":
+			var pr := Rect2(x, y + 3.0, 32.0, 32.0)
+			draw_rect(pr, Color(0.13, 0.14, 0.15))
+			if pictures.has(shown):
+				draw_texture_rect_region(pictures[shown], pr.grow(-2.0), Rect2(0.0, 0.0, 300.0, 300.0), Color(1.0, 1.0, 1.0, 1.0 if can else 0.4))
+			else:
+				_tool_picture(pr, 0, ink)
+			x += 40.0
+		_text(Vector2(x, y + 16.0), m["name"], 14, ink)
+		_text(Vector2(x, y + 16.0), m["needs"], 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, at.x + wide - 12.0 - x)
+		_text(Vector2(x, y + 32.0), m["why"] if m["why"] != "" else m["what"], 11, Color(1.0, 0.82, 0.45, 0.85) if m["why"] != "" and m["known"] else DIM)
+		buttons.append([r, "row:%d" % i])
 		y += row
-	if knows.is_empty():
+	if knows.is_empty() and skills.is_empty():
 		return
-	y += 10.0
-	_text(Vector2(at.x + 12.0, y + 8.0), "Known", 12, DIM)
-	y += 18.0
+	# Beside it: skills, each its level and how far to the next; then what is known, and how the rest is learned.
+	var side := Vector2(at.x + wide + 8.0, at.y)
+	var high := 38.0 + 46.0 * skills.size() + 34.0
 	for k: Dictionary in knows:
-		_text(Vector2(at.x + 12.0, y + 10.0), k["name"], 12, INK if k["known"] else DIM)
+		high += 22.0 if k["known"] else 36.0
+	draw_rect(Rect2(side, Vector2(286.0, high)), PANEL)
+	_text(side + Vector2(12.0, 23.0), "Skills", 15, INK)
+	draw_line(side + Vector2(0.0, 33.0), side + Vector2(286.0, 33.0), Color(INK, 0.12), 1.0)
+	y = side.y + 40.0
+	for k: Dictionary in skills:
+		_text(Vector2(side.x + 12.0, y + 12.0), k["name"], 13, INK)
+		_text(Vector2(side.x + 12.0, y + 12.0), "level %d" % k["level"], 12, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 262.0)
+		draw_rect(Rect2(side.x + 12.0, y + 18.0, 262.0, 5.0), Color(INK, 0.12))
+		draw_rect(Rect2(side.x + 12.0, y + 18.0, 262.0 * float(k["share"]), 5.0), GOLD)
+		_text(Vector2(side.x + 12.0, y + 37.0), k["gives"], 11, DIM)
+		y += 46.0
+	y += 6.0
+	_text(Vector2(side.x + 12.0, y + 12.0), "Known", 15, INK)
+	y += 24.0
+	for k: Dictionary in knows:
+		_text(Vector2(side.x + 12.0, y + 10.0), k["name"], 12, INK if k["known"] else DIM)
 		if not k["known"]:
-			_text(Vector2(at.x + 12.0, y + 25.0), "to learn it: " + k["how"], 11, DIM)
+			_text(Vector2(side.x + 12.0, y + 25.0), "to learn it: " + k["how"], 11, DIM)
 		y += 22.0 if k["known"] else 36.0
 
 func _compass(s: Vector2) -> void:

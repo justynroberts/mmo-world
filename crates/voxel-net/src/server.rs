@@ -1258,7 +1258,18 @@ impl Server {
         let changed = self.change(op);
         if changed {
             let after = self.world.tally(op.at, op.reach());
-            terrain::bag::carry(&mut self.players.get_mut(&sid).unwrap().bag, &before, &after);
+            let p = self.players.get_mut(&sid).unwrap();
+            let had = p.bag[material as usize];
+            terrain::bag::carry(&mut p.bag, &before, &after);
+            // A block laid makes a builder, and a builder wastes less of each.
+            if i.has(key::FILL) && terrain::demo::built(material) {
+                let spent = (had - p.bag[material as usize]).max(0.0);
+                p.bag[material as usize] += spent * p.kit.spares();
+                if p.kit.laid() {
+                    let kit = Frame::Kit(p.kit);
+                    p.push(&kit);
+                }
+            }
         }
         if changed && loose {
             self.disturb(op.at, brush + 5.0);

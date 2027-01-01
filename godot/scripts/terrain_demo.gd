@@ -310,6 +310,7 @@ const BREATH_SECS := 22.0         # how long a breath lasts
 
 var made := PackedInt32Array()    # what has been made, a count for each of `made_names`
 var made_names := PackedStringArray()
+var skill_was: Array = []            # the skills as they last were, to tell when one is the better
 var made_lasts := PackedInt32Array() # how many blows a new one of each is good for
 var know_wait := 0.0
 var chop_key := false             # a blow at a tree goes to the server this step
@@ -3219,6 +3220,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.making_open = not hud.making_open
 				trading = false
 				wardrobe = 0
+				# Its rows are pressed with the mouse, or by their keys.
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if hud.making_open else Input.MOUSE_MODE_CAPTURED
 			KEY_O:
 				# The clothes that are come by, a page at a time, and then away.
 				wardrobe = (wardrobe + 1) % (ceili(float(TerrainFigure.OWNED.size()) / WARDROBE_ROWS) + 1)
@@ -3248,6 +3251,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_trade(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open:
 				_make(event.physical_keycode - KEY_1)
+			KEY_0, KEY_MINUS, KEY_EQUAL when hud.making_open and not trading and wardrobe == 0:
+				_make(9 + [KEY_0, KEY_MINUS, KEY_EQUAL].find(event.physical_keycode))
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				building = true
 				_take(event.physical_keycode - KEY_1)
@@ -3397,6 +3402,15 @@ func _hud_button(what: String) -> void:
 			_take(0 if using == SMOOTH else 7)
 		_ when what.begins_with("slot:"):
 			_take(int(what.trim_prefix("slot:")))
+		_ when what.begins_with("row:"):
+			# A row of whatever list is up: things to wear, the trader's, or what can be made.
+			var row := int(what.trim_prefix("row:"))
+			if wardrobe > 0:
+				_wear((wardrobe - 1) * WARDROBE_ROWS + row)
+			elif trading:
+				_trade(row)
+			else:
+				_make(row)
 		"castle":
 			_castle()
 	if what != "normal":
@@ -3752,9 +3766,23 @@ func _knowing() -> void:
 	# What has come to be known is said, and the list of what can be made kept as it is.
 	var news: PackedStringArray = terrain.learned()
 	if not news.is_empty():
+		hud.learned_head = "Learned"
 		hud.learned = ", ".join(news)
 		hud.learned_for = 5.0
 	var kit: Dictionary = terrain.kit()
+	# What one is the better at for having done it: shown as it is worked at, and said when a level is made.
+	var skills: Array = kit["skills"]
+	for k in skills.size():
+		var sk: Dictionary = skills[k]
+		if k < skill_was.size() and (sk["level"] != skill_was[k]["level"] or sk["share"] != skill_was[k]["share"]):
+			hud.gained = sk
+			hud.gained_for = 4.0
+			if sk["level"] > skill_was[k]["level"]:
+				hud.learned_head = "Better at it"
+				hud.learned = "%s, level %d" % [sk["name"], sk["level"]]
+				hud.learned_for = 5.0
+	skill_was = skills
+	hud.skills = skills
 	var now: PackedInt32Array = kit["made"]
 	made_names = kit["things"]
 	made_lasts = kit["lasts"]
@@ -3774,13 +3802,15 @@ func _knowing() -> void:
 		return
 	hud.making.clear()
 	for r: Dictionary in kit["recipes"]:
-		hud.making.append({"name": ("%d %s" % [r["count"], r["makes"]] if r["count"] > 1 else r["makes"]).capitalize(), "needs": r["needs"], "what": r["what"], "why": r["why"], "can": r["can"], "known": r["known"]})
+		hud.making.append({"name": ("%d %s" % [r["count"], r["makes"]] if r["count"] > 1 else r["makes"]).capitalize(), "needs": r["needs"], "what": r["what"], "why": r["why"], "can": r["can"], "known": r["known"],
+			"picture": "brick" if r["material"] == 10 else ("timber" if r["material"] == 11 else "tool")})
 	hud.knows = kit["known"]
 
 ## Has on what they would wear, as far as it is theirs: when what they own changes, or what they would wear.
 func _dress() -> void:
 	var news: PackedStringArray = terrain.earned()
 	if not news.is_empty():
+		hud.learned_head = "Earned"
 		hud.learned = "Yours to wear: " + ", ".join(news)
 		hud.learned_for = 6.0
 	var owns: int = terrain.owns()

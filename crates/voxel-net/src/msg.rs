@@ -174,10 +174,13 @@ impl Op {
         if self.what == FELL {
             return Vec::new();
         }
-        w.realise(self.at, self.reach());
         if self.what == FALL {
+            // (All of the box it looks through, which is taller than it is wide about where it was dug.)
+            let (up, down) = (terrain::support::UP, terrain::support::DOWN);
+            w.realise([self.at[0], self.at[1], self.at[2] + (up - down) * 0.5], self.radius.max((up + down) * 0.5));
             return w.fall(self.at, self.radius);
         }
+        w.realise(self.at, self.reach());
         if self.what == BLOCK {
             return w.apply(&Edit::block(self.at, self.radius, self.material, self.much == 128));
         }
@@ -640,7 +643,7 @@ mod tests {
             Frame::Chunk((3, -4, 5), vec![1, 2, 3, 4, 5]),
             Frame::Chunk((0, 0, 0), Vec::new()),
             Frame::Felled(0xdead_beef, 2),
-            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500, 9], known: 5, ever: 3, owns: 0x0100_2001 }),
+            Frame::Kit(terrain::craft::Kit { made: [1, 2, 500, 9, 0, 7, 3], known: 5, ever: 0x803, owns: 0x0100_2001, skill: [40, 0, 8400, 7] }),
             Frame::Op(Op::fell([1.0, 2.0, 3.0], 4.0, true)),
         ];
         let mut bytes = Vec::new();
