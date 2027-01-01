@@ -1526,7 +1526,7 @@ func _make_help() -> void:
 	layer.add_child(credits)
 	hud = TerrainHud.new()
 	if textured:
-		for kind in ["brick", "timber", "soil", "rock", "sand"]:
+		for kind in ["brick", "timber", "soil", "rock", "sand", "grass"]:
 			hud.pictures[kind] = load("%s%s_colour.jpg" % [TEXTURES, kind])
 	layer.add_child(hud)
 	if terrain.is_country():
@@ -3400,6 +3400,12 @@ func _hud_button(what: String) -> void:
 			_take(0 if using == FLATTEN else 6)
 		"smooth":
 			_take(0 if using == SMOOTH else 7)
+		"make", "map", "clothes":
+			# As its key does.
+			var press := InputEventKey.new()
+			press.physical_keycode = {"make": KEY_TAB, "map": KEY_M, "clothes": KEY_O}[what]
+			press.pressed = true
+			_unhandled_input(press)
 		_ when what.begins_with("slot:"):
 			_take(int(what.trim_prefix("slot:")))
 		_ when what.begins_with("row:"):
@@ -4510,7 +4516,7 @@ func _wellbeing(delta: float) -> void:
 		if hud.warning == "" and dig_note_for > 0.0:
 			hud.warning = dig_note
 		if hud.warning == "" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not always_active and not (chart != null and chart.visible):
-			hud.warning = "Click to look around.   B is build mode (then E lays bricks, F9 a castle).   M is the map, Esc lets the mouse go, F1 shows every key."
+			hud.warning = "Click to look around.   1 to 8 take up a tool or something to build with (B puts it away).   Tab: make things.   Esc lets the mouse go, F1 shows every key."
 	hud.health = health
 	hud.wind = stamina
 	hud.breath = breath
@@ -4558,10 +4564,10 @@ func _wellbeing(delta: float) -> void:
 	for k in carried.size():
 		worth += carried[k] * WORTH[k]
 		if carried[k] >= 0.5 and not (building and k in [1, 2, 3, 10, 11]):
-			hud.bag.append({"name": ("%s %s" % [MATERIAL_KEYS[k], MATERIALS[k]]).strip_edges(), "count": int(carried[k]), "colour": BAG_COLOURS[k], "held": k == fill_with})
+			hud.bag.append({"name": MATERIALS[k], "count": int(carried[k]), "colour": BAG_COLOURS[k], "picture": MATERIALS[k] if k in [0, 1, 2, 3, 10, 11] else ""})
 	for k in made.size():
 		if made[k] > 0 and made_names[k] != "brick mould": # everybody has one, always
-			hud.bag.append({"name": "%s %%" % made_names[k], "count": ceili(minf(made[k] * 100.0 / made_lasts[k], 100.0)), "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "held": false})
+			hud.bag.append({"name": made_names[k], "count": 1, "colour": MADE_COLOURS[k % MADE_COLOURS.size()], "picture": "tool", "left": minf(float(made[k]) / made_lasts[k], 1.0)})
 	hud.worth = int(worth)
 	know_wait -= delta
 	if know_wait <= 0.0:

@@ -97,8 +97,14 @@ func _tool_picture(r: Rect2, tool: int, ink: Color) -> void:
 func _modes(s: Vector2) -> void:
 	buttons.clear()
 	if not building:
-		# Going about: one button, to take up the tools.
-		_button(Vector2(s.x * 0.5 - 36.0, s.y - 44.0 - (40.0 if not bag.is_empty() else 0.0)), "Build", "B", "build", false)
+		# Going about: what there is to take up or open, each with its key.
+		var row := [["Build", "B", "build"], ["Make", "Tab", "make"], ["Map", "M", "map"], ["Clothes", "O", "clothes"]]
+		var long := 0.0
+		for b: Array in row:
+			long += words.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + words.get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 36.0
+		var x := s.x * 0.5 - long * 0.5
+		for b: Array in row:
+			x += _button(Vector2(x, s.y - 46.0 - (68.0 if not bag.is_empty() else 0.0)), b[0], b[1], b[2], false)
 		return
 	# Building: what can be taken in hand, along the bottom. The one in hand is lit and named.
 	var n := slots.size()
@@ -172,41 +178,64 @@ func _draw() -> void:
 		draw_rect(Rect2(0.0, deep, deep, s.y - deep * 2.0), c)
 		draw_rect(Rect2(s.x - deep, deep, deep, s.y - deep * 2.0), c)
 	_compass(s)
-	# How they are: bottom left.
-	var at := Vector2(18.0, s.y - 58.0)
-	_bar(at, 180.0, health / 100.0, HEALTH, "%d" % ceili(health))
-	_bar(at + Vector2(0.0, 13.0), 180.0, wind / 100.0, WIND, "")
+	# How they are: bottom left, health over wind (and air, under water).
+	var at := Vector2(18.0, s.y - 66.0)
+	draw_rect(Rect2(at, Vector2(214.0, 48.0)), PANEL)
+	draw_rect(Rect2(at + Vector2(10.0, 10.0), Vector2(194.0, 12.0)), Color(INK, 0.1))
+	draw_rect(Rect2(at + Vector2(10.0, 10.0), Vector2(194.0 * clampf(health / 100.0, 0.0, 1.0), 12.0)), HEALTH)
+	draw_string(words, at + Vector2(10.0, 20.5), "%d" % ceili(health), HORIZONTAL_ALIGNMENT_RIGHT, 190.0, 11, INK)
+	draw_rect(Rect2(at + Vector2(10.0, 27.0), Vector2(194.0, 6.0)), Color(INK, 0.1))
+	draw_rect(Rect2(at + Vector2(10.0, 27.0), Vector2(194.0 * clampf(wind / 100.0, 0.0, 1.0), 6.0)), WIND)
 	if breath < 99.5:
-		_bar(at + Vector2(0.0, 26.0), 180.0, breath / 100.0, BREATH, "air")
+		draw_rect(Rect2(at + Vector2(10.0, 37.0), Vector2(194.0, 5.0)), Color(INK, 0.1))
+		draw_rect(Rect2(at + Vector2(10.0, 37.0), Vector2(194.0 * clampf(breath / 100.0, 0.0, 1.0), 5.0)), BREATH)
 	# Where and when: bottom right.
-	_text(Vector2(s.x - 318.0, s.y - 44.0), hour, 15, INK, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
-	_text(Vector2(s.x - 318.0, s.y - 26.0), sky, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
-	_text(Vector2(s.x - 318.0, s.y - 10.0), where, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
+	draw_rect(Rect2(s.x - 232.0, s.y - 66.0, 214.0, 48.0), PANEL)
+	_text(Vector2(s.x - 328.0, s.y - 46.0), hour, 16, INK, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
+	_text(Vector2(s.x - 222.0, s.y - 46.0), sky, 11, DIM)
+	_text(Vector2(s.x - 328.0, s.y - 27.0), where, 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300.0)
 	# The skill being worked at, over the clock: its level, and how far to the next.
 	if gained_for > 0.0 and not gained.is_empty():
 		var fade := clampf(gained_for, 0.0, 1.0)
-		var g := Vector2(s.x - 198.0, s.y - 86.0)
-		_text(g, gained["name"], 12, Color(INK, fade))
-		_text(g, "level %d" % gained["level"], 12, Color(GOLD, fade), HORIZONTAL_ALIGNMENT_RIGHT, 180.0)
-		draw_rect(Rect2(g + Vector2(0.0, 6.0), Vector2(180.0, 4.0)), Color(0.05, 0.06, 0.07, 0.6 * fade))
-		draw_rect(Rect2(g + Vector2(0.0, 6.0), Vector2(180.0 * float(gained["share"]), 4.0)), Color(GOLD, fade))
-	# What is carried: along the bottom.
+		var g := Vector2(s.x - 232.0, s.y - 100.0)
+		draw_rect(Rect2(g, Vector2(214.0, 28.0)), Color(PANEL, PANEL.a * fade))
+		_text(g + Vector2(10.0, 15.0), gained["name"], 12, Color(INK, fade))
+		_text(g + Vector2(10.0, 15.0), "level %d" % gained["level"], 12, Color(GOLD, fade), HORIZONTAL_ALIGNMENT_RIGHT, 194.0)
+		draw_rect(Rect2(g + Vector2(10.0, 20.0), Vector2(194.0, 3.0)), Color(INK, 0.12 * fade))
+		draw_rect(Rect2(g + Vector2(10.0, 20.0), Vector2(194.0 * float(gained["share"]), 3.0)), Color(GOLD, fade))
+	# What is carried: a square for each, with its picture and how many. Along the bottom going about; in
+	# build mode the middle is the tools', and it goes to the left, over how they are.
 	if not bag.is_empty():
-		var each := 74.0
-		# (In build mode the middle is the tools': what else is carried goes to the left, over how they are.)
-		var x := s.x * 0.5 - each * bag.size() * 0.5 if not building else 18.0
-		var y := s.y - 46.0 if not building else s.y - 112.0
+		var each := 50.0
+		var x := s.x * 0.5 - each * bag.size() * 0.5 + 3.0 if not building else 18.0
+		var y := s.y - 62.0 if not building else s.y - 124.0
 		for i in bag.size():
 			var b: Dictionary = bag[i]
-			var r := Rect2(x + i * each, y, each - 6.0, 34.0)
-			draw_rect(r, BACK)
-			if b.get("held", false):
-				draw_rect(r, INK, false, 1.0)
-			draw_rect(Rect2(r.position + Vector2(6.0, 6.0), Vector2(10.0, 22.0)), b["colour"])
-			_text(r.position + Vector2(22.0, 14.0), b["name"], 11, DIM)
-			_text(r.position + Vector2(22.0, 29.0), str(b["count"]), 14, INK)
-		if worth > 0:
-			_text(Vector2(x, y - 6.0), "worth %d" % worth, 12, DIM, HORIZONTAL_ALIGNMENT_RIGHT, each * bag.size() - 6.0)
+			var r := Rect2(x + i * each, y, 44.0, 44.0)
+			draw_rect(r, Color(0.13, 0.14, 0.15, 0.92))
+			var shown: String = b.get("picture", "")
+			if pictures.has(shown):
+				draw_texture_rect_region(pictures[shown], r.grow(-2.0), Rect2(0.0, 0.0, 300.0, 300.0))
+			elif shown == "tool":
+				_tool_picture(r, 0, INK)
+			else:
+				# (An ore or a coin: a lump of its colour.)
+				var c := r.get_center() - Vector2(0.0, 3.0)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-11.0, 4.0), c + Vector2(-6.0, -8.0), c + Vector2(5.0, -10.0), c + Vector2(12.0, -1.0), c + Vector2(7.0, 9.0), c + Vector2(-5.0, 10.0)]), b["colour"])
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-6.0, -8.0), c + Vector2(5.0, -10.0), c + Vector2(1.0, 0.0)]), (b["colour"] as Color).lightened(0.25))
+			draw_rect(r, Color(INK, 0.16), false, 1.0)
+			if b.has("left"):
+				# A made thing: how much is left in it.
+				draw_rect(Rect2(r.position + Vector2(4.0, 37.0), Vector2(36.0, 3.0)), Color(0.05, 0.06, 0.07, 0.85))
+				draw_rect(Rect2(r.position + Vector2(4.0, 37.0), Vector2(36.0 * float(b["left"]), 3.0)), GOLD)
+			else:
+				var many := str(b["count"])
+				var w := words.get_string_size(many, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 6.0
+				draw_rect(Rect2(r.end - Vector2(w, 16.0), Vector2(w, 16.0)), Color(0.05, 0.06, 0.07, 0.85))
+				draw_string(words, r.end - Vector2(w - 3.0, 4.0), many, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
+			_text(Vector2(r.position.x - 6.0, r.position.y - 4.0), b["name"], 10, DIM, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
+		if worth > 0 and not building:
+			_text(Vector2(x + each * bag.size() + 4.0, y + 28.0), "worth %d" % worth, 11, DIM)
 	_modes(s)
 	if making_open:
 		_making(s)
