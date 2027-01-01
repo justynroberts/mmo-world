@@ -4,6 +4,11 @@ shader_type canvas_item;
 
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform float wet = 0.0;
+// Which way the drops run over the glass and how fast (down the screen is +y): down it when looking level,
+// hardly at all looking up into the rain, and blown back across it when running. `stretch`: how long-drawn
+// they are along that way, 1 for round.
+uniform vec2 run = vec2(0.0, 1.0);
+uniform float stretch = 1.0;
 
 vec3 hash3(vec2 p) {
 	vec3 q = vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)));
@@ -25,10 +30,12 @@ void fragment() {
 		float life = fract(turn);
 		float here = step(now.z, wet * (layer == 0 ? 0.22 : 0.4));
 		float size = mix(0.07, layer == 0 ? 0.2 : 0.13, now.x) * smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.75, 1.0, life));
-		// It creeps down in its last third.
-		vec2 at = (now.xy - 0.5) * 0.5 + vec2(0.0, smoothstep(0.6, 1.0, life) * 0.25 * now.y);
-		vec2 from = (fract(p) - 0.5 - at) * vec2(1.0, 0.82);
-		float d = length(from);
+		// It runs the way the glass has it run, slowly at first and quicker as it goes.
+		vec2 at = (now.xy - 0.5) * 0.45 + run * life * life * 0.3 * (0.5 + now.y);
+		vec2 from = fract(p) - 0.5 - at;
+		float speed = length(run);
+		vec2 along = speed > 0.001 ? run / speed : vec2(0.0, 1.0);
+		float d = length(vec2(dot(from, vec2(-along.y, along.x)), dot(from, along) / stretch));
 		float inside = here * smoothstep(size, size * 0.55, d);
 		// A drop is a little lens: what is seen through it is turned about and drawn in.
 		bend -= from * inside * 1.5 / cells * vec2(1.0 / aspect, 1.0);

@@ -150,6 +150,7 @@ var hollow_in := 0.0
 var lens: ColorRect               # rain on the glass: a few drops over the picture while out in it
 var lens_copy: BackBufferCopy
 var lens_wet := 0.0
+var lens_run := Vector2(0.0, 1.0) # which way the drops run over the glass, eased
 const LENS_MOST := 0.8           # just a little: how wet the glass gets in the heaviest rain
 
 ## Out in the rain the glass gets drops on it, a few; under a roof or under ground it dries in a few seconds.
@@ -163,7 +164,17 @@ func _lens(delta: float) -> void:
 		lens.visible = on
 		lens_copy.visible = on
 	if on:
-		(lens.material as ShaderMaterial).set_shader_parameter("wet", lens_wet)
+		# Down the glass when looking level, hardly at all when it is turned up to the sky; and the air of our own
+		# going blows them back across it: sideways when running across, up and long-drawn when running ahead.
+		var ahead := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+		var going := Vector3(vel.x, 0.0, vel.z)
+		var want := Vector2(-going.dot(right) * 0.22, cos(clampf(pitch, -1.5, 1.5)) * (1.0 if pitch < 0.0 else cos(clampf(pitch, 0.0, 1.5))) - going.dot(ahead) * 0.12)
+		lens_run = lens_run.lerp(want, 1.0 - exp(-delta * 2.5))
+		var glass := lens.material as ShaderMaterial
+		glass.set_shader_parameter("wet", lens_wet)
+		glass.set_shader_parameter("run", lens_run)
+		glass.set_shader_parameter("stretch", 1.0 + minf(lens_run.length() * 0.55 + going.length() * 0.12, 2.2))
 
 ## The picture as it is on the screen, kept in Pictures/mmo-world: F4 or F12.
 func _take_picture() -> void:
