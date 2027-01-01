@@ -35,6 +35,7 @@ pub const BUILDING: usize = 2;
 pub const CRAFTING: usize = 3;
 pub const SKILL_NAMES: [&str; SKILLS] = ["Mining", "Woodcutting", "Building", "Crafting"];
 /// How each is come by, and what a level of it is worth.
+/// (Mining three a blow, woodcutting two, building one a block, crafting three a making and twelve a tool.)
 pub const SKILL_BY: [&str; SKILLS] = ["every blow of the pick", "every blow at a tree", "every block laid", "everything made"];
 pub const SKILL_GIVES: [&str; SKILLS] = ["digs 2.5% quicker a level", "2% fewer blows to a tree a level", "a block takes 2% less a level", "5% more of what is made a level"];
 pub const LEVEL_MOST: u8 = 20;
@@ -416,7 +417,8 @@ impl Kit {
     /// kit is changed by it.
     pub fn struck(&mut self) -> bool {
         let was = self.skill[MINING];
-        self.gain(MINING, 1);
+        // (Three a blow: a blow brings out a good deal, and the first level comes in the first minute.)
+        self.gain(MINING, 3);
         let worn = match self.best_pick() {
             Some(pick) => self.wear(pick),
             None => false,
@@ -578,8 +580,8 @@ mod tests {
         for _ in 0..LASTS[BRONZE_PICK] {
             assert!(kit.pick() < 0.6 && kit.struck());
         }
-        // Nine hundred blows have made a miner: level 6, and the first pick is quicker in those hands.
-        assert_eq!((kit.level(MINING), kit.pick()), (6, 0.85));
+        // Nine hundred blows have made a miner: level 11, and the first pick is quicker in those hands.
+        assert_eq!((kit.level(MINING), kit.pick()), (11, 0.725));
         kit.skill = [0; SKILLS];
         assert!(kit.pick() == 1.0);
         kit.made[BRONZE_AXE] = 7;
@@ -659,7 +661,7 @@ mod tests {
         assert_eq!([kit.level(MINING), kit.level(WOODCUTTING), kit.level(BUILDING), kit.level(CRAFTING)], [0; 4]);
         // Digging makes a miner, and a miner digs quicker with the same pick.
         let slow = kit.pick();
-        assert!((0..40).all(|_| kit.struck()));
+        assert!((0..14).all(|_| kit.struck()));
         assert!(kit.level(MINING) == 1 && kit.pick() < slow);
         // Felling makes a woodcutter: fewer blows to the same tree.
         kit.skill[WOODCUTTING] = done_for(10);

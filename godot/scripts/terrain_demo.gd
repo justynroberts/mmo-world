@@ -1569,6 +1569,7 @@ func _make_help() -> void:
 		chart_small.position = Vector2(-CHART_SMALL - 18.0, 18.0)
 		chart_small.size = Vector2(CHART_SMALL, CHART_SMALL)
 		layer.add_child(chart_small)
+		hud.here_from = 18.0 + CHART_SMALL + 10.0
 		chart = TerrainMap.new()
 		chart.seed_of = SEED
 		chart.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -35,6 +35,7 @@ var knows: Array = []       # what there is to know: {name, known, how}
 var todo := {}              # what to do next: {name, how, at, of, share (or none)}; empty when all is done
 var talk: Array = []        # what has been said: {who, words, age, mine}, the newest last
 var typing := false         # the line to say something on is open: all that was said is shown
+var here_from := 18.0       # how far down it starts: under the small map, where there is one
 var here: Array = []        # who is in the world, in a joined one: the player first
 var skills: Array = []      # what one is good at: {name, level, share, gives}
 var learned_head := "Learned"
@@ -254,7 +255,7 @@ func _draw() -> void:
 		draw_rect(Rect2(g + Vector2(10.0, 20.0), Vector2(194.0 * float(gained["share"]), 3.0)), Color(GOLD, fade))
 	# What is carried: a square for each, with its picture and how many. Along the bottom going about; in
 	# build mode the middle is the tools', and it goes to the left, over how they are.
-	if not bag.is_empty():
+	if not bag.is_empty() and not (making_open and building):
 		var each := 50.0
 		var x := s.x * 0.5 - each * bag.size() * 0.5 + 3.0 if not building else 18.0
 		var y := s.y - 62.0 if not building else s.y - 124.0
@@ -305,7 +306,7 @@ func _talk(s: Vector2) -> void:
 	# Who is here: top right, in a joined world.
 	if not here.is_empty():
 		var tall := 30.0 + 18.0 * here.size()
-		var at := Vector2(s.x - 232.0, 18.0)
+		var at := Vector2(s.x - 232.0, here_from)
 		draw_rect(Rect2(at, Vector2(214.0, tall)), PANEL)
 		_text(at + Vector2(10.0, 19.0), "Here", 13, INK)
 		_text(at + Vector2(10.0, 19.0), str(here.size()), 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 194.0)
