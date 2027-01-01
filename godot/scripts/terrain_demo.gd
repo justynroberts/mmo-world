@@ -19,7 +19,7 @@ extends Node3D
 ##   1-4       material (grass, soil, rock, sand)                    [ ]  brush size
 ##   B         throw a boulder                   L      lamp
 ##   , .       earlier and later in the day      G      bounce light (SDFGI)      F  fog
-##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help   F2  credits
+##   X         eyes adapt to the light           N      camera bob and dip        M  sound      F1  help   F2  credits   F3  as a drawing
 ##   C         the cinematic finish on the picture
 ##   R         automatic resolution, which holds the frame rate (on to begin with)
 
@@ -147,6 +147,8 @@ const HOLLOW_MIST := 2.2         # how much thicker the mist is down in the low 
 var hollow_at := -1.0e9           # the level the mist lies under, following the low ground near
 var hollow_to := 0.0
 var hollow_in := 0.0
+var toon: ColorRect               # the picture as a drawing, for fun: F3
+var toon_copy: BackBufferCopy
 var mist_low := 0.0               # how thick the mist lies in the hollows, for the renderer that has no volume to put it in
 var air_clear := 0.0              # how far the mist's volume has given way to plain haze, 1 when it can be put away
 var sun_high := 0.0               # how high the sun stands, 1 overhead, below 0 at night
@@ -885,6 +887,19 @@ func _make_air() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 0
 	add_child(layer)
+	# For fun (F3): the picture as a drawing, under the finish, which is then given the drawing to read.
+	toon = ColorRect.new()
+	toon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	toon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var drawn := ShaderMaterial.new()
+	drawn.shader = load("res://scripts/terrain_toon.gdshader")
+	toon.material = drawn
+	toon.visible = false
+	layer.add_child(toon)
+	toon_copy = BackBufferCopy.new()
+	toon_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	toon_copy.visible = false
+	layer.add_child(toon_copy)
 	finish = ColorRect.new()
 	finish.set_anchors_preset(Control.PRESET_FULL_RECT)
 	finish.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3414,6 +3429,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				governed = not governed
 				_draw_at(1.0)
+			KEY_F3:
+				toon.visible = not toon.visible
+				toon_copy.visible = toon.visible
+				dig_note = "Drawn: F3 for the world as it is" if toon.visible else "As it is"
+				dig_note_for = 2.5
 			KEY_F1:
 				help.visible = not help.visible
 			KEY_F2:
