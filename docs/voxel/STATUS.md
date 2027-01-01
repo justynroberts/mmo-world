@@ -300,6 +300,16 @@ the air from a castle wall cut at the foot. Jolt (Godot's built-in physics) was 
 it would need colliders made for the ground, which nothing else wants. Terrain3D is a heightmap (no caves);
 Voxel Tools does in Godot alone what `crates/terrain` does for the game and the server both.
 
+**Under ground** (2027-01-01; not shipped; the client alone but for the trade). Rock under cover that has
+stood a while carries lichen (`terrain_pbr.gdshader`: grey-green crusts, small rust ones, a green film where
+water runs), and rock lately cut is bare: the game keeps the last eight places dug (`_cut_at`, its own digs
+and others'), tells the shader (`fresh`), and the lichen comes back over them in `LICHEN_SECS` (four
+minutes). Not kept between sessions. Water drips from the roof (`_underground`): up to seven places near
+whoever is under ground, each in its own time, a drop that swells, falls and splashes, heard as a small
+plink (a water footstep played far higher; a recording of a real drip would be better). Seen in a dug
+gallery. The trader sells a diamond for 150 coin (a tenth trade, key 0; the server as deployed has nine and
+will refuse it until it is deployed again).
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

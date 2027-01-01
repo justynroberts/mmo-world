@@ -65,6 +65,9 @@ uniform float seam = 0.18; // how much height decides a join between materials; 
 #include "terrain_shore.gdshaderinc"
 #include "terrain_land.gdshaderinc"
 uniform vec4 ore_show = vec4(0.0); // for looking at ore without finding a seam: so much of each in all the rock
+// Where the rock was lately cut, and how long ago (w: 0 just now, 1 long enough for lichen to have come back).
+uniform vec4 fresh[8];
+uniform float lichen = 1.0; // how much of it there is under ground; 0 for none
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float roofed;
@@ -309,6 +312,28 @@ void fragment() {
 		float streak = smoothstep(0.52, 0.72, noise(vec2(world_pos.x * 0.9 + world_pos.z * 0.6, world_pos.y * 0.07)) * 0.7 + noise3(world_pos * 0.09) * 0.3);
 		wet = streak * cover * max(1.0 - smoothstep(0.3, 0.7, abs(n.y)), 0.35);
 		c2 *= mix(1.0, 0.55, wet);
+		// Under ground, rock that has stood a while is not clean: pale grey-green crusts of lichen in patches,
+		// rust-yellow ones among them, and a dark green film where it is damp. Newly cut rock is bare, and they
+		// come back over it slowly, from the edges of the cut in.
+		if (cover * lichen > 0.01) {
+			float old = 1.0;
+			for (int i = 0; i < 8; i++) {
+				old *= mix(fresh[i].w, 1.0, smoothstep(2.0, 5.0, distance(world_pos, fresh[i].xyz) + (fine - 0.5)));
+			}
+			float grown = cover * lichen * old;
+			float big = noise3(world_pos * 0.35 + 31.0);
+			float small = noise3(world_pos * 2.3 + 7.0);
+			float speck = noise3(world_pos * 9.0 + 3.0);
+			// Crusts with ragged edges, eaten into by the grain of the rock; the rust ones small, in rosettes.
+			float crust = smoothstep(0.50, 0.56, big * 0.55 + small * 0.25 + speck * 0.2) * smoothstep(0.2, 0.55, o2.b) * grown * (1.0 - wet);
+			float rust = smoothstep(0.60, 0.64, noise3(world_pos * 3.1 + 53.0) * 0.55 + speck * 0.45) * smoothstep(0.45, 0.6, big) * smoothstep(0.3, 0.6, o2.b) * grown * (1.0 - wet);
+			float film = smoothstep(0.35, 0.7, noise3(world_pos * 0.6 + 11.0)) * wet * old * lichen;
+			float lum = dot(c2, vec3(0.34));
+			c2 = mix(c2, lum * vec3(1.18, 1.32, 1.02) * 1.35, crust * 0.8);
+			c2 = mix(c2, lum * vec3(1.7, 1.3, 0.55), rust * 0.7);
+			c2 = mix(c2, lum * vec3(0.55, 0.95, 0.45), film * 0.6);
+			o2.g = mix(o2.g, 0.97, max(crust, rust) * 0.8);
+		}
 	}
 	b3 = mix(normalize(b3 + n * 0.001), n, 0.45);
 	// The join: each material's share plus its height, and only those near the top one show.

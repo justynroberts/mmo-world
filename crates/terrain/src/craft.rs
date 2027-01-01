@@ -130,7 +130,7 @@ pub fn kept(post: [f32; 3], at: [f32; 3], reach: f32) -> bool {
     flat < KEPT_ROUND + reach && at[2] + reach > post[2] - KEPT_DEEP && at[2] - reach < post[2] + KEPT_OVER
 }
 
-pub const TRADES: [Trade; 9] = [
+pub const TRADES: [Trade; 10] = [
     Trade { name: "sell coal", takes: (COAL, 1.0), gives: (COIN, 1.0), what: "burns in every forge" },
     Trade { name: "sell bronze", takes: (BRONZE, 1.0), gives: (COIN, 3.0), what: "ore for tools" },
     Trade { name: "sell silver", takes: (SILVER, 1.0), gives: (COIN, 8.0), what: "worth carrying out of the hill" },
@@ -140,6 +140,7 @@ pub const TRADES: [Trade; 9] = [
     Trade { name: "buy bricks", takes: (COIN, 6.0), gives: (BRICK, 4.0), what: "cut and ready to lay" },
     Trade { name: "buy coal", takes: (COIN, 3.0), gives: (COAL, 1.0), what: "to smelt with, if none is found" },
     Trade { name: "buy bronze", takes: (COIN, 8.0), gives: (BRONZE, 1.0), what: "dear: better dug" },
+    Trade { name: "buy diamond", takes: (COIN, 150.0), gives: (DIAMOND, 1.0), what: "for who will not go under the mountains" },
 ];
 
 /// Makes a trade out of a bag, if it holds what the trade takes.

@@ -3300,6 +3300,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_trade(event.physical_keycode - KEY_1)
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9 when hud.making_open:
 				_make(event.physical_keycode - KEY_1)
+			KEY_0 when hud.making_open and trading:
+				_trade(9)
 			KEY_0, KEY_MINUS, KEY_EQUAL when hud.making_open and not trading and wardrobe == 0:
 				_make(9 + [KEY_0, KEY_MINUS, KEY_EQUAL].find(event.physical_keycode))
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
@@ -3386,7 +3388,7 @@ const TODO := [
 	{"name": "Make a bronze pick", "how": "Tab, then Bronze pick: 5 bronze, 2 coal, 2 wood."},
 	{"name": "Sell ore to the trader", "how": "The trader is the gold mark on the compass. Y, standing by them, opens the trade."},
 	{"name": "Be a miner of level 6", "how": "Every blow of the pick counts."},
-	{"name": "Make a diamond pick", "how": "Diamonds lie in pockets 40 and more down, under the mountains only: a miner of level 6 feels them. 2 diamond, 4 bronze, 2 coal, 2 wood."},
+	{"name": "Make a diamond pick", "how": "Diamonds lie in pockets 40 and more down, under the mountains only (a miner of level 6 feels them); or the trader has them for 150 coin. 2 diamond, 4 bronze, 2 coal, 2 wood."},
 ]
 var todo_was := -1
 
@@ -3720,6 +3722,7 @@ func _tools(delta: float) -> void:
 		dig_done = 0.0
 		dig_at = Vector3.INF
 		_edited(terrain.dig(hit, bite))
+		_cut_at(hit)
 		_disturb(hit, bite + 5.0)
 		if trees != null:
 			# A tree with the ground gone from under it does not stand.
@@ -4093,6 +4096,7 @@ func _physics_process(delta: float) -> void:
 	var t := Time.get_ticks_usec()
 	_boulders(delta)
 	_rubble(delta)
+	_underground(delta)
 	t = _took("boulders", t)
 	_settle()
 	t = _took("slumping", t)
@@ -4339,6 +4343,8 @@ func _say_stage() -> void:
 
 func _hear_op(op: Dictionary) -> void:
 	var far: float = op["at"].distance_to(_eye())
+	if int(op["what"]) == 0 and far < 60.0:
+		_cut_at(op["at"]) # somebody else's digging leaves bare rock too
 	if far > 40.0:
 		return
 	var quiet := -far * 0.6
@@ -4494,6 +4500,132 @@ func throw_boulder(at: Vector3, speed: Vector3, r: float) -> Dictionary:
 	var b := {"pos": at, "vel": speed, "r": r, "node": node, "still": false}
 	boulders.append(b)
 	return b
+
+# Under ground. Rock that was lately cut is bare, and lichen comes back over it in `LICHEN_SECS` (the ground's
+# shader is told where, `fresh`); and water finds its way through a roof and drips, from the same few places
+# near whoever is under it, each in its own time, with a splash where it lands.
+const LICHEN_SECS := 240.0
+const DRIPS := 7
+var cuts: Array = []          # [where, when] of the latest places rock was cut
+var cuts_told := 0.0
+var drips: Array = []
+var drip_mesh: SphereMesh
+var drip_find := 0.0
+
+func _cut_at(at: Vector3) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for c: Array in cuts:
+		if (c[0] as Vector3).distance_to(at) < 2.0:
+			c[1] = now
+			cuts_told = 0.0
+			return
+	cuts.append([at, now])
+	if cuts.size() > 8:
+		cuts.pop_front()
+	cuts_told = 0.0
+
+func _underground(delta: float) -> void:
+	cuts_told -= delta
+	if cuts_told <= 0.0:
+		cuts_told = 1.0
+		var now := Time.get_ticks_msec() / 1000.0
+		var told := PackedVector4Array()
+		for k in 8:
+			if k < cuts.size():
+				var at: Vector3 = cuts[k][0]
+				told.append(Vector4(at.x, at.y, at.z, clampf((now - float(cuts[k][1])) / LICHEN_SECS, 0.0, 1.0)))
+			else:
+				told.append(Vector4(0.0, -100000.0, 0.0, 1.0))
+		material.set_shader_parameter("fresh", told)
+	# Drips: places in the roof near them, found a few at a time and kept while they are near.
+	var under := inside > 0.5 and not underwater
+	drip_find -= delta
+	if under and drips.size() < DRIPS and drip_find <= 0.0:
+		drip_find = 0.3
+		var a := randf() * TAU
+		var from := pos + Vector3(cos(a), 0.0, sin(a)) * randf_range(1.5, 9.0) + Vector3.UP * 1.2
+		if terrain.distance(from) > 0.4:
+			var up: float = terrain.raycast(from, Vector3.UP, 12.0)
+			var down: float = terrain.raycast(from, Vector3.DOWN, 12.0)
+			if up >= 0.0 and down >= 0.0:
+				if drip_mesh == null:
+					drip_mesh = SphereMesh.new()
+					drip_mesh.radius = 0.018
+					drip_mesh.height = 0.07
+					drip_mesh.radial_segments = 6
+					drip_mesh.rings = 3
+					var water_look := StandardMaterial3D.new()
+					water_look.albedo_color = Color(0.75, 0.85, 0.9)
+					water_look.roughness = 0.05
+					water_look.metallic = 0.3
+					water_look.emission_enabled = true
+					water_look.emission = Color(0.25, 0.3, 0.32) # or it is not seen by a lamp at all
+					drip_mesh.material = water_look
+				var drop := MeshInstance3D.new()
+				drop.mesh = drip_mesh
+				drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				drop.visible = false
+				add_child(drop)
+				var spray := CPUParticles3D.new()
+				spray.mesh = drip_mesh
+				spray.emitting = false
+				spray.one_shot = true
+				spray.amount = 5
+				spray.lifetime = 0.35
+				spray.explosiveness = 1.0
+				spray.direction = Vector3.UP
+				spray.spread = 50.0
+				spray.initial_velocity_min = 0.6
+				spray.initial_velocity_max = 1.3
+				spray.gravity = Vector3(0.0, -9.8, 0.0)
+				spray.scale_amount_min = 0.4
+				spray.scale_amount_max = 0.7
+				spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				spray.position = from + Vector3.DOWN * (down - 0.03)
+				add_child(spray)
+				drips.append({"drop": drop, "spray": spray, "top": from + Vector3.UP * (up - 0.04), "floor": from.y - down,
+					"every": randf_range(1.4, 6.0), "wait": randf() * 3.0, "fall": -1.0})
+	var i := 0
+	while i < drips.size():
+		var d: Dictionary = drips[i]
+		var drop: MeshInstance3D = d["drop"]
+		var top: Vector3 = d["top"]
+		i += 1
+		# Left behind, or the roof it hung from is gone: no more of it.
+		if top.distance_to(pos) > 16.0 or (not under and d["fall"] < 0.0) or (d["fall"] < 0.0 and terrain.distance(top + Vector3.UP * 0.3) > 0.1):
+			drop.queue_free()
+			(d["spray"] as Node).queue_free()
+			i -= 1
+			drips.remove_at(i)
+			continue
+		if d["fall"] < 0.0:
+			# Gathering on the rock: seen swelling for the last of its wait.
+			d["wait"] -= delta
+			drop.visible = d["wait"] < 0.5
+			drop.position = top
+			drop.scale = Vector3.ONE * clampf(1.0 - d["wait"] * 2.0, 0.2, 1.0)
+			if d["wait"] <= 0.0:
+				d["fall"] = 0.0
+		else:
+			d["fall"] += delta
+			var y: float = top.y - 0.5 * GRAVITY * d["fall"] * d["fall"]
+			var wet_at := top
+			wet_at.y = d["floor"]
+			var level: float = maxf(d["floor"], d["floor"] + water_over(wet_at))
+			if y <= level:
+				drop.visible = false
+				d["fall"] = -1.0
+				d["wait"] = d["every"] * randf_range(0.8, 1.25)
+				var spray: CPUParticles3D = d["spray"]
+				spray.position.y = level + 0.03
+				spray.restart()
+				var far := top.distance_to(pos)
+				if not wet_steps.is_empty() and far < 14.0:
+					# (A footfall in water, far higher and smaller: the same sound at a drop's size.)
+					_play(wet_steps[randi() % wet_steps.size()], -16.0 - far * 1.6, randf_range(2.4, 3.2))
+			else:
+				drop.position = Vector3(top.x, y, top.z)
+				drop.scale = Vector3(1.0, 1.0 + d["fall"] * 2.0, 1.0)
 
 # What was built and has lost its footing comes down as blocks: tumbling, knocking on what they land on, lying
 # a moment and going into the earth that `World::fall` leaves there. Only to be seen: the ground itself has
