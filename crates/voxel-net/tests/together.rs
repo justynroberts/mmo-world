@@ -312,6 +312,35 @@ fn what_is_dug_is_carried() {
     assert_eq!(all[0].client.bag, dug.map(|n| n as u16));
 }
 
+/// What one says the other reads, and the one who said it too, once each, though packets are lost; and nobody
+/// says more than a line in half a second.
+#[test]
+fn what_is_said_is_read_by_everybody() {
+    let mut s = server();
+    let mut all = vec![Person::new(&s, 5, 2, 1, 0.3), Person::new(&s, 6, 2, 1, 0.3)];
+    wait_to_play(&mut s, &mut all);
+    let (a, b) = (all[0].client.id, all[1].client.id);
+    let mut read: Vec<Vec<(u16, String)>> = vec![Vec::new(), Vec::new()];
+    let mut hear = |s: &mut Server, all: &mut [Person], steps: u32, read: &mut Vec<Vec<(u16, String)>>| {
+        for n in 0..steps {
+            s.step();
+            for (k, p) in all.iter_mut().enumerate() {
+                let news = p.client.step(&mut p.world, Some(&p.pool), &[], p.top, p.input);
+                p.relay.step(n);
+                read[k].extend(news.said);
+            }
+        }
+    };
+    all[0].client.talk("  anybody seen any bronze?\n");
+    hear(&mut s, &mut all, 90, &mut read);
+    all[1].client.talk("under the hill, east");
+    all[1].client.talk("deep");
+    hear(&mut s, &mut all, 90, &mut read);
+    let want = vec![(a, "anybody seen any bronze?".to_string()), (b, "deep".to_string())];
+    assert_eq!(read[0], want, "what the first read");
+    assert_eq!(read[1], want, "what the second read");
+}
+
 /// Digging makes a miner, and the player is told how far they have come. What is built and dug from under does
 /// not hang there: it comes down, for the server and for whoever is watching alike.
 #[test]

@@ -32,6 +32,9 @@ var making_title := "Making" # or what the trader offers, in the same rows
 var making_close := "Tab closes"
 var making: Array = []      # its rows: {name, needs, what, why, can, known}
 var knows: Array = []       # what there is to know: {name, known, how}
+var talk: Array = []        # what has been said: {who, words, age, mine}, the newest last
+var typing := false         # the line to say something on is open: all that was said is shown
+var here: Array = []        # who is in the world, in a joined one: the player first
 var skills: Array = []      # what one is good at: {name, level, share, gives}
 var learned_head := "Learned"
 var gained := {}            # the skill just worked at: {name, level, share}, shown for a while
@@ -156,6 +159,8 @@ func _process(delta: float) -> void:
 	learned_for = maxf(learned_for - delta, 0.0)
 	work_for = maxf(work_for - delta, 0.0)
 	gained_for = maxf(gained_for - delta, 0.0)
+	for line: Dictionary in talk:
+		line["age"] += delta
 	queue_redraw()
 
 func _text(at: Vector2, what: String, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wide := -1.0) -> void:
@@ -236,6 +241,7 @@ func _draw() -> void:
 			_text(Vector2(r.position.x - 6.0, r.position.y - 4.0), b["name"], 10, DIM, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
 		if worth > 0 and not building:
 			_text(Vector2(x + each * bag.size() + 4.0, y + 28.0), "worth %d" % worth, 11, DIM)
+	_talk(s)
 	_modes(s)
 	if making_open:
 		_making(s)
@@ -247,6 +253,39 @@ func _draw() -> void:
 		_text(Vector2(0.0, 74.0), warning, 15, Color(1.0, 0.82, 0.45), HORIZONTAL_ALIGNMENT_CENTER, s.x)
 	if dark > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0.0, 0.0, 0.0, clampf(dark, 0.0, 1.0)))
+
+const TALK_SHOWN := 14.0    # seconds a thing said stays up, unless the line to say more is open
+
+func _talk(s: Vector2) -> void:
+	# Who is here: top right, in a joined world.
+	if not here.is_empty():
+		var tall := 30.0 + 18.0 * here.size()
+		var at := Vector2(s.x - 232.0, 18.0)
+		draw_rect(Rect2(at, Vector2(214.0, tall)), PANEL)
+		_text(at + Vector2(10.0, 19.0), "Here", 13, INK)
+		_text(at + Vector2(10.0, 19.0), str(here.size()), 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 194.0)
+		for i in here.size():
+			_text(at + Vector2(10.0, 40.0 + 18.0 * i), here[i], 12, INK if i == 0 else DIM)
+		if talk.is_empty() and not typing:
+			_text(at + Vector2(10.0, tall + 16.0), "Enter: say something", 11, DIM)
+	# What has been said: up from over the line it is typed on, the newest lowest. Each fades after a while.
+	if making_open:
+		return
+	var y := s.y - 180.0
+	var shown := 0
+	for i in range(talk.size() - 1, -1, -1):
+		var line: Dictionary = talk[i]
+		var fade := 1.0 if typing else clampf(TALK_SHOWN - float(line["age"]), 0.0, 1.0)
+		if fade <= 0.0 or shown >= (12 if typing else 6):
+			break
+		var said: String = "%s:  %s" % [line["who"], line["words"]]
+		var tall := words.get_multiline_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, 400.0, 13).y
+		y -= tall + 6.0
+		draw_rect(Rect2(18.0, y - 3.0, 420.0, tall + 6.0), Color(PANEL, PANEL.a * 0.8 * fade))
+		draw_multiline_string(words, Vector2(28.0, y + 13.0), said, HORIZONTAL_ALIGNMENT_LEFT, 400.0, 13, -1, Color(INK, fade))
+		# (Who said it, over its own beginning in gold.)
+		draw_string(words, Vector2(28.0, y + 13.0), "%s:" % line["who"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(GOLD, fade))
+		shown += 1
 
 const ROW_KEYS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
 

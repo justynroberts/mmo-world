@@ -721,6 +721,15 @@ impl TerrainWorld {
         d.set("fell", &fell);
         self.news_known |= news.learned;
         self.news_owned |= news.earned;
+        // What was said: each [who (their number), the words].
+        let mut said = VarArray::new();
+        for (id, words) in &news.said {
+            let mut e = VarArray::new();
+            e.push(&(*id as i64).to_variant());
+            e.push(&GString::from(words.as_str()).to_variant());
+            said.push(&e.to_variant());
+        }
+        d.set("said", &said);
         d.set("down", &PackedInt64Array::from_iter(news.down.iter().flat_map(|(id, how)| [*id as i64, *how as i64])));
         let mut ops = VarArray::new();
         for o in &news.ops {
@@ -974,6 +983,14 @@ impl TerrainWorld {
         }
         d.set("recipes", &recipes);
         d
+    }
+
+    /// Says something to everybody in a joined world (`net_step`'s `said` brings it back, and what others say).
+    #[func]
+    fn say(&mut self, words: GString) {
+        if let Some(c) = &mut self.net {
+            c.talk(&words.to_string());
+        }
     }
 
     /// Makes a recipe (its place in `kit`'s `recipes`) out of the bag. In a joined world the server is asked, and

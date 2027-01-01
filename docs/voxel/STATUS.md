@@ -270,6 +270,18 @@ towers and a keep, about 2,500 blocks laid on the blocks' own grid 48 a frame, i
 gate. A gift (nothing from the bag), and alone only. Seen in pictures from the gate; not walked through, and
 ground higher than the gate inside it is left standing in the yard.
 
+**Talking, and who is here** (2027-01-01; protocol 8, not on the server yet). Enter opens a line to type on
+in a joined world (`chat_box`, a `LineEdit`; nobody walks or digs on its letters), Enter sends, Esc puts it
+away. It goes up as `FromClient::Talk` a few times over with a number (the server takes each number once, and
+no more than a line in half a second from anybody), and comes down to everybody in as `Frame::Said` on the
+stream that is not lost, the one who said it included. What was said is listed bottom left for 14 seconds
+(all of it while the line is open), and stands over the speaker's name for 7. Top right, who is in the world
+and how far off. Tested on the server over a link losing three packets in ten (`what_is_said_is_read_by_everybody`)
+and with two real games against a local server: each read the other's line, and the picture shows it over
+the speaker's head. The bottom of the screen is framed now: health and wind, pictured squares for what is
+carried (a bar for how much is left in a tool), a legend of keys going about (Build, Make, Map, Clothes), the
+hour and place.
+
 **Skills, more to make, and a making window worth the name** (2027-01-01; protocol 8, not on the server
 yet). `terrain::craft`: four skills, each so much done (`Kit::skill`, kept and sent with the kit, 29 bytes now;
 older kits read by their length) and so a level (`level_of`: 40 done for the first, 8,400 for the twentieth and

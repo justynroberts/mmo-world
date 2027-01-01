@@ -310,6 +310,8 @@ const BREATH_SECS := 22.0         # how long a breath lasts
 
 var made := PackedInt32Array()    # what has been made, a count for each of `made_names`
 var made_names := PackedStringArray()
+var chat_box: LineEdit                # where what is said is typed (Enter), in a joined world
+var typing := false
 var skill_was: Array = []            # the skills as they last were, to tell when one is the better
 var made_lasts := PackedInt32Array() # how many blows a new one of each is good for
 var know_wait := 0.0
@@ -1529,6 +1531,30 @@ func _make_help() -> void:
 		for kind in ["brick", "timber", "soil", "rock", "sand", "grass"]:
 			hud.pictures[kind] = load("%s%s_colour.jpg" % [TEXTURES, kind])
 	layer.add_child(hud)
+	# What is said to the others is typed here: Enter opens it and sends it, Esc puts it away.
+	chat_box = LineEdit.new()
+	chat_box.visible = false
+	chat_box.max_length = 150
+	chat_box.placeholder_text = "Say something (Enter sends, Esc closes)"
+	chat_box.anchor_top = 1.0
+	chat_box.anchor_bottom = 1.0
+	chat_box.offset_left = 18.0
+	chat_box.offset_right = 438.0
+	chat_box.offset_top = -172.0
+	chat_box.offset_bottom = -142.0
+	chat_box.add_theme_font_size_override("font_size", 14)
+	chat_box.add_theme_color_override("font_color", TerrainHud.INK)
+	chat_box.add_theme_color_override("font_placeholder_color", TerrainHud.DIM)
+	for state in ["normal", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.05, 0.06, 0.07, 0.9)
+		box.border_color = TerrainHud.GOLD
+		box.set_border_width_all(1)
+		box.content_margin_left = 10.0
+		box.content_margin_right = 10.0
+		chat_box.add_theme_stylebox_override(state, box)
+	chat_box.text_submitted.connect(_chat_sent)
+	layer.add_child(chat_box)
 	if terrain.is_country():
 		# What kind of ground the country is where, for the shaders: heath on the moor.
 		var kinds := Image.create_from_data(512, 512, false, Image.FORMAT_R8, terrain.land_map(512))
@@ -3165,8 +3191,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		act_wait = 0.4 # the click that takes the mouse does not dig
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_ESCAPE when typing:
+				_chat(false)
 			KEY_ESCAPE when chart != null and chart.visible:
 				_chart_open(false)
+			KEY_ENTER, KEY_KP_ENTER when online and not typing:
+				_chat(true)
+			KEY_ENTER, KEY_KP_ENTER when not typing:
+				dig_note = "Nobody to hear: playing alone. Join a server to talk"
+				dig_note_for = 3.0
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			KEY_V:
@@ -3318,7 +3351,36 @@ func _charts() -> void:
 
 func _active() -> bool:
 	# Walking needs only the window in front; looking about and digging need the mouse taken.
-	return always_active or get_window().has_focus()
+	# (And nobody walks off on the letters of what they are saying.)
+	return (always_active or get_window().has_focus()) and not typing
+
+## Opens or shuts the line what is said is typed on.
+func _chat(open: bool) -> void:
+	typing = open
+	hud.typing = open
+	chat_box.visible = open
+	if open:
+		chat_box.text = ""
+		chat_box.grab_focus()
+	else:
+		chat_box.release_focus()
+
+func _chat_sent(words: String) -> void:
+	if words.strip_edges() != "":
+		terrain.say(words)
+	_chat(false)
+
+## Something was said: into the list of what has been, and over the head of whoever said it.
+func _said(id: int, words: String) -> void:
+	var who := "You" if not people.has(id) else ((people[id].get_node("Name") as Label3D).text)
+	hud.talk.append({"who": who, "words": words, "age": 0.0, "mine": not people.has(id)})
+	if hud.talk.size() > 40:
+		hud.talk.remove_at(0)
+	if people.has(id):
+		var over := people[id].get_node("Says") as Label3D
+		over.text = words if words.length() <= 60 else words.substr(0, 58) + "…"
+		over.visible = true
+		people[id].set_meta("said_for", 7.0)
 
 func _look() -> Vector3:
 	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
@@ -3426,7 +3488,7 @@ func _hud_button(what: String) -> void:
 ## What is being done to the ground this moment, as the server's keys have it (`_keys`): 128 dig, 256 lay,
 ## 512 smooth, 1024 flatten, 0 nothing.
 func _doing() -> int:
-	if not building:
+	if not building or typing:
 		return 0
 	# The right button digs whatever is in hand (Option and a click, on a trackpad): what is laid wrong comes out.
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.is_physical_key_pressed(KEY_ALT)):
@@ -4111,6 +4173,8 @@ func _together() -> void:
 			fallen = 0.001
 			falls += 1
 		health = now
+	for line: Array in net.get("said", []):
+		_said(line[0], line[1])
 	var down: PackedInt64Array = net["down"]
 	for k in range(0, down.size(), 2):
 		trees.down(down[k], down[k + 1])
@@ -4281,6 +4345,19 @@ func _make_person(id: int) -> Node3D:
 	tag.font_size = 48
 	tag.outline_size = 10
 	who.add_child(tag)
+	# What they last said, over their name for a while.
+	var says := Label3D.new()
+	says.name = "Says"
+	says.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	says.pixel_size = 0.004
+	says.font_size = 40
+	says.outline_size = 10
+	says.modulate = Color(1.0, 0.93, 0.72)
+	says.width = 700.0
+	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	says.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	says.visible = false
+	who.add_child(says)
 	var light := lamp.duplicate() as OmniLight3D
 	light.name = "Lamp"
 	light.shadow_enabled = false # one lamp that throws shadows is dear enough
@@ -4574,9 +4651,20 @@ func _wellbeing(delta: float) -> void:
 		know_wait = 0.25
 		_knowing()
 	hud.marks.clear()
+	hud.here.clear()
+	if online:
+		hud.here.append(me_name if me_name != "" else "You")
 	for id in people:
 		var to: Vector3 = people[id].position - pos
 		hud.marks.append({"bearing": rad_to_deg(atan2(to.x, -to.z)), "colour": Color(0.55, 0.85, 1.0)})
+		hud.here.append("%s   %d m" % [(people[id].get_node("Name") as Label3D).text, int(to.length())])
+		# What they said stays over them a while, just over their name.
+		var left := float(people[id].get_meta("said_for", 0.0)) - delta
+		people[id].set_meta("said_for", left)
+		var over := people[id].get_node("Says") as Label3D
+		over.position = (people[id].get_node("Name") as Label3D).position + Vector3.UP * 0.22
+		if left <= 0.0:
+			over.visible = false
 	if trader != null:
 		# The trader is on the compass in gold, wherever in the country one is.
 		var to: Vector3 = trader.position - pos
@@ -4808,7 +4896,7 @@ func _help_line() -> void:
 	var hours := int(day * 24.0)
 	var company := "player %d, %d here, %d ms there and back\n" % [net["id"], people.size() + 1, roundi(net["round_trip"] * 1000.0 / 60.0)] if online and net["stage"] == "playing" else ""
 	var hint := "" if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else "CLICK TO LOOK AROUND AND DIG   (Esc lets the mouse go)\n"
-	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  B build mode (the pick in hand): Left click uses the tool, Q flatten, Z smooth, E lay (again for the pick); Right or Option+click lays  1-9 material, 0 brick, - timber, / turn blocks  [ ] brush  Tab make things  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nJ boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
+	help.text = CREDITS + company + hint + "%d fps at %d%%   %d triangles   %d blades   %d chunks to mesh   %02d:%02d   brush %.2f   fill %s   %s%s%s%s   %d%% shut in   on %s   %s   %s\nWASD walk  Shift run  Space jump or climb  Ctrl crouch  1-8 take up a tool or something to build with (B puts it away): Left click uses it, Right or Option+click digs  / turn blocks  [ ] brush  Tab make things and see skills  Enter say something (joined)  O clothes  Y trade (by the trader)  H (again for more) then a number: wave, dance, sit...\nJ boulder  V view  L lamp  , . time of day  K stop the clock  T weather  G bounce light  F fog  X eyes adapt  C finish  N camera motion  P sound  M map  R auto resolution  F1 hide" % [
 		int(Engine.get_frames_per_second()), roundi(gov_scale * 100.0), total_triangles, blades, queue.size(), hours, int(day * 1440.0) % 60, brush, MATERIALS[fill_with],
 		"swimming" if swimming else ("on ground" if on_ground else ("climbing" if climbing else "in the air")),
 		"  crouching" if crouching else "",

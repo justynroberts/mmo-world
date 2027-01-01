@@ -30,6 +30,8 @@ const BRUSH: (f32, f32) = (0.5, 6.0);
 /// An axe reaches less far than a pick, and a blow of it takes this many steps.
 const AXE_REACH: f32 = 3.2;
 const AXE_EVERY: u32 = 37;
+/// The fewest steps between two things one player says.
+const TALK_EVERY: u32 = 15;
 /// Somebody this near one who makes a thing learns how it is made.
 const TEACH_REACH: f32 = 5.0;
 /// Loose ground slumps at this many places at once, this often, this much, and for no longer than this.
@@ -94,6 +96,8 @@ struct Player {
     /// it, how long it will be, its bytes so far).
     pic: Vec<u8>,
     pic_in: (u32, u16, Vec<u8>),
+    /// The number of the last thing they said that was taken, and the tick it was said on.
+    talked: (u32, u32),
     addr: SocketAddrV4,
     client_pub: [u8; 32],
     /// Who they say they are (`GUEST`: nobody, and nothing is remembered), and whether they have shown it: a
@@ -208,6 +212,8 @@ pub struct Server {
     felled: HashMap<u32, (Col, u8)>,
     /// The blocks of a castle still to lay (`terrain::castle`), lowest first.
     raising: std::collections::VecDeque<Op>,
+    /// What has been said and not yet passed on: who, and what.
+    said: Vec<(u16, String)>,
     felled_in: HashMap<Col, Vec<u32>>,
     trees: HashMap<Col, Arc<Vec<Tree>>>,
     made: u32,
@@ -271,6 +277,7 @@ impl Server {
             sent_as: HashMap::new(),
             felled: HashMap::new(),
             raising: Default::default(),
+            said: Vec::new(),
             felled_in: HashMap::new(),
             trees: HashMap::new(),
             made: 0,
@@ -649,6 +656,14 @@ impl Server {
         }
         self.raise();
         self.slump();
+        // What was said goes to everybody who is in, whoever said it among them.
+        for (id, words) in std::mem::take(&mut self.said) {
+            self.news.push(format!("player {id} says: {words}"));
+            let said = Frame::Said(id, words);
+            for p in self.players.values_mut().filter(|p| p.is_in()) {
+                p.push(&said);
+            }
+        }
         match self.keeper.as_mut().and_then(Keeper::news) {
             Some(Ok(bytes)) => {
                 self.sending.clear();
@@ -904,6 +919,7 @@ impl Server {
             face: Face::default(),
             pic: Vec::new(),
             pic_in: (0, 0, Vec::new()),
+            talked: (0, 0),
             addr,
             client_pub: hdr.client_pub,
             who: open.id_pub,
@@ -990,6 +1006,14 @@ impl Server {
                 }
             }
             FromClient::Me(face) => p.face = face,
+            // Each thing said is sent more than once: only the first of a number is taken, and nobody says
+            // more than a line in half a second.
+            FromClient::Talk { n, words } => {
+                if n > p.talked.0 && !words.is_empty() && (p.talked.0 == 0 || tick.saturating_sub(p.talked.1) >= TALK_EVERY) {
+                    p.talked = (n, tick);
+                    self.said.push((p.id, words));
+                }
+            }
             // Their own face, a piece at a time and in order: what does not follow on from what has come is not
             // taken, and they are told how far it has come either way.
             FromClient::PicUp { hash, total, at, data } => {

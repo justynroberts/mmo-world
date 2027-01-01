@@ -17,6 +17,8 @@ const WHO: u8 = 0x51;
 // Somebody's own face, a picture: sent up and handed on a piece at a time.
 const PIC_UP: u8 = 0x43;
 const PIC_ASK: u8 = 0x44;
+/// Something said, for everybody to read: its number (one more than the last) and the words.
+const TALK: u8 = 0x45;
 const PIC_HAS: u8 = 0x52;
 const PIC: u8 = 0x53;
 /// The most a face's picture may be, in bytes, and the most of it in one packet.
@@ -218,6 +220,7 @@ pub mod frame {
     pub const FELLED: u8 = 3;
     /// What they have made and know (`terrain::craft::Kit::bytes`), whenever it changes.
     pub const KIT: u8 = 4;
+    pub const SAID: u8 = 5;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -226,6 +229,8 @@ pub enum Frame {
     Chunk(Key, Vec<u8>),
     Felled(u32, u8),
     Kit(terrain::craft::Kit),
+    /// Somebody said something: who, and what.
+    Said(u16, String),
 }
 
 /// No chunk's changes are longer than this: every sample of it, and the runs.
@@ -252,6 +257,13 @@ impl Frame {
             Frame::Kit(kit) => {
                 put_u8(b, frame::KIT);
                 b.extend_from_slice(&kit.bytes());
+            }
+            Frame::Said(id, words) => {
+                let words = tidy_talk(words);
+                put_u8(b, frame::SAID);
+                put_u16(b, *id);
+                put_u8(b, words.len() as u8);
+                b.extend_from_slice(words.as_bytes());
             }
         }
     }
@@ -295,6 +307,17 @@ impl Frame {
                 }
                 terrain::craft::Kit::from_bytes(&rest[..LONG]).map(|k| Some((Frame::Kit(k), 1 + LONG))).ok_or(())
             }
+            frame::SAID => {
+                if rest.len() < 3 || rest.len() < 3 + rest[2] as usize {
+                    return Ok(None);
+                }
+                let long = rest[2] as usize;
+                if long > TALK_MOST {
+                    return Err(());
+                }
+                let words = String::from_utf8(rest[3..3 + long].to_vec()).map_err(|_| ())?;
+                Ok(Some((Frame::Said(u16::from_le_bytes([rest[0], rest[1]]), tidy_talk(&words)), 4 + long)))
+            }
             _ => Err(()),
         }
     }
@@ -303,6 +326,20 @@ impl Frame {
 /// The longest name, in bytes, and how many bytes say what somebody looks like (one number, a digit for each
 /// thing chosen: what each means is the game's affair, `terrain_figure.gd`).
 pub const NAME_MOST: usize = 20;
+/// The longest thing said, in bytes.
+pub const TALK_MOST: usize = 160;
+
+/// What is said, fit to show: nothing unprintable, no space at either end, no longer than `TALK_MOST`.
+pub fn tidy_talk(words: &str) -> String {
+    let mut out = String::new();
+    for c in words.trim().chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > TALK_MOST {
+            break;
+        }
+        out.push(c);
+    }
+    out.trim().to_string()
+}
 pub const LOOK: usize = 8;
 
 /// A name fit to show over a head: nothing unprintable, no space at either end, no longer than `NAME_MOST`.
@@ -369,6 +406,8 @@ pub enum FromClient {
     PicUp { hash: u32, total: u16, at: u16, data: Vec<u8> },
     /// Asks for somebody's picture (the one `hash` stands for), from `at`.
     PicAsk { id: u16, hash: u32, at: u16 },
+    /// Something said. Sent a few times over, in case one is lost: `n` tells the server which it has had.
+    Talk { n: u32, words: String },
 }
 
 fn piece(r: &mut Reader) -> Option<Vec<u8>> {
@@ -410,6 +449,13 @@ impl FromClient {
                 put_u32(&mut b, *hash);
                 put_u16(&mut b, *at);
             }
+            FromClient::Talk { n, words } => {
+                let words = tidy_talk(words);
+                put_u8(&mut b, TALK);
+                put_u32(&mut b, *n);
+                put_u8(&mut b, words.len() as u8);
+                b.extend_from_slice(words.as_bytes());
+            }
         }
         b
     }
@@ -428,6 +474,14 @@ impl FromClient {
             ME => Face::read(&mut r).map(FromClient::Me),
             PIC_UP => Some(FromClient::PicUp { hash: r.u32()?, total: r.u16()?, at: r.u16()?, data: piece(&mut r)? }),
             PIC_ASK => Some(FromClient::PicAsk { id: r.u16()?, hash: r.u32()?, at: r.u16()? }),
+            TALK => {
+                let (n, long) = (r.u32()?, r.u8()? as usize);
+                if long > TALK_MOST {
+                    return None;
+                }
+                let bytes = (0..long).map(|_| r.u8()).collect::<Option<Vec<u8>>>()?;
+                Some(FromClient::Talk { n, words: tidy_talk(&String::from_utf8(bytes).ok()?) })
+            }
             _ => None,
         }
     }
@@ -605,6 +659,14 @@ mod tests {
     #[test]
     fn who_everybody_is_fits_a_packet_and_a_name_is_made_fit_to_show() {
         let long = Face { name: "W".repeat(NAME_MOST), look: [1, 2, 3, 4, 5, 6, 7, 8], pic: 0xdead_beef };
+        let talk = FromClient::Talk { n: 9, words: "anybody seen any bronze? é".into() };
+        assert_eq!(FromClient::decode(&talk.encode()), Some(talk));
+        let wordy = FromClient::Talk { n: 1, words: "x".repeat(400) };
+        assert_eq!(FromClient::decode(&wordy.encode()), Some(FromClient::Talk { n: 1, words: "x".repeat(TALK_MOST) }));
+        let mut said = Vec::new();
+        Frame::Said(3, "  over here\n ".into()).put(&mut said);
+        assert_eq!(Frame::take(&said), Ok(Some((Frame::Said(3, "over here".into()), said.len()))));
+        assert_eq!(Frame::take(&said[..said.len() - 1]), Ok(None));
         let up = FromClient::PicUp { hash: 7, total: 2000, at: 900, data: vec![3; PIC_PIECE] };
         assert_eq!(FromClient::decode(&up.encode()), Some(up));
         let down = FromServer::Pic { id: 4, hash: 7, total: 2000, at: 900, data: vec![3; PIC_PIECE] };

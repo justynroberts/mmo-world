@@ -43,6 +43,8 @@ pub struct News {
     pub learned: u8,
     /// Things to wear newly theirs.
     pub earned: u32,
+    /// What was said just now: by whom, and what.
+    pub said: Vec<(u16, String)>,
     pub felt: Felt,
 }
 
@@ -67,6 +69,8 @@ pub struct Client {
     heard: u32,
     /// Who we are to look at, to be told to the server, and who it says the others are.
     pub me: Option<Face>,
+    /// The last thing said: its number, the words, and how many more times it is to be sent.
+    talk: (u32, String, u8),
     pub faces: HashMap<u16, (Face, u32)>,
     /// This player's own face, a picture, and how much of it the server has; and the others', as much as has
     /// come of each (what stands for it, how long it is, its bytes).
@@ -119,6 +123,7 @@ impl Client {
             steps: 0,
             heard: 0,
             me: None,
+            talk: (0, String::new(), 0),
             faces: HashMap::new(),
             pic: Vec::new(),
             pic_sent: 0,
@@ -158,6 +163,11 @@ impl Client {
                 me.pic = if self.pic.is_empty() { 0 } else { crate::msg::pic_hash(&self.pic) };
                 self.send(&FromClient::Me(me));
             }
+        }
+        // What is being said, a few times over: one packet may be lost.
+        if self.session.is_some() && self.talk.2 > 0 && self.steps % 3 == 0 {
+            self.talk.2 -= 1;
+            self.send(&FromClient::Talk { n: self.talk.0, words: self.talk.1.clone() });
         }
         // A piece of a picture every few steps: this player's own up until the server has it all, then whichever
         // of the others' is wanted and not all here.
@@ -274,6 +284,14 @@ impl Client {
         self.stage = Stage::Lost(why.to_string());
     }
 
+    /// Says something, for everybody in the world to read.
+    pub fn talk(&mut self, words: &str) {
+        let words = crate::msg::tidy_talk(words);
+        if !words.is_empty() {
+            self.talk = (self.talk.0 + 1, words, 4);
+        }
+    }
+
     fn send(&mut self, m: &FromClient) {
         let mut out = Vec::new();
         if let Some(s) = &mut self.session {
@@ -333,6 +351,7 @@ impl Client {
                             }
                         }
                         Frame::Felled(id, how) => news.down.push((id, how)),
+                        Frame::Said(id, words) => news.said.push((id, words)),
                         Frame::Kit(kit) => {
                             news.learned |= kit.known & !self.kit.known;
                             news.earned |= kit.owns & !self.kit.owns;
