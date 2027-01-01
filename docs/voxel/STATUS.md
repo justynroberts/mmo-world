@@ -319,6 +319,17 @@ The server alone (`how_many_can_play`, 600 steps, the machine busy): 2 people di
 A steep bank of earth (too steep to walk, not a wall) is scrambled up with Space held now (`Body::faced`
 looks at the knee too): somebody in the pit they dug could not get out. A server rule: not deployed.
 
+**The path by hand, and out of one's own pit** (2027-01-01; a server rule, not deployed). Earth that has
+slumped lies at 40 degrees and a little over, which was the steepest that could be walked: whoever dug a wide
+pit could not walk out of it. `WALKABLE` is 45 degrees now. With that, steps 9 to 12 of "Next" were played
+by the keys and the mouse alone (`hand.gd` in the scratchpad; it is told where the seam is, as a player reads
+it off "Below"): 36 units on foot to the seam, 15 down with the pick in 19 s for 8 coal and 5 bronze, a bronze
+pick made there, a heading driven to Mining 6 in under three minutes, out by the way it cut (a pick aimed at
+the face cuts a way that climbs; aimed at its foot, one that dives), 47 units to the trader, ore sold. Step
+13 was not: 25 coin in the purse and two diamonds are 300, or a walk of 1.8 km to where they lie. Seen on the
+way: a heading that dives goes out through the bottom of the world and the body is put back on top.
+"Hold Space to climb" is no longer said to somebody with the pick at work.
+
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
 20 rock, cut bricks, a stone pick, a stone axe, find bronze and coal, a bronze pick, sell ore to the trader,

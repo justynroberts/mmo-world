@@ -3930,7 +3930,8 @@ func _knowing() -> void:
 	var felt := PackedStringArray()
 	if country:
 		for f: Array in terrain.prospect(pos.x, pos.z)["felt"]:
-			felt.append("%s %d m" % [f[0], int(round(f[1] - maxf(terrain.land_height(pos.x, pos.z) - pos.y, 0.0)))] if f[1] > terrain.land_height(pos.x, pos.z) - pos.y else "%s here" % f[0])
+			var below := int(round(f[1] - maxf(terrain.land_height(pos.x, pos.z) - pos.y, 0.0)))
+			felt.append("%s %d m" % [f[0], below] if below >= 1 else "%s here" % f[0])
 	hud.under = ", ".join(felt)
 	_todo(kit)
 	var now: PackedInt32Array = kit["made"]
@@ -4922,7 +4923,8 @@ func _wellbeing(delta: float) -> void:
 		hud.hint = "%s: click inside the ring.   [ ] changes its size" % SLOTS[slot][0]
 	# Up against a face and getting nowhere: how it is gone up is said.
 	if on_ground and not scaling and not climbing and _keys() & 1 != 0 and Vector2(vel.x, vel.z).length() < 0.4 \
-			and terrain.raycast(pos + Vector3.UP * 1.1, Vector3(-sin(yaw), 0.0, -cos(yaw)), 0.9) >= 0.0 and dig_note_for <= 0.0:
+			and terrain.raycast(pos + Vector3.UP * 1.1, Vector3(-sin(yaw), 0.0, -cos(yaw)), 0.9) >= 0.0 and dig_note_for <= 0.0 \
+			and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): # (not to somebody tunnelling)
 		dig_note = "Hold Space to climb"
 		dig_note_for = 1.5
 	hud.slot = slot

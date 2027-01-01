@@ -18,9 +18,10 @@ const ACCEL: f32 = 14.0;
 const AIR_ACCEL: f32 = 3.0;
 const GRAVITY: f32 = 9.8;
 const JUMP: f32 = 4.4;
-/// The ground's normal must be at least this upright to stand on (40 degrees), and less than `SLIDES` it cannot
-/// even be climbed (50 degrees).
-const WALKABLE: f32 = 0.766;
+/// The ground's normal must be at least this upright to stand on (45 degrees), and less than `SLIDES` it cannot
+/// even be climbed (50 degrees). Steeper than loose earth lies when it has slumped (`demo::repose`: soil at 40
+/// degrees, and a degree or two over in places): at 40 whoever dug a pit could not walk out of it.
+const WALKABLE: f32 = 0.707;
 const SLIDES: f32 = 0.643;
 /// A ledge this far above the feet, or more, is climbed and not stepped onto.
 const LEDGE_LOW: f32 = 0.6;
