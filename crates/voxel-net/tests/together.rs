@@ -1351,3 +1351,52 @@ fn old_diggings_fall_in_but_not_a_propped_one() {
     assert_eq!(one[0].wrong(&again), 0, "they still have the digging that fell in");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Somebody in a pit cut through to a river swims in it, as the server has it: the water came in.
+#[test]
+fn a_pit_cut_through_to_the_river_is_swum_in() {
+    let mut s = Server::new("127.0.0.1:0", ServerKeys::generate().0, Land::country(7)).unwrap();
+    let l = terrain::land::Land::new(7);
+    let from = s.post().unwrap();
+    let mut found = None;
+    'look: for r in (10..600).step_by(4) {
+        for k in 0..32 {
+            let a = k as f32 * std::f32::consts::TAU / 32.0;
+            let (x, y) = (from[0] + a.cos() * r as f32, from[1] + a.sin() * r as f32);
+            if let Some((level, _)) = l.water_by(x, y).filter(|w| w.0 > terrain::land::SEA + 0.01) {
+                for back in 1..40 {
+                    let (bx, by) = (x - a.cos() * back as f32, y - a.sin() * back as f32);
+                    if l.water_by(bx, by).is_none() {
+                        found = Some(([bx, by], [-a.cos(), -a.sin()], level));
+                        break 'look;
+                    }
+                }
+            }
+        }
+    }
+    let (bank, out, level) = found.expect("no water within 600 of where people start");
+    let mut all = vec![Settler::new(&s, 41, 0.0)];
+    rest(&mut s, &mut all);
+    let id = all[0].client.id;
+    let pit = [bank[0] + out[0] * 5.0, bank[1] + out[1] * 5.0];
+    // A pit in the dry, deep under the river's level, the bank standing: they stand on its floor in the air.
+    for depth in 0..5 {
+        assert!(s.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, [pit[0], pit[1], level + 1.0 - depth as f32], 1.5, 0, 1.0)));
+    }
+    s.put(id, [pit[0], pit[1], level - 1.0]);
+    live(&mut s, &mut all, 240);
+    let body = s.people()[0].1;
+    assert!(!body.swimming, "swimming in a dry pit");
+    assert!(body.pos[2] < level - 1.5, "not down in the pit: {} under a level of {level}", body.pos[2]);
+    // The bank cut through: the water is in, and they are afloat in it near its level.
+    for step in -1..5 {
+        for depth in 0..4 {
+            s.change(voxel_net::msg::Op::edit(terrain::Kind::Dig, [bank[0] + out[0] * step as f32, bank[1] + out[1] * step as f32, level + 0.5 - depth as f32], 1.5, 0, 1.0));
+        }
+    }
+    s.put(id, [pit[0], pit[1], level - 1.0]);
+    live(&mut s, &mut all, 240);
+    let body = s.people()[0].1;
+    assert!(body.swimming, "not swimming in a pit the river has come in to, at {:?} with the level {level}", body.pos);
+    assert!(body.pos[2] > level - 2.2, "sunk: {} under a level of {level}", body.pos[2]);
+}

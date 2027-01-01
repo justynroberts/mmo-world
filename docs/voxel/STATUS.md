@@ -374,7 +374,7 @@ about each dig, a third of a second after and once more 2.5 s on when loose grou
 watery column as it comes (`_water_finds_its_level`, `TerrainWorld.water_again`: 3.9 ms a column, one a
 twentieth of a second at most). Alone, the body swims in it and the eye is under it (`flooded`). The server knows it too (`Server::let_in`, by column, worked out again at most twice a second after ground near
 changes, never for a column with no water near: `flood::any_near`), and so does what a joined client foresees;
-that a body swims there in a joined world is written and not tried. Tests `water_is_let_in_to_what_is_dug_beside_it`
+and a body in a pit cut through to a river swims as the server has it, and stands dry in one with the bank left (test `a_pit_cut_through_to_the_river_is_swum_in`, added after the release). Tests `water_is_let_in_to_what_is_dug_beside_it`
 (nor does it come through a bank left standing). Not done: it
 is a sheet, so it neither runs down a slope nor drains the lake, nor enters a tunnel whose mouth is wholly
 under the surface; the sea is one sheet at its level everywhere as before. Dragonflies over shallow water by
