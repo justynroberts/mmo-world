@@ -250,7 +250,7 @@ func _run() -> void:
 		var when: float = demo.terrain.weather_when(7, 0.0, kind)
 		if when >= 0.0:
 			var w: Dictionary = demo.terrain.weather(7, when)
-			kinds_found += int([w["cloud"] < 0.08, w["cloud"] > 0.9, w["rain"] > 0.5, w["storm"], w["fallout"] > 0.9, w["ether"] > 0.9][kind])
+			kinds_found += int([w["cloud"] < 0.08, w["cloud"] > 0.9, w["rain"] > 0.5, w["storm"], w["fallout"] > 0.9, w["ether"] > 0.9, w["mist"] > 0.92, w["wind"] > 0.95 and w["rain"] == 0.0, w["rain"] > 0.5 and w["cold"] > 0.4 and w["cold"] < 0.6, w["rain"] > 0.5 and w["cold"] > 0.95][kind])
 	_check(kinds_found == demo.WEATHER_KINDS.size(), "every kind of weather comes round, the strange ones too")
 	demo.day = 0.35
 	demo._set_day()
