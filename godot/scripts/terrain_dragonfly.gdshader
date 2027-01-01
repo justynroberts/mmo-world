@@ -23,7 +23,7 @@ void fragment() {
 	}
 	vec3 bright = own.a < 0.5 ? vec3(0.10, 0.45, 0.85) : (own.a < 0.8 ? vec3(0.15, 0.6, 0.3) : vec3(0.8, 0.2, 0.12));
 	// (Opaque: a glassy wing drawn see-through is sorted against the water under it, and lost.)
-	ALBEDO = mix(bright, vec3(0.8, 0.85, 0.86), wing);
+	ALBEDO = mix(bright, vec3(0.42, 0.5, 0.54), wing);
 	METALLIC = 0.6 * body;
 	ROUGHNESS = mix(0.25, 0.1, wing);
 }

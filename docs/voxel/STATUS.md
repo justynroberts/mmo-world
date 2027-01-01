@@ -378,7 +378,7 @@ that a body swims there in a joined world is written and not tried. Tests `water
 (nor does it come through a bank left standing). Not done: it
 is a sheet, so it neither runs down a slope nor drains the lake, nor enters a tunnel whose mouth is wholly
 under the surface; the sea is one sheet at its level everywhere as before. Dragonflies over shallow water by
-day (`terrain_life.gd` `_over_water`, ten of them) are written and placed but not yet seen in a picture.
+day (`terrain_life.gd` `_over_water`, ten of them) are seen in a picture: at 6 units a fleck ten dots across, as a real one is; their wings were toned down after.
 
 **What to do next** (2027-01-01; after the release, in the game only: no change to the server). Top left, the
 first thing not yet done of thirteen (`TODO`, `_todo`): dig, lay ten blocks, fell a tree, saw timber, carry
